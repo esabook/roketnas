@@ -157,6 +157,12 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
 
     fun setIpv6Upstream(has: Boolean) = withEngine { it.setIpv6Upstream(has) }
 
+    /** Holds nothing back while on: the comparison of [BusyPing]'s test. */
+    fun setUnlimited(on: Boolean) = withEngine { it.setUnlimited(on) }
+
+    /** A line in the field log's events (the test's unlimited seconds are no normal traffic). */
+    fun event(what: String, detail: String = "") = field.event(what, detail)
+
     /** Resets every open connection, so apps reconnect over the new network at once. */
     fun cutAll() = withEngine {
         it.cutAll()
@@ -169,6 +175,8 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         Policy.onChange = null
         bridge.interrupt()
         try { bridge.join(1000) } catch (_: InterruptedException) { }
+        // After the bridge's last turn, which would hand this tunnel back to it.
+        BusyPing.stopped(this)
         synchronized(lock) {
             if (closed) return
             engine.stop()
@@ -208,6 +216,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
                     died = !it.isRunning()
                 }
                 field.write(seconds)
+                BusyPing.follow(this, _stats.value)
                 val now = System.currentTimeMillis()
                 if (now - lastLog >= LOG_EVERY_MS) {
                     lastLog = now

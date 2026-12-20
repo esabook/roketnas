@@ -41,6 +41,9 @@ pub struct Prober {
     /// (at, queue ms) since the last second.
     samples: Vec<(u64, u32)>,
     last: Option<(u64, u32)>,
+    /// RTTs since the last second (ms; a lost probe as [`LOST_MS`] over its server's lowest):
+    /// the ping any packet behind the bulk waits, which the screen shows (M6).
+    pings: Vec<u32>,
     /// The last answer's RTT and the lowest for its server, ms (for STATUS).
     pub last_rtt: (u32, u32),
 }
@@ -63,6 +66,7 @@ impl Prober {
             next_at: 0,
             samples: Vec::new(),
             last: None,
+            pings: Vec::new(),
             last_rtt: (0, 0),
         }
     }
@@ -116,6 +120,16 @@ impl Prober {
             self.last = Some(min);
         }
         self.last.filter(|(at, _)| now < at + FRESH_MS).map(|x| x.1)
+    }
+
+    /// The median RTT of the last second's probes (ms), if any went out: "ping while busy".
+    pub fn ping_ms(&mut self) -> Option<u32> {
+        let mut p = std::mem::take(&mut self.pings);
+        if p.is_empty() {
+            return None;
+        }
+        p.sort_unstable();
+        Some(p[p.len() / 2])
     }
 
     fn socket(&mut self, v6: bool) -> Option<RawFd> {
@@ -193,6 +207,7 @@ impl Prober {
                 *base = (*base).min(rtt);
                 self.last_rtt = (rtt, *base);
                 self.samples.push((now, rtt - *base));
+                self.pings.push(rtt);
             }
         }
     }
@@ -208,6 +223,7 @@ impl Prober {
             let Some(t) = self.target else { continue };
             if self.answered.contains(&t) {
                 self.samples.push((now, LOST_MS as u32));
+                self.pings.push(self.base.get(&t).copied().unwrap_or(0) + LOST_MS as u32);
             } else {
                 self.tries += 1;
                 if self.tries >= GIVE_UP {
@@ -319,9 +335,19 @@ mod tests {
         let s: IpAddr = "192.0.2.2".parse().unwrap();
         p.target = Some(s);
         p.answered.insert(s);
+        p.base.insert(s, 40);
         p.sent.push_back((1, 0, 0));
         p.expire(LOST_MS);
         assert_eq!(p.queue_ms(LOST_MS), Some(LOST_MS as u32));
+        assert_eq!(p.ping_ms(), Some(40 + LOST_MS as u32), "the ping it would have had: at least");
+        assert_eq!(p.ping_ms(), None, "taken");
         assert_eq!(p.queue_ms(LOST_MS + FRESH_MS), None, "stale");
+    }
+
+    #[test]
+    fn the_ping_is_the_seconds_median() {
+        let mut p = Prober::new(None);
+        p.pings = vec![900, 120, 130, 4000, 125];
+        assert_eq!(p.ping_ms(), Some(130));
     }
 }

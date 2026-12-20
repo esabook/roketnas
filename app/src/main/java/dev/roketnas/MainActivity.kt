@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roketnas.field.FieldLog
+import dev.roketnas.vpn.BusyPing
 import dev.roketnas.vpn.NpTunnel
 import dev.roketnas.vpn.OnScreen
 import kotlinx.coroutines.Dispatchers
@@ -339,6 +340,7 @@ private fun ModeCard(
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (running && !paused) PingBox()
             if (on) {
                 OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Matikan") }
             } else {
@@ -392,6 +394,64 @@ private fun LiftRow() {
         OutlinedButton(onClick = { openUsageAccess(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("Beri izin") }
     }
 }
+
+/**
+ * The proof (RISET §4 Usable no. 4): the ping a chat or game packet waits now while something
+ * downloads, beside the quiet link's, and "Uji 20 detik" to compare with Roketnas holding
+ * nothing back ([BusyPing]).
+ */
+@Composable
+private fun PingBox() {
+    val meter by BusyPing.meter.collectAsStateWithLifecycle()
+    val test by BusyPing.test.collectAsStateWithLifecycle()
+    val small = MaterialTheme.typography.bodySmall
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            when (val busy = meter.busyMs) {
+                null -> "Ping saat sibuk: belum terukur (tidak ada unduhan dalam semenit terakhir)."
+                else -> "Ping saat sibuk: ${ms(busy)}" + (meter.idleMs?.let { " · saat sepi ${ms(it)}" } ?: "")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+        )
+        when (val t = test) {
+            is BusyPing.Test.Running -> {
+                Text(
+                    (if (t.limited) "Menguji dengan Roketnas" else "Menguji tanpa Roketnas (tidak ada yang ditahan)") +
+                        ": ${t.left} dtk lagi",
+                    style = small,
+                )
+                val done = (if (t.limited) 0 else BusyPing.PHASE_S) + BusyPing.PHASE_S - t.left
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { done / (2f * BusyPing.PHASE_S) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            is BusyPing.Test.Done -> Text(
+                "Tanpa Roketnas ${ms(t.withoutMs)}, dengan Roketnas ${ms(t.withMs)}" + when {
+                    t.withoutMs >= t.withMs * 2 -> ": ${t.withoutMs / t.withMs.coerceAtLeast(1)}× lebih cepat."
+                    t.withoutMs < t.withMs * 3 / 2 && t.withoutMs < 300 ->
+                        ". Jaringan cukup cepat untuk unduhan ini, jadi tidak banyak bedanya."
+                    else -> "."
+                } + " Diukur dari unduhan yang sedang berjalan di HP ini.",
+                style = small,
+            )
+            BusyPing.Test.NoTraffic -> Text(
+                "Tidak ada unduhan di latar selama uji, jadi tidak ada yang bisa dibandingkan. Mulai unduhan " +
+                    "besar (misalnya pembaruan di Play Store), kembali ke sini, lalu uji lagi.",
+                style = small,
+                color = MaterialTheme.colorScheme.error,
+            )
+            BusyPing.Test.Stopped -> Text("Uji berhenti karena Roketnas dimatikan.", style = small)
+            BusyPing.Test.Idle -> {}
+        }
+        if (test !is BusyPing.Test.Running) {
+            androidx.compose.material3.TextButton(onClick = { BusyPing.start() }) { Text("Uji 20 detik") }
+        }
+    }
+}
+
+private fun ms(v: Int) = if (v < 1000) "$v ms" else "%.1f dtk".format(java.util.Locale.forLanguageTag("id"), v / 1000.0)
 
 /** What the mode is doing now, in a sentence or two. */
 private fun modeSummary(s: Snapshot, p: PolicyState): String {

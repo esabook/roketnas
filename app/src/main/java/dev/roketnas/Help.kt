@@ -43,6 +43,12 @@ private val HOW = listOf(
             "Turun lagi 2 detik setelah ditinggal atau layar mati. Butuh izin Akses Penggunaan; bisa dimatikan " +
             "di Pengaturan.",
     ),
+    Entry(
+        "Ping saat sibuk",
+        "Waktu tunggu paket chat atau game ketika ada unduhan di latar. \"Uji 20 detik\" mengukurnya 10 detik " +
+            "dengan Roketnas lalu 10 detik tanpa Roketnas, memakai unduhan yang sedang berjalan; Roketnas tidak " +
+            "mengunduh apa pun sendiri. Tanpa unduhan di latar tidak ada yang bisa dibandingkan.",
+    ),
 )
 
 private val LIMITS = listOf(

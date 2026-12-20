@@ -64,6 +64,11 @@ impl PassThrough {
         s.udp_dropped = c.udp_dropped.load(Ordering::Relaxed);
         s.probe_rtt_ms = c.probe_rtt_ms.load(Ordering::Relaxed);
         s.probe_base_ms = c.probe_base_ms.load(Ordering::Relaxed);
+        s.busy_ping_ms = match c.busy_ping_ms.load(Ordering::Relaxed) {
+            0 | u64::MAX => -1,
+            ms => ms as i64,
+        };
+        s.unlimited = c.unlimited.load(Ordering::Relaxed);
         s.probe_queue_ms = match c.probe_queue_ms.load(Ordering::Relaxed) {
             u64::MAX => -1,
             ms => ms as i64,
