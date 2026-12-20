@@ -52,7 +52,13 @@ pub struct AppCounters {
     pub open: AtomicU64,
     /// Flows blocked by the policy: refused at the start, or reset when it changed.
     pub blocked: AtomicU64,
+    /// When one of its Biasa or Latar flows last asked to move while the scheduler limited that
+    /// way (loop clock ms + 1; 0: never): it is held back (M6, shown on screen).
+    pub held_at: AtomicU64,
 }
+
+/// How recent [`AppCounters::held_at`] must be for the app to count as held back now.
+pub const HELD_FOR_MS: u64 = 2000;
 
 /// What the hooks have seen since the tunnel started.
 #[derive(Debug, Default)]
@@ -91,6 +97,8 @@ pub struct Counters {
     pub probe_base_ms: AtomicU64,
     /// The median ping of the last second's probes, ms (0 or `u64::MAX`: none went out).
     pub busy_ping_ms: AtomicU64,
+    /// The loop's clock (ms), each turn: what [`AppCounters::held_at`] is against.
+    pub now_ms: AtomicU64,
 }
 
 impl Counters {
@@ -161,6 +169,13 @@ impl Entry {
             t.bytes_acked = send_queue(fd).map(|q| self.written.saturating_sub(q));
         }
         Some(t)
+    }
+
+    /// A flow asking to move: its app is held back if this way is limited and it is not Utama.
+    fn note_held(&self, limited: bool, now: u64) {
+        if let (true, Owner::Known(_, app)) = (limited && self.tier != Tier::Utama, &self.owner) {
+            app.held_at.store(now + 1, Ordering::Relaxed);
+        }
     }
 
     fn uid(&self) -> i32 {
@@ -545,6 +560,7 @@ impl FlowHooks for CountingHooks {
 
     fn take_verdicts(&mut self, now: u64, out: &mut Vec<(Flow, Verdict)>) {
         self.take_answers(false);
+        self.counters.now_ms.store(now, Ordering::Relaxed);
         // Asked every turn of the loop (at least four times a second): the estimator's clock.
         let network = self.counters.network.load(Ordering::Acquire);
         if network != self.network {
@@ -668,6 +684,7 @@ impl FlowHooks for CountingHooks {
 
     fn read_budget(&mut self, flow: &Flow, now: u64) -> usize {
         let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
+        e.note_held(self.sched.down.target().is_some(), now);
         let budget = self.sched.down.budget(e.tier, now);
         if let Some(fd) = e.fd {
             let share = self.sched.down.target().filter(|_| e.tier != Tier::Utama).map(|t| t / self.bulk_down as f64);
@@ -678,6 +695,7 @@ impl FlowHooks for CountingHooks {
 
     fn write_budget(&mut self, flow: &Flow, now: u64) -> usize {
         let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
+        e.note_held(self.sched.up.target().is_some(), now);
         if let Some(fd) = e.fd
             && e.tier == Tier::Utama
             && e.sndbuf < START_SNDBUF
@@ -874,6 +892,30 @@ mod tests {
         h.on_bytes(&f, Direction::Inbound, 1, 2100); // it wrote at 500: sampled again
         h.on_bytes(&g, Direction::Inbound, 1, 3000);
         assert_eq!(c.seconds.take()[0].rtt_samples, 1);
+    }
+
+    #[test]
+    fn an_app_is_held_while_its_way_is_limited_and_it_is_not_utama() {
+        let c = Arc::new(Counters::default());
+        let p = Arc::new(Policy::default());
+        p.set(Rules { utama: [10100].into(), latar: [10200].into(), ..Rules::default() });
+        let resolve: Resolve = Box::new(|f| if f.app.port() % 2 == 0 { 10100 } else { 10200 });
+        let mut h = CountingHooks::with_policy(c.clone(), Some(resolve), p, None);
+        let (utama, latar) = (flow(PROTO_TCP, 40000), flow(PROTO_TCP, 40001));
+        h.on_open(&utama, 0);
+        h.on_open(&latar, 0);
+        h.wait_for_answers();
+        verdicts(&mut h);
+        let held = |uid| c.apps.lock().unwrap()[&uid].held_at.load(Ordering::Relaxed);
+        h.read_budget(&latar, 100);
+        assert_eq!(held(10200), 0, "nothing limited: nothing held");
+        h.sched.down.limit(10_000.0, 100);
+        h.read_budget(&utama, 200);
+        h.read_budget(&latar, 200);
+        assert_eq!(held(10100), 0, "Utama is never held");
+        assert_eq!(held(10200), 201);
+        h.write_budget(&latar, 300);
+        assert_eq!(held(10200), 201, "uploads are not limited");
     }
 
     fn policy(blocked: &[i32], strict: bool) -> Arc<Policy> {

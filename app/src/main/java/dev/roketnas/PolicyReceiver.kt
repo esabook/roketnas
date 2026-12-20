@@ -89,6 +89,10 @@ class PolicyReceiver : BroadcastReceiver() {
             val m = BusyPing.meter.value
             append(",\"busy_ping_ms\":").append(s.busyPingMs)
             append(",\"meter_busy_ms\":").append(m.busyMs ?: -1).append(",\"meter_idle_ms\":").append(m.idleMs ?: -1)
+            append(",\"held\":[").append(NpTunnel.heldNow().joinToString(",") { (a, rate) ->
+                val name = ctx.packageManager.getPackagesForUid(a.uid)?.firstOrNull() ?: "uid${a.uid}"
+                "\"$name:${rate * 8 / 1000}kbit\""
+            }).append("]")
             append(",\"flows_blocked\":").append(s.flowsBlocked)
             append(",\"link\":\"").append(s.link.name.lowercase()).append("\"")
             append(",\"rate_down_kbit\":").append(s.rateDown.toLong() * 8 / 1000)

@@ -46,8 +46,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   angkanya di Bantuan.
 - M6 onboarding "Agar Roketnas tetap menyala" (`KeepAlive.kt`): langkah per merek bercentang, deteksi
   dibunuh sistem (kartu + notifikasi muncul lagi). Diuji di HP dengan `am force-stop`.
-- **Berikutnya:** uji pembunuhan sungguhan (layar mati 30+ mnt, pembersih memori HyperOS), aplikasi yang sedang
-  ditahan di layar, sisa M5.
+- M6 aplikasi yang sedang ditahan (np-core `AppTraffic::held`, Kotlin `NpTunnel.heldNow`, STATUS `held`),
+  diuji di HP 256 kbit.
+- **Berikutnya:** uji pembunuhan sungguhan (layar mati 30+ mnt, pembersih memori HyperOS), sisa M5.
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan

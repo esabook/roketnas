@@ -75,6 +75,8 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
   `policy: ... lifted <paket> to <TIER>` tiap kali berganti.
 - Ping saat sibuk (M6): STATUS `busy_ping_ms` (median ping probe detik terakhir; -1 = tidak ada unduhan Biasa/Latar),
   `meter_busy_ms`/`meter_idle_ms` (median semenit terakhir dan ping saat sepi, seperti di layar).
+- Ditahan (M6): STATUS `held` = `["paket:laju kbit", ...]`, aplikasi Biasa/Latar yang diatur lajunya dalam 2 dtk
+  terakhir dan masih bergerak ≥ 1 kbit/s. Kosong bila penjadwal tidak membatasi (`target_*_kbit` 0).
 - Tetap menyala (M6): STATUS `kills`/`killed_at` (dibunuh sistem, dicatat saat proses baru menemukan penanda
   tunnel hidup), `kill_unseen` (kartu tampil), `keepalive_shown`, `autostart` (appop 10008 Xiaomi; null = tidak
   terbaca). Tiru pembunuhan: tunggu > 1 mnt setelah START (detak), `adb shell am force-stop dev.roketnas`,

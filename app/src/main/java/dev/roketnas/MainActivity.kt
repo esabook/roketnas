@@ -128,6 +128,8 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, onHelp: () -> Unit) {
     val error by PriorityVpnService.lastError.collectAsStateWithLifecycle()
     val stats by NpTunnel.stats.collectAsStateWithLifecycle()
     val traffic by NpTunnel.apps.collectAsStateWithLifecycle()
+    val rates by NpTunnel.rates.collectAsStateWithLifecycle()
+    val heldUids = remember(traffic, rates) { NpTunnel.heldNow().map { it.first.uid }.toSet() }
     val lifted by NpTunnel.lifted.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Policy.load(ctx) } }
@@ -194,6 +196,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, onHelp: () -> Unit) {
                     row,
                     blocked = row.pkg?.let { it in policy.blocked },
                     tier = row.pkg?.let { Policy.tierOf(policy, it) },
+                    held = row.traffic?.uid in heldUids,
                     onTier = { Policy.setTier(ctx, row.pkg!!, it) },
                 ) { Policy.setBlocked(ctx, row.pkg!!, it) }
             }
@@ -436,7 +439,10 @@ private fun ModeCard(
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
-            if (running && !paused) PingBox()
+            if (running && !paused) {
+                PingBox()
+                HeldLine()
+            }
             if (on) {
                 OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Matikan") }
             } else {
@@ -509,6 +515,28 @@ private fun PingBox() {
 }
 
 private fun ms(v: Int) = if (v < 1000) "$v ms" else "%.1f dtk".format(java.util.Locale.forLanguageTag("id"), v / 1000.0)
+
+/** The apps held back now and how fast they still go (RISET §4 Usable no. 4). */
+@Composable
+private fun HeldLine() {
+    val ctx = LocalContext.current
+    val apps by NpTunnel.apps.collectAsStateWithLifecycle()
+    val rates by NpTunnel.rates.collectAsStateWithLifecycle()
+    val held = remember(apps, rates) { NpTunnel.heldNow() }
+    if (held.isEmpty()) return
+    val names = held.take(3).joinToString(", ") { (a, rate) -> "${uidLabel(ctx, a.uid)} (${kbit(rate.toULong())})" }
+    Text(
+        "Ditahan sekarang: $names" + (if (held.size > 3) " dan ${held.size - 3} lainnya." else "."),
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** An app's name for a uid: its label if one package has it, else [uidName]. */
+private val labels = HashMap<Int, String>()
+
+private fun uidLabel(ctx: Context, uid: Int): String = labels.getOrPut(uid) {
+    ctx.packageManager.getPackagesForUid(uid)?.singleOrNull()?.let { appLabel(ctx, it) } ?: uidName(ctx, uid)
+}
 
 /** What the mode is doing now, in a sentence or two. */
 private fun modeSummary(s: Snapshot, p: PolicyState): String {
@@ -713,7 +741,9 @@ private fun TierCard() {
 }
 
 @Composable
-private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, onTier: (Tier) -> Unit, onBlocked: (Boolean) -> Unit) {
+private fun AppRow(
+    row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, onTier: (Tier) -> Unit, onBlocked: (Boolean) -> Unit,
+) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         row.icon?.let { Image(it, null, Modifier.size(36.dp)) } ?: Spacer(Modifier.size(36.dp))
         Spacer(Modifier.width(12.dp))
@@ -724,6 +754,9 @@ private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, onTier: (Tier) 
         }
         row.traffic?.let { t ->
             Column(horizontalAlignment = Alignment.End) {
+                if (held) {
+                    Text("ditahan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
                 Text("↓ ${mb(t.bytesDown)}", style = MaterialTheme.typography.bodySmall)
                 Text("↑ ${mb(t.bytesUp)} · ${t.flowsTotal} kon.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -121,6 +121,9 @@ pub struct AppTraffic {
     pub flows_total: u64,
     pub flows_open: u64,
     pub flows_blocked: u64,
+    /// Held back now (M6): one of its Biasa or Latar flows wanted to move in the last 2 s while
+    /// the scheduler limited that way.
+    pub held: bool,
 }
 
 /// The snapshot of an engine that never ran, for Kotlin's initial state.
@@ -263,6 +266,7 @@ impl NpEngine {
     /// a stop until the next start.
     pub fn apps(&self) -> Vec<AppTraffic> {
         let Some(shared) = lock(&self.shared).clone() else { return Vec::new() };
+        let now = shared.counters.now_ms.load(Ordering::Relaxed);
         let mut v: Vec<AppTraffic> = lock(&shared.counters.apps)
             .iter()
             .map(|(&uid, a)| AppTraffic {
@@ -272,6 +276,10 @@ impl NpEngine {
                 flows_total: a.flows_total.load(Ordering::Relaxed),
                 flows_open: a.open.load(Ordering::Relaxed),
                 flows_blocked: a.blocked.load(Ordering::Relaxed),
+                held: match a.held_at.load(Ordering::Relaxed) {
+                    0 => false,
+                    at => now + 1 < at + crate::hooks::HELD_FOR_MS,
+                },
             })
             .collect();
         v.sort_by_key(|a| (std::cmp::Reverse(a.bytes_down + a.bytes_up), a.uid == UNKNOWN_UID, a.uid));
@@ -535,7 +543,7 @@ mod tests {
         assert_eq!(apps.len(), 1);
         assert_eq!(
             apps[0],
-            AppTraffic { uid: 10123, bytes_down: size as u64, bytes_up: 0, flows_total: 1, flows_open: 0, flows_blocked: 0 },
+            AppTraffic { uid: 10123, bytes_down: size as u64, bytes_up: 0, flows_total: 1, flows_open: 0, flows_blocked: 0, held: false },
             "the flow is the app's, and after a stop the numbers stay"
         );
         (s, wall, cpu)

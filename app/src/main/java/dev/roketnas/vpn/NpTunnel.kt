@@ -52,6 +52,19 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         /** Traffic per app (uid; -1 = not identified), the most first; kept after a stop. */
         val apps: StateFlow<List<AppTraffic>> = _apps
 
+        private val _rates = MutableStateFlow<Map<Int, Long>>(emptyMap())
+        /** Bytes/s per uid, both ways, smoothed over about a second; empty after a stop. */
+        val rates: StateFlow<Map<Int, Long>> = _rates
+
+        /**
+         * Apps held back now that still move at least 1 kbit/s, the fastest first: an app the
+         * scheduler only met for a keep-alive while it limited is not what the user waits for.
+         */
+        fun heldNow(): List<Pair<AppTraffic, Long>> = _apps.value.filter { it.held }
+            .map { it to (_rates.value[it.uid] ?: 0) }
+            .filter { it.second * 8 >= 1000 }
+            .sortedByDescending { it.second }
+
         private val _lifted = MutableStateFlow<Pair<String, Tier>?>(null)
         /** The app on screen and the tier it rose to, while it rises; null after a stop. */
         val lifted: StateFlow<Pair<String, Tier>?> = _lifted
@@ -183,6 +196,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             logUids(_stats.value)
         }
         _lifted.value = null
+        _rates.value = emptyMap()
         engine.close()
     }
 
@@ -194,6 +208,25 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             "link ${s.link} down ${s.rateDown * 8u / 1000u}/${s.capDown * 8u / 1000u}kbit (${s.confDown}%) " +
             "up ${s.rateUp * 8u / 1000u}/${s.capUp * 8u / 1000u}kbit (${s.confUp}%) queue ${s.queueMs}ms base ${s.baseRttMs}ms; " +
             "apps " + _apps.value.joinToString { "${it.uid}:${it.flowsTotal}f/${(it.bytesDown + it.bytesUp) shr 10}K" })
+    }
+
+    private var lastBytes = emptyMap<Int, ULong>()
+    private var lastAt = 0L
+
+    /** Each app's rate from its bytes since the last turn (bridge thread). */
+    private fun followRates(apps: List<AppTraffic>) {
+        val now = System.currentTimeMillis()
+        val bytes = apps.associate { it.uid to it.bytesDown + it.bytesUp }
+        val dt = now - lastAt
+        if (lastAt > 0 && dt > 0) {
+            val old = _rates.value
+            _rates.value = bytes.mapValues { (uid, b) ->
+                val now = (b - (lastBytes[uid] ?: b)).toLong() * 1000 / dt
+                (now + (old[uid] ?: now)) / 2
+            }
+        }
+        lastBytes = bytes
+        lastAt = now
     }
 
     private fun bridgeLoop() {
@@ -211,6 +244,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
                     died = !it.isRunning()
                 }
                 field.write(seconds)
+                followRates(_apps.value)
                 BusyPing.follow(this, _stats.value)
                 KeepAlive.up(vpn)
                 val now = System.currentTimeMillis()
