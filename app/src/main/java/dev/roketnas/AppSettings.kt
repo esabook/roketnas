@@ -1,6 +1,7 @@
 package dev.roketnas
 
 import android.content.Context
+import dev.roketnas.vpn.OnScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -10,6 +11,7 @@ object AppSettings {
     private const val PAUSE_ON_CALL = "jeda_saat_panggilan"
     private const val WANT_ON = "ingin_menyala"
     private const val SUGGESTED = "saran_diterapkan"
+    private const val LIFT_ON_SCREEN = "naikkan_yang_dibuka"
 
     private val _pauseOnCall = MutableStateFlow(false)
     /**
@@ -23,6 +25,12 @@ object AppSettings {
      * killed it. Cleared by the user's stop and when another VPN takes over.
      */
     val wantOn: StateFlow<Boolean> = _wantOn
+    private val _liftOnScreen = MutableStateFlow(true)
+    /**
+     * The app on screen rises one tier (on by default; RISET §4 Usable no. 3): the video being
+     * watched is what the user wants now. Needs Usage Access ([OnScreen.allowed]).
+     */
+    val liftOnScreen: StateFlow<Boolean> = _liftOnScreen
     private var loaded = false
 
     @Synchronized
@@ -31,6 +39,7 @@ object AppSettings {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _pauseOnCall.value = p.getBoolean(PAUSE_ON_CALL, false)
         _wantOn.value = p.getBoolean(WANT_ON, false)
+        _liftOnScreen.value = p.getBoolean(LIFT_ON_SCREEN, true)
         loaded = true
     }
 
@@ -40,6 +49,19 @@ object AppSettings {
         _pauseOnCall.value = on
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(PAUSE_ON_CALL, on).apply()
         if (PriorityVpnService.active.value) PriorityVpnService.settingsChanged(ctx)
+    }
+
+    /** Read by the running tunnel on its next turn (≤ 0,5 s). */
+    fun setLiftOnScreen(ctx: Context, on: Boolean) {
+        load(ctx)
+        _liftOnScreen.value = on
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(LIFT_ON_SCREEN, on).apply()
+    }
+
+    /** Whether the app on screen can rise now: the option on, and Usage Access given. */
+    fun liftWorks(ctx: Context): Boolean {
+        load(ctx)
+        return _liftOnScreen.value && OnScreen.allowed(ctx)
     }
 
     /**

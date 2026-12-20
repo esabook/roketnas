@@ -15,7 +15,8 @@
          background app restart its service on Android 12+. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- Field log (M2.5): which app is on screen. The user grants it in Settings (Usage Access). -->
+    <!-- Which app is on screen: it rises one tier (M6), and the field log (M2.5) records it.
+         The user grants it in Settings (Usage Access). -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -26,6 +27,11 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- The home screens, which are not "the app on screen" (OnScreen). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
 
@@ -75,6 +81,7 @@
                 <action android:name="dev.roketnas.STOP" />
                 <action android:name="dev.roketnas.CALLPAUSE" />
                 <action android:name="dev.roketnas.WATCHDOG" />
+                <action android:name="dev.roketnas.LIFT" />
             </intent-filter>
         </receiver>
 

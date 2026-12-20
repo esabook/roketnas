@@ -60,12 +60,14 @@ object Policy {
 
     /**
      * The suggested tiers ([TierSuggestions]) for installed apps still Biasa; how many changed.
-     * A user's own choice is never overwritten.
+     * A user's own choice is never overwritten. Video apps go to Latar only when the automatic
+     * tier works ([AppSettings.liftOnScreen] and Usage Access): watched, they rise to Biasa.
      */
     fun applySuggestions(ctx: Context): Int {
         var changed = 0
+        val video = if (AppSettings.liftWorks(ctx)) TierSuggestions.video else emptySet()
         update(ctx) { s ->
-            val installed = (TierSuggestions.utama + TierSuggestions.latar).filter { pkg ->
+            val installed = (TierSuggestions.utama + TierSuggestions.latar + video).filter { pkg ->
                 tierOf(s, pkg) == Tier.BIASA && runCatching { ctx.packageManager.getPackageUid(pkg, 0) }.isSuccess
             }
             val utama = installed.filter { TierSuggestions.of(it) == Tier.UTAMA }
@@ -74,6 +76,26 @@ object Policy {
             s.copy(utama = s.utama + utama, latar = s.latar + latar)
         }
         return changed
+    }
+
+    /**
+     * The tier an app on screen rises to (M6, RISET §4 Usable no. 3): Latar to Biasa, Biasa to
+     * Utama; null if it does not rise (already Utama, or blocked, which a tier cannot lift).
+     */
+    fun liftOf(s: PolicyState, pkg: String): Tier? = when {
+        pkg in s.blocked -> null
+        else -> when (tierOf(s, pkg)) {
+            Tier.LATAR -> Tier.BIASA
+            Tier.BIASA -> Tier.UTAMA
+            Tier.UTAMA -> null
+        }
+    }
+
+    /** The policy as the engine gets it while [pkg] is on screen: that app one tier up. Not saved. */
+    fun lifted(s: PolicyState, pkg: String?): PolicyState = when (pkg?.let { liftOf(s, it) }) {
+        Tier.BIASA -> s.copy(latar = s.latar - pkg!!)
+        Tier.UTAMA -> s.copy(utama = s.utama + pkg!!)
+        else -> s
     }
 
     fun tierOf(s: PolicyState, pkg: String) = when (pkg) {

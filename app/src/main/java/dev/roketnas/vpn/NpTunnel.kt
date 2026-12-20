@@ -5,7 +5,10 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import dev.roketnas.AppSettings
 import dev.roketnas.Policy
+import dev.roketnas.PolicyState
+import dev.roketnas.Tier
 import dev.roketnas.field.FieldLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +27,8 @@ import java.net.InetSocketAddress
  * TUN fd and carries TCP, UDP and ping over its own sockets. This class never sees a packet: a
  * bridge thread brings back a [Snapshot] every [POLL_MS] and notices when the loop has ended by
  * itself, so the service can close the VPN instead of leaving the phone without internet. It
- * also hands the engine's seconds to the field log ([FieldLog], M2.5).
+ * also hands the engine's seconds to the field log ([FieldLog], M2.5), and each turn lifts the app
+ * on screen one tier ([OnScreen], [Policy.lifted]; M6).
  */
 class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     companion object {
@@ -33,6 +37,11 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         private const val POLL_MS = 500L
         /** How often the bridge writes the uid numbers to logcat (tag NpTunnel), for phone tests. */
         private const val LOG_EVERY_MS = 10_000L
+        /**
+         * How long an app keeps its lift after nothing is on screen: the moment between one app's
+         * pause and the next one's resume, or a dialog of the system on top.
+         */
+        private const val KEEP_LIFT_MS = 2_000L
 
         private val _stats = MutableStateFlow(idleSnapshot())
         /** The running tunnel's numbers, for the screen; they stay at the last values after a stop. */
@@ -41,10 +50,23 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         private val _apps = MutableStateFlow<List<AppTraffic>>(emptyList())
         /** Traffic per app (uid; -1 = not identified), the most first; kept after a stop. */
         val apps: StateFlow<List<AppTraffic>> = _apps
+
+        private val _lifted = MutableStateFlow<Pair<String, Tier>?>(null)
+        /** The app on screen and the tier it rose to, while it rises; null after a stop. */
+        val lifted: StateFlow<Pair<String, Tier>?> = _lifted
     }
 
     private val engine = NpEngine()
-    private val field = FieldLog(vpn)
+    private val onScreen = OnScreen(vpn)
+    private val field = FieldLog(vpn, onScreen)
+
+    /** The app counted as on screen (kept [KEEP_LIFT_MS] after it leaves), "" if none. Bridge thread. */
+    @Volatile
+    private var shown = ""
+    private var shownUntil = 0L
+
+    /** The policy the engine has now, lift included; under [lock]. */
+    private var sent: PolicyState? = null
     private val bridge = Thread(::bridgeLoop, "np-bridge").apply { isDaemon = true }
 
     @Volatile
@@ -81,14 +103,34 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             }
     }
 
-    /** Gives the engine the policy as it is now (blocked apps, strict); at once while running. */
+    /**
+     * Gives the engine the policy as it is now (blocked apps, strict, tiers with the app on screen
+     * lifted); at once while running, and only if it changed.
+     */
     fun applyPolicy() = withEngine {
-        val p = Policy.load(vpn)
+        val saved = Policy.load(vpn)
+        val pkg = shown.takeIf { it.isNotEmpty() && it != vpn.packageName && AppSettings.liftOnScreen.value }
+        val p = Policy.lifted(saved, pkg)
+        _lifted.value = pkg?.let { Policy.liftOf(saved, it) }?.let { pkg to it }
+        if (p == sent) return@withEngine
+        sent = p
         val uids = Policy.uids(vpn, p.blocked)
         val utama = Policy.uids(vpn, p.utama)
         val latar = Policy.uids(vpn, p.latar)
         it.setPolicy(uids, p.strict, utama, latar)
-        Log.i(TAG, "policy: ${uids.size} apps blocked, strict ${p.strict}, utama $utama, latar $latar")
+        Log.i(TAG, "policy: ${uids.size} apps blocked, strict ${p.strict}, utama $utama, latar $latar, " +
+            "lifted ${_lifted.value?.let { (k, t) -> "$k to $t" } ?: "none"}")
+    }
+
+    /** Follows the app on screen; the engine's tiers change when the lifted app does. Bridge thread. */
+    private fun followScreen() {
+        val now = System.currentTimeMillis()
+        val pkg = onScreen.poll()
+        when {
+            pkg.isNotEmpty() -> { shown = pkg; shownUntil = now + KEEP_LIFT_MS }
+            now >= shownUntil -> shown = ""
+        }
+        applyPolicy()
     }
 
     /** Hands the TUN over to the engine (it closes it when it stops) and starts. */
@@ -96,6 +138,9 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         engine.setIpv6Upstream(ipv6Upstream)
         // Before Android 10 there is no getConnectionOwnerUid: the engine reads /proc/net.
         engine.setProcNet(Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
+        AppSettings.load(vpn)
+        shown = onScreen.poll()
+        shownUntil = System.currentTimeMillis() + KEEP_LIFT_MS
         applyPolicy()
         try {
             engine.start(tun.detachFd(), protector, resolver)
@@ -134,6 +179,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             closed = true
             logUids(_stats.value)
         }
+        _lifted.value = null
         engine.close()
     }
 
@@ -152,6 +198,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         while (running) {
             try {
                 Thread.sleep(POLL_MS)
+                followScreen()
                 var died = false
                 var seconds = emptyList<Second>()
                 withEngine {

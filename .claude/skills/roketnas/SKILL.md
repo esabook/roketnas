@@ -67,6 +67,12 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
 - Jeda saat panggilan (M6): `adb shell am broadcast -p dev.roketnas -a dev.roketnas.CALLPAUSE --ez on true|false`.
   STATUS: `pause_on_call`, `call_watch` (status panggilan terbaca), `paused_for_call`. Di emulator:
   `adb emu gsm call <no>`, `gsm accept <no>`, `gsm cancel <no>`.
+- Tier otomatis (M6): aplikasi di layar naik satu tier (Latar→Biasa, Biasa→Utama), turun 2 dtk setelah
+  ditinggal, layar mati, atau ke Home. `adb shell am broadcast -p dev.roketnas -a dev.roketnas.LIFT --ez on true|false`
+  (bawaan nyala). Butuh Akses Penggunaan: `adb shell appops set dev.roketnas GET_USAGE_STATS allow`.
+  STATUS: `lift_on_screen`, `usage_access`, `lifted` + `lifted_to` (hanya saat ada yang naik; berlaku ≤ 0,5 dtk
+  setelah perintah). `utama`/`latar` di STATUS adalah pilihan tersimpan, tanpa kenaikan. Log `NpTunnel`
+  `policy: ... lifted <paket> to <TIER>` tiap kali berganti.
 - Watchdog (M6): `adb shell am broadcast -p dev.roketnas -a dev.roketnas.WATCHDOG` memeriksa sekarang dan
   menyalakan lagi bila perlu. STATUS: `want_on` (pengguna ingin menyala), `watchdog` (hasil pemeriksaan
   terakhir: jalan, dinyalakan, tidak diminta, izin VPN hilang, dilarang sistem), `battery_exempt`.

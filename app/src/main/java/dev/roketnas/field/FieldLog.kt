@@ -1,18 +1,15 @@
 package dev.roketnas.field
 
-import android.app.AppOpsManager
-import android.app.usage.UsageEvents
-import android.app.usage.UsageStatsManager
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.PowerManager
-import android.os.Process
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.content.FileProvider
+import dev.roketnas.vpn.OnScreen
 import uniffi.np_core.LinkState
 import uniffi.np_core.Second
 import java.io.File
@@ -26,10 +23,12 @@ import java.util.Locale
  * the tunnel, signal and screen. One file per day in `files/lapangan/`, and `peristiwa.csv` for
  * the tunnel starting and stopping (so the analysis knows which hours were covered).
  *
+ * The app on screen is [OnScreen.current], which the bridge thread reads before each [write].
+ *
  * Called from the tunnel's bridge thread and the service's main thread (synchronized). Nothing
  * here may throw into them.
  */
-class FieldLog(private val ctx: Context) {
+class FieldLog(private val ctx: Context, private val onScreen: OnScreen) {
     companion object {
         private const val TAG = "FieldLog"
         private const val DIR = "lapangan"
@@ -45,13 +44,6 @@ class FieldLog(private val ctx: Context) {
 
         fun files(ctx: Context): List<File> =
             dir(ctx).listFiles { f -> f.name.endsWith(".csv") }?.sortedBy { it.name }.orEmpty()
-
-        /** Whether the user allowed Usage Access, without which the app on screen is unknown. */
-        fun hasUsageAccess(ctx: Context): Boolean = runCatching {
-            val ops = ctx.getSystemService(AppOpsManager::class.java)
-            ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName) ==
-                AppOpsManager.MODE_ALLOWED
-        }.getOrDefault(false)
 
         /** Every log file, to send through any app (WhatsApp, e-mail, Drive); null if none. */
         fun shareIntent(ctx: Context): Intent? {
@@ -75,12 +67,7 @@ class FieldLog(private val ctx: Context) {
     private val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
     private val cm = ctx.getSystemService(ConnectivityManager::class.java)
     private val power = ctx.getSystemService(PowerManager::class.java)
-    private val usage = ctx.getSystemService(UsageStatsManager::class.java)
     private val names = HashMap<Int, String>()
-
-    /** The app on screen as last seen in the usage events, and up to when they were read. */
-    private var foreground = ""
-    private var usageUntil = System.currentTimeMillis() - 60 * 60_000L
 
     init {
         prune()
@@ -147,24 +134,7 @@ class FieldLog(private val ctx: Context) {
             ctx.getSystemService(TelephonyManager::class.java).signalStrength?.level?.toString()
         }.getOrNull().orEmpty()
         val screen = runCatching { power.isInteractive }.getOrDefault(true)
-        return Phone(net, standby, wifiDbm, cellLevel, screen, foreground())
-    }
-
-    /** Follows the usage events since the last call: the last app resumed and not paused since. */
-    private fun foreground(): String {
-        val now = System.currentTimeMillis()
-        runCatching {
-            val events = usage.queryEvents(usageUntil, now)
-            val e = UsageEvents.Event()
-            while (events.getNextEvent(e)) {
-                when (e.eventType) {
-                    UsageEvents.Event.ACTIVITY_RESUMED -> foreground = e.packageName
-                    UsageEvents.Event.ACTIVITY_PAUSED -> if (e.packageName == foreground) foreground = ""
-                }
-            }
-            usageUntil = now
-        }
-        return foreground
+        return Phone(net, standby, wifiDbm, cellLevel, screen, onScreen.current)
     }
 
     private fun line(s: Second, p: Phone): String {

@@ -36,6 +36,13 @@ private val HOW = listOf(
         "Utama: tidak pernah ditahan. Biasa: bawaan semua aplikasi. Latar: memakai sisa kapasitas saja, " +
             "cocok untuk unduhan, pembaruan, dan cadangan foto. DNS dan sistem Android selalu Utama.",
     ),
+    Entry(
+        "Aplikasi yang sedang dibuka",
+        "Aplikasi di layar naik satu tier selama dibuka: Latar jadi Biasa, Biasa jadi Utama. Jadi TikTok atau " +
+            "YouTube boleh di Latar: saat ditonton videonya tetap jalan, saat ditinggal tidak merebut jaringan. " +
+            "Turun lagi 2 detik setelah ditinggal atau layar mati. Butuh izin Akses Penggunaan; bisa dimatikan " +
+            "di Pengaturan.",
+    ),
 )
 
 private val LIMITS = listOf(

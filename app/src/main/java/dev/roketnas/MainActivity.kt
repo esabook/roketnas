@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roketnas.field.FieldLog
 import dev.roketnas.vpn.NpTunnel
+import dev.roketnas.vpn.OnScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.np_core.AppTraffic
@@ -118,6 +119,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, onHelp: () -> Unit) {
     val error by PriorityVpnService.lastError.collectAsStateWithLifecycle()
     val stats by NpTunnel.stats.collectAsStateWithLifecycle()
     val traffic by NpTunnel.apps.collectAsStateWithLifecycle()
+    val lifted by NpTunnel.lifted.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Policy.load(ctx) } }
     val policy by Policy.state.collectAsStateWithLifecycle()
@@ -141,7 +143,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, onHelp: () -> Unit) {
             }
         }
         item {
-            ModeCard(running, active, paused, error, stats, policy, onStart = {
+            ModeCard(running, active, paused, error, stats, policy, lifted, onStart = {
                 if (AppSettings.takeFirstStart(ctx)) Policy.applySuggestions(ctx)
                 onStart()
             }, onStop = onStop)
@@ -150,6 +152,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, onHelp: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Pengaturan", style = MaterialTheme.typography.titleMedium)
+                    LiftRow()
                     CallPauseRow(active)
                     KeepAliveRow()
                 }
@@ -313,9 +316,11 @@ private fun CallPauseRow(active: Boolean) {
 @Composable
 private fun ModeCard(
     running: Boolean, active: Boolean, paused: Boolean, error: String?, stats: Snapshot, policy: PolicyState,
-    onStart: () -> Unit, onStop: () -> Unit,
+    lifted: Pair<String, Tier>?, onStart: () -> Unit, onStop: () -> Unit,
 ) {
     val on = running || active
+    val ctx = LocalContext.current
+    val liftedName = lifted?.let { (pkg, _) -> remember(pkg) { appLabel(ctx, pkg) } }
     Card(
         Modifier.fillMaxWidth(),
         colors = if (on) androidx.compose.material3.CardDefaults.cardColors(
@@ -327,7 +332,8 @@ private fun ModeCard(
             Text(
                 when {
                     paused -> "Dijeda selama panggilan telepon. Menyala lagi setelah selesai."
-                    running -> modeSummary(stats, policy)
+                    running -> modeSummary(stats, policy) +
+                        (lifted?.let { (_, t) -> " $liftedName sedang dibuka, jadi naik ke ${tierName(t)}." } ?: "")
                     else -> "Saat jaringan lambat, chat, telepon, dan game didahulukan; unduhan dan pembaruan " +
                         "di latar menunggu giliran."
                 },
@@ -342,6 +348,48 @@ private fun ModeCard(
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
+    }
+}
+
+private fun appLabel(ctx: Context, pkg: String): String = runCatching {
+    ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+}.getOrDefault(pkg)
+
+/**
+ * "Lift the app on screen": on by default, and needs Usage Access, which is asked for from here
+ * (Settings; the system has no dialog for it).
+ */
+@Composable
+private fun LiftRow() {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AppSettings.load(ctx) } }
+    val on by AppSettings.liftOnScreen.collectAsStateWithLifecycle()
+    var access by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        access = OnScreen.allowed(ctx)
+        onPauseOrDispose { }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Dahulukan aplikasi yang sedang dibuka", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Aplikasi di layar naik satu tier: Latar jadi Biasa, Biasa jadi Utama. Video yang sedang " +
+                    "ditonton tidak ikut ditahan.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (on && !access) {
+                Text(
+                    "Butuh izin Akses Penggunaan untuk tahu aplikasi yang sedang dibuka.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        Switch(checked = on, onCheckedChange = { AppSettings.setLiftOnScreen(ctx, it) })
+    }
+    if (on && !access) {
+        OutlinedButton(onClick = { openUsageAccess(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("Beri izin") }
     }
 }
 
@@ -379,7 +427,7 @@ private fun FieldCard(running: Boolean) {
     var access by remember { mutableStateOf(true) }
     var logs by remember { mutableStateOf(0 to 0L) }
     LifecycleResumeEffect(running) {
-        access = FieldLog.hasUsageAccess(ctx)
+        access = OnScreen.allowed(ctx)
         logs = FieldLog.files(ctx).filter { it.name[0].isDigit() }.let { f -> f.size to f.sumOf { it.length() } }
         onPauseOrDispose { }
     }
