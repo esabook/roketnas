@@ -1,15 +1,22 @@
 # Network Priority: rencana pemecahan crate dan MVP
 
-Status: rencana, belum ada kode. Dibuat 2026-12-20.
+Status: rencana, belum ada kode. Dibuat 2026-12-20, direvisi setelah [RISET.md](RISET.md) pada hari yang sama.
 Rujukan: [rancangan-chatgpt.md](rancangan-chatgpt.md) (spesifikasi mentah) dan engine Rust clumsy-droid
 (`rust/clumsy-core` di branch `rust-engine`).
 
 ## 0. Ringkasan
 
 Network Priority adalah VPN lokal di Android yang mengatur giliran trafik per aplikasi agar komunikasi
-(WhatsApp, dsb.) tetap jalan di jaringan pedalaman yang lambat. Aplikasi ini tidak membuat bandwidth baru.
+(WhatsApp, dsb.) tetap jalan di jaringan pedalaman yang lambat: LTE dengan sinyal lemah atau sel padat, dan
+Wi-Fi bersama yang padat. 3G sudah dimatikan di Indonesia sejak 2022–2023. Aplikasi ini tidak membuat
+bandwidth baru.
 Yang dilakukannya: **menahan trafik berat sedikit di bawah kapasitas link**, sehingga antrean pindah dari
 BTS/modem (yang tidak bisa kita atur) ke scheduler kita (yang bisa kita atur).
+
+Yang bisa dimenangkan adalah **kemacetan yang dibuat HP sendiri**: unduhan, update, dan backup di HP kita
+yang menunda WhatsApp kita sendiri. Kepadatan dari pengguna lain di sel yang sama tidak bisa diatasi.
+Pembedanya dari fitur bawaan HP (blokir per aplikasi sudah gratis) dan dari game booster (placebo) adalah
+**pembatasan laju berdasarkan kapasitas terukur** dan **bukti yang terlihat di layar**. Lihat RISET.md §1–2.
 
 Dasar teknisnya diambil dari engine Rust clumsy-droid, yang sudah punya bagian tersulit: TUN, terminasi
 TCP/UDP/ping, flow control dua arah, satu thread tanpa lock, dan CPU 41–44 ms/MB di HP. Bagian inti itu
@@ -116,7 +123,7 @@ Kotlin (Compose UI, VpnService, PackageManager, NetworkCallback)
    │  UniFFI: config (kebijakan, prioritas, profil), snapshot/stats, UidResolver, SocketProtector
    ▼
 np-core
-   ├── policy     uid → ALLOW/BLOCK, prioritas P1–P6, kebijakan untuk uid tak dikenal
+   ├── policy     uid → ALLOW/BLOCK, tier (bobot DRR), kebijakan untuk uid tak dikenal
    ├── uid        cache FlowKey → uid, lewat UidResolver (Kotlin: getConnectionOwnerUid)
    ├── estimator  laju aktual, RTT upstream (TCP_INFO), status idle/active/congested, confidence
    ├── scheduler  token bucket total + DRR antar-prioritas → read_budget (TCP unduh), Stage (UDP, uplink)
@@ -137,9 +144,19 @@ Keputusan desain:
   cepat menyerah dan tidak terus mencoba ulang lewat jaringan yang sudah sempit.
 - **Selalu lolos:** DNS ke resolver VPN, uid sistem penting (0, 1000), Network Priority sendiri. Uid tak
   dikenal (−1) default ALLOW (fail-open). Strict penuh menjadi opsi.
-- **Target laju = kapasitas terukur × 0,85–0,9.** Kalau laju di atas kapasitas, antrean kembali ke BTS dan
-  prioritas tidak berarti apa-apa.
-- **Game/realtime (UDP kecil, prioritas tinggi) tidak diantre**, hanya dihitung dalam budget.
+- **Target laju = kapasitas terukur × 0,85–0,9**, adaptif: naik perlahan saat RTT stabil, turun cepat saat
+  RTT naik. Kalau laju di atas kapasitas, antrean kembali ke BTS dan prioritas tidak berarti apa-apa.
+- **Arah unggah dibatasi dulu.** Cara ini paling andal, dan antrean unggah yang penuh juga menahan ACK
+  unduhan. Caranya: laju tulis ke socket upstream dan `SO_SNDBUF` kecil.
+- **Arah unduh = `SO_RCVBUF` kecil + `read_budget`.** Membaca lebih lambat saja tidak cukup, karena kernel
+  memperbesar buffer terima otomatis sampai berukuran MB. `SO_RCVBUF` mematikan autotuning dan membatasi
+  window yang diumumkan ke server. Ukurannya ≈ BDP dari laju jatah × RTT, diatur ulang saat jatah berubah.
+- **Batas per aplikasi, bukan per koneksi**, supaya unduhan banyak koneksi (Play Store, Chrome) tetap terkendali.
+- **Tiga tier untuk pengguna: Utama / Biasa / Latar.** Di dalamnya tetap DRR berbobot, tapi P1–P6 tidak
+  ditampilkan. Preset untuk aplikasi umum. Aplikasi yang tidak di depan layar turun ke Latar, dan aplikasi
+  yang sedang dibuka naik satu tier (`UsageStatsManager`, izin Usage Access).
+- **Game/realtime (UDP kecil, tier Utama) tidak diantre**, hanya dihitung dalam budget.
+- **UDP/QUIC berprioritas rendah:** antrean dengan batas delay, lalu buang paket. QUIC akan melambat sendiri.
 - **Tombol darurat:** notifikasi dengan aksi "Matikan filter". Kalau engine crash, VPN ditutup sehingga
   internet normal kembali.
 
@@ -151,15 +168,18 @@ Setiap tahap bisa diuji sendiri. Tes Rust memakai jam virtual (pola `pipeline.rs
 |---|---|---|
 | **M0** | Pemecahan crate di clumsy-droid (bagian 1.4) | Lihat 1.4 |
 | **M1** | Kerangka aplikasi: Compose + VpnService + np-core *pass-through* (tanpa kebijakan); daftar aplikasi terpasang; notifikasi darurat; Gradle cargo-ndk + UniFFI meniru clumsy-droid | Semua aplikasi uji (WA, FB, PUBG, MLBB, TikTok, Chrome) jalan normal lewat VPN; pindah Wi-Fi ↔ seluler tidak memutus; CPU ≤ 60 ms/MB |
-| **M2** | `UidResolver` + statistik byte per aplikasi (pengganti `TrafficStats` yang dibatasi) | ≥ 95% flow dari aplikasi uji teridentifikasi; biaya resolve terukur dan dicatat |
+| **M2** | `UidResolver` + statistik byte per aplikasi (pengganti `TrafficStats` yang dibatasi) | ≥ 95% flow dari aplikasi uji teridentifikasi; biaya resolve terukur dan dicatat; `CONFIG_INET_UDP_DIAG` di HP uji dicek (tanpa itu, uid UDP gagal) |
+| **M2.5** | **Validasi lapangan.** Build M2 + log RTT upstream (`TCP_INFO`) dipasang di 3–5 HP pengguna di daerah sasaran selama ≥ 3 hari. Yang dicatat: kapan RTT melonjak, bersamaan dengan aplikasi apa, di depan atau di latar | Ada bukti kemacetan yang dibuat HP sendiri cukup sering terjadi (misalnya RTT > 2× baseline saat ada aplikasi Latar aktif, beberapa kali sehari). **Kalau tidak, berhenti dan tinjau ulang sebelum M3–M5** |
 | **M3** | ALLOW/BLOCK + mode strict + pengecualian sistem/DNS | Aplikasi BLOCK gagal cepat (< 1 dtk), tidak ada kebocoran (cek per uid di statistik), DNS tetap jalan, perubahan berlaku tanpa restart VPN |
 | **M4** | Estimator pasif: laju per arah (EWMA, jendela 1 dtk), RTT upstream dari `getsockopt(TCP_INFO)` (`tcpi_rtt`, `tcpi_min_rtt`), status idle/active/congested, confidence | Di testbed 256 kbit: estimasi kapasitas dalam ±15% setelah 10 dtk trafik; idle terdeteksi; tidak ada speed test aktif |
-| **M5** | Scheduler: token bucket total dari estimator, DRR P1–P6 (bobot awal 8-6-4-3-2-1), `read_budget` per flow TCP, antrean UDP/uplink sebagai `Stage` dengan batas delay antrean | Lihat bagian 4: komunikasi tetap responsif saat ada unduhan besar |
-| **M6** | Profil manual (Komunikasi / Gaming / Hemat) + jenis jaringan dari `NetworkCallback`; profil pipeline sederhana per kondisi | Ganti profil berlaku < 1 dtk; pindah jaringan memicu reset estimator, bukan memakai angka lama |
+| **M5** | Scheduler: token bucket total dari estimator; arah unggah dulu (laju tulis + `SO_SNDBUF`), lalu arah unduh (`SO_RCVBUF` + `read_budget`); DRR per aplikasi dengan bobot tier; antrean UDP sebagai `Stage` dengan batas delay | Lihat bagian 4: komunikasi tetap responsif saat ada unduhan atau unggahan besar, termasuk unduhan banyak koneksi |
+| **M6** | UI yang usable: satu tombol "Mode Komunikasi", tiga tier + preset, naik/turun tier otomatis berdasarkan aplikasi di depan layar, meter "ping saat sibuk" sebelum/sesudah, onboarding baterai HyperOS/MIUI; jenis jaringan dari `NetworkCallback` | Pengguna baru bisa mengaktifkan mode tanpa mengatur apa pun; ganti tier berlaku < 1 dtk; pindah jaringan memicu reset estimator; VPN yang dimatikan sistem terdeteksi dan panduannya muncul lagi |
 
-**Setelah MVP:** pengklasifikasi trafik probabilistik (chat/API/media/bulk/game, dengan kelas UNKNOWN),
-pembelajaran profil per jaringan/lokasi, uji IPv6 di jaringan sungguhan, pembentukan uplink TCP lewat
-window ke aplikasi.
+**Setelah MVP:** pembelajaran profil per jaringan/lokasi, uji IPv6 di jaringan sungguhan, profil manual
+(Komunikasi / Gaming / Hemat), dan **mode Lite lewat Shizuku** (blokir aplikasi Latar dengan chain-3 tanpa slot
+VPN, untuk pengguna yang sudah memakai VPN lain). Klasifikasi isi dalam satu aplikasi (chat vs media)
+**dihapus**: ECH menyembunyikan SNI dan per aplikasi sudah cukup. Penggantinya cukup heuristik flow kecil
+interaktif vs flow besar.
 
 Tidak dikerjakan: membaca isi HTTPS, mengklaim bisa memperkuat sinyal, root/`tc`.
 
@@ -183,12 +203,13 @@ sudo tc qdisc replace dev ifb0 root netem rate 128kbit delay 300ms 50ms loss 2% 
 ```
 
 `limit 1000` sengaja besar. BTS sungguhan juga punya antrean panjang (bufferbloat), dan masalah itulah
-yang mau dikalahkan. Profil uji dari rancangan: 64–512 kbit, 150–600 ms, loss 0–10%.
+yang mau dikalahkan. Profil uji "LTE lemah/padat" dan "Wi-Fi bersama padat": 64–512 kbit, 150–600 ms,
+loss 0–10%. Uji juga skenario **unggahan** (backup foto) dan **unduhan banyak koneksi** (update Play Store).
 
 **Skenario utama (syarat M5):**
 1. Tanpa Network Priority: `adb shell ping` jalan terus, lalu mulai unduhan besar di Chrome. Catat RTT
    ping. Diperkirakan naik beberapa detik.
-2. Dengan Network Priority: uid shell (2000) diberi P1 dan Chrome P6. Ulangi.
+2. Dengan Network Priority: uid shell (2000) diberi tier Utama dan Chrome tier Latar. Ulangi.
 3. **Lulus kalau** RTT ping saat ada unduhan ≤ RTT idle + 150 ms, unduhan sendirian tetap memakai ≥ 80%
    kapasitas, dan pesan WhatsApp terkirim < 2 dtk saat Chrome mengunduh. Yang terakhir diuji manual,
    dengan stopwatch, 10 kali.
@@ -204,10 +225,13 @@ dan scheduler).
 |---|---|
 | `getConnectionOwnerUid` lambat atau sering gagal di HyperOS/vendor lain | Ukur di M2; resolver thread; fallback kebijakan uid tak dikenal |
 | HyperOS/MIUI mematikan service latar | Foreground service, panduan pengecualian baterai, tes layar mati 30 menit |
-| Estimator salah membaca kapasitas (link berubah cepat di 3G/HSPA) | Probe naik perlahan (seperti BBR: naikkan target 5%/dtk saat tidak congested), reset saat pindah jaringan |
+| Estimator salah membaca kapasitas (link LTE lemah berubah cepat) | Probe naik perlahan (seperti BBR: naikkan target 5%/dtk saat tidak congested), reset saat pindah jaringan |
 | QUIC/UDP (YouTube, TikTok, Chrome) tidak bisa ditahan dengan backpressure | Antrean + buang paket di `Stage`. QUIC punya kontrol kongesti sendiri dan akan melambat |
 | Satu VPN per HP: bentrok dengan WARP/VPN kantor | Beri tahu di onboarding; tidak bisa diakali |
 | Pengguna menganggap internet "jadi lebih cepat" | Copy UI jujur: "mengatur giliran", tampilkan kapasitas terukur |
+| Masalah yang dikejar ternyata jarang terjadi di lapangan | Gerbang M2.5 sebelum membangun scheduler |
+| Kebijakan Google Play untuk VpnService | Deklarasi sebagai "network-related tool", pengungkapan yang menonjol, video; rilis juga di GitHub/F-Droid |
+| uid UDP gagal (`CONFIG_INET_UDP_DIAG` tidak aktif) | Pinjam uid dari flow TCP ke host yang sama; kelas "UDP tak dikenal" |
 
 ## 6. Keputusan yang masih terbuka
 
@@ -215,3 +239,4 @@ dan scheduler).
 2. Nama paket aplikasi dan apakah "Network Priority" nama final.
 3. `minSdk` 29 (wajib untuk `getConnectionOwnerUid`). Perlu dukungan Android 9 ke bawah? Usulan: tidak.
 4. tunnel-core pindah ke repo sendiri setelah MVP, atau tetap di clumsy-droid?
+5. Siapa 3–5 pengguna lapangan untuk M2.5, dan di daerah mana?
