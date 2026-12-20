@@ -11,3 +11,6 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+
+# Test data for tools/measure.py (tools/mkdata.py)
+tools/www/
