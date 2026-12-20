@@ -21,8 +21,11 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   WhatsApp, PUBG (ping 20 ms) jalan, Wi-Fi ↔ 4G tanpa ping hilang.
 - M2 selesai: 99,5% flow dikenali di HP, resolve 2–2,5 ms (binder + JNA) sehingga dijalankan di thread
   `np-uid`; CPU HP 33–42 ms/MB. Rincian di baris M2 PLAN §3.
-- **Berikutnya: M2.5** (validasi lapangan, butuh pengguna: keputusan terbuka no. 5) atau M3. M3 butuh
-  verdict tertunda di tunnel-core (tahan SYN sampai uid diketahui).
+- M2.5: build pencatat lapangan selesai (tunnel-core `tunnel-core-v0.2.0`: `FlowHooks::on_connected`;
+  np-core `field.rs`; Kotlin `field/FieldLog.kt`; analisis `tools/lapangan.py`). Belum dipasang di HP
+  pengguna (keputusan terbuka no. 5).
+- **Berikutnya: M3** (pemilik memilih mengerjakannya tanpa menunggu hasil lapangan). M3 butuh verdict
+  tertunda di tunnel-core (tahan SYN sampai uid diketahui).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan

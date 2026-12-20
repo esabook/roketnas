@@ -620,8 +620,8 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tunnel-core"
-version = "0.1.0"
-source = "git+file:///work/DEV/Repos/clumsy-droid?tag=tunnel-core-v0.1.0#f1992592b2da131fd5d291d21e478dd983dbec96"
+version = "0.2.0"
+source = "git+file:///work/DEV/Repos/clumsy-droid?tag=tunnel-core-v0.2.0#223a0b6fd3bf0014e4174c5b114164646311fe5b"
 dependencies = [
  "libc",
 ]

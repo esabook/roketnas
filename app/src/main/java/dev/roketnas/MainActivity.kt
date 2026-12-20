@@ -2,6 +2,9 @@ package dev.roketnas
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
@@ -51,7 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.roketnas.field.FieldLog
 import dev.roketnas.vpn.NpTunnel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -116,7 +121,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.size(4.dp))
             Text(
-                "Tahap awal: semua lalu lintas lewat tanpa diatur, dihitung per aplikasi. Prioritas menyusul.",
+                "Tahap uji: semua lalu lintas lewat tanpa diatur, dihitung dan dicatat per aplikasi. Prioritas menyusul.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -135,6 +140,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
                 }
             }
         }
+        item { FieldCard(running) }
         item {
             Text("Aplikasi", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         }
@@ -144,6 +150,52 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
         } else {
             items(rows(ctx, list, traffic), key = { it.key }) { AppRow(it) }
         }
+    }
+}
+
+/** The field test (M2.5): Usage Access, and sharing the logs. */
+@Composable
+private fun FieldCard(running: Boolean) {
+    val ctx = LocalContext.current
+    var access by remember { mutableStateOf(true) }
+    var logs by remember { mutableStateOf(0 to 0L) }
+    LifecycleResumeEffect(running) {
+        access = FieldLog.hasUsageAccess(ctx)
+        logs = FieldLog.files(ctx).filter { it.name[0].isDigit() }.let { f -> f.size to f.sumOf { it.length() } }
+        onPauseOrDispose { }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Uji lapangan", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Selama aktif, tiap detik dicatat: lalu lintas per aplikasi, waktu tunggu koneksi (RTT), jaringan, " +
+                    "dan aplikasi yang sedang dibuka. Catatan hanya ada di HP ini sampai Anda membagikannya.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!access) {
+                Text(
+                    "Izin Akses Penggunaan belum diberikan, jadi aplikasi yang sedang dibuka tidak tercatat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                OutlinedButton(onClick = { openUsageAccess(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("Beri izin") }
+            }
+            StatRow("Catatan", if (logs.first == 0) "belum ada" else "${logs.first} hari · ${logs.second shr 10} KB")
+            if (logs.first > 0) {
+                OutlinedButton(
+                    onClick = { FieldLog.shareIntent(ctx)?.let(ctx::startActivity) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Bagikan catatan") }
+            }
+        }
+    }
+}
+
+private fun openUsageAccess(ctx: Context) {
+    val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
+    runCatching { ctx.startActivity(direct) }.onFailure {
+        runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
     }
 }
 

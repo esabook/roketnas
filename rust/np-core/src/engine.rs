@@ -1,6 +1,7 @@
 //! The engine Kotlin drives: tunnel-core's loop on its own thread, with Roketnas's stage
 //! ([`crate::stage`]) and hooks ([`crate::hooks`]).
 
+use crate::field::Second;
 use crate::hooks::{CountingHooks, Counters, Resolve, UNKNOWN_UID};
 use crate::stage::PassThrough;
 use std::os::fd::{FromRawFd, OwnedFd};
@@ -200,6 +201,17 @@ impl NpEngine {
             .collect();
         v.sort_by_key(|a| (std::cmp::Reverse(a.bytes_down + a.bytes_up), a.uid == UNKNOWN_UID, a.uid));
         v
+    }
+
+    /// The seconds with traffic since the last call, oldest first, for the field log (M2.5).
+    /// Kept after a stop until the next start.
+    pub fn take_seconds(&self) -> Vec<Second> {
+        lock(&self.shared).as_ref().map(|s| s.counters.seconds.take()).unwrap_or_default()
+    }
+
+    /// Seconds lost because nobody took them in time.
+    pub fn seconds_dropped(&self) -> u64 {
+        lock(&self.shared).as_ref().map_or(0, |s| s.counters.seconds.dropped.load(Ordering::Relaxed))
     }
 
     /// False also when the loop ended by itself (the TUN closed): Kotlin then closes the VPN.

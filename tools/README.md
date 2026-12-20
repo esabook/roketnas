@@ -17,3 +17,16 @@ Tips:
 - Layar tetap menyala selama USB tersambung: `adb shell svc power stayon usb` (kembalikan: `svc power stayon false`).
 - Izin tanpa ketuk: `adb shell appops set dev.roketnas ACTIVATE_VPN allow`, `adb shell pm grant dev.roketnas android.permission.POST_NOTIFICATIONS`.
 - Memasang APK baru mematikan VPN (proses diganti); nyalakan lagi dari aplikasi.
+
+## Log lapangan (M2.5)
+
+Selama VPN aktif, Roketnas menulis satu baris per detik berlalu lintas ke `files/lapangan/YYYY-MM-DD.csv`
+(plus `peristiwa.csv`: mulai, berhenti, ganti jaringan). Aplikasi di depan butuh izin Akses Penggunaan:
+`adb shell appops set dev.roketnas GET_USAGE_STATS allow` (atau tombol "Beri izin" di layar).
+
+- Ambil dari HP uji: `adb shell run-as dev.roketnas cat files/lapangan/<file> > <folder>/<file>`.
+  Dari HP pengguna: tombol "Bagikan catatan".
+- Analisis (satu folder per HP): `python3 tools/lapangan.py <folder>`. Episode bertanda `*` = pembawa
+  byte terbanyak bukan aplikasi di depan (kemacetan buatan HP sendiri). Opsi `--kali`, `--jeda`, `--min-kb`.
+- Baseline = p10 `min_rtt` per hari dan jaringan; server di LAN (mis. `fetch` dari laptop) ikut
+  menurunkannya.

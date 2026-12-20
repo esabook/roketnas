@@ -4,10 +4,12 @@ import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import dev.roketnas.field.FieldLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import uniffi.np_core.AppTraffic
 import uniffi.np_core.NpEngine
+import uniffi.np_core.Second
 import uniffi.np_core.Snapshot
 import uniffi.np_core.SocketProtector
 import uniffi.np_core.UidResolver
@@ -19,7 +21,8 @@ import java.net.InetSocketAddress
  * The tunnel, run by the Rust engine (rust/np-core on tunnel-core): one native thread owns the
  * TUN fd and carries TCP, UDP and ping over its own sockets. This class never sees a packet: a
  * bridge thread brings back a [Snapshot] every [POLL_MS] and notices when the loop has ended by
- * itself, so the service can close the VPN instead of leaving the phone without internet.
+ * itself, so the service can close the VPN instead of leaving the phone without internet. It
+ * also hands the engine's seconds to the field log ([FieldLog], M2.5).
  */
 class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     companion object {
@@ -39,6 +42,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     }
 
     private val engine = NpEngine()
+    private val field = FieldLog(vpn)
     private val bridge = Thread(::bridgeLoop, "np-bridge").apply { isDaemon = true }
 
     @Volatile
@@ -86,13 +90,17 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             throw e
         }
         running = true
+        field.event("mulai", if (ipv6Upstream) "ipv6" else "")
         bridge.start()
     }
 
     fun setIpv6Upstream(has: Boolean) = withEngine { it.setIpv6Upstream(has) }
 
     /** Resets every open connection, so apps reconnect over the new network at once. */
-    fun cutAll() = withEngine { it.cutAll() }
+    fun cutAll() = withEngine {
+        it.cutAll()
+        field.event("ganti_jaringan")
+    }
 
     /** Stops the engine (which closes the TUN), keeps its last numbers and frees it. */
     fun shutdown() {
@@ -104,6 +112,8 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             engine.stop()
             _stats.value = engine.snapshot()
             _apps.value = engine.apps()
+            field.write(engine.takeSeconds())
+            field.event("berhenti", "detik_hilang=${engine.secondsDropped()}")
             closed = true
             logUids(_stats.value)
         }
@@ -124,11 +134,14 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             try {
                 Thread.sleep(POLL_MS)
                 var died = false
+                var seconds = emptyList<Second>()
                 withEngine {
                     _stats.value = it.snapshot()
                     _apps.value = it.apps()
+                    seconds = it.takeSeconds()
                     died = !it.isRunning()
                 }
+                field.write(seconds)
                 val now = System.currentTimeMillis()
                 if (now - lastLog >= LOG_EVERY_MS) {
                     lastLog = now

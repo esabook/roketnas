@@ -8,12 +8,17 @@
 //! to its app once the answer comes back. (Holding a flow until its app is known, which BLOCK
 //! needs, is for tunnel-core: M3.)
 //!
+//! The hooks also log each second's traffic and upstream RTT for the field test (M2.5, see
+//! [`crate::field`]).
+//!
 //! The counters are atomics shared with [`crate::engine::NpEngine`], so Kotlin can read them
 //! without waiting for the loop. They are touched once per socket read or write, not per packet.
 //! The table of apps is behind a mutex, taken only when a flow's app becomes known (and by
 //! Kotlin's reads).
 
+use crate::field::{ASKING_UID, Recorder, SAMPLE_EVERY_MS, SecondLog, tcp_rtt};
 use std::collections::HashMap;
+use std::os::fd::RawFd;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
@@ -56,6 +61,8 @@ pub struct Counters {
     pub uid_us_max: AtomicU64,
     /// Per uid ([`UNKNOWN_UID`] for the flows nobody owns), once their app is known.
     pub apps: Mutex<HashMap<i32, Arc<AppCounters>>>,
+    /// Seconds with traffic, for the field log.
+    pub seconds: SecondLog,
 }
 
 impl Counters {
@@ -70,7 +77,7 @@ impl Counters {
 
 /// Whose a flow is: known, or still being asked (with the bytes so far).
 enum Owner {
-    Known(Arc<AppCounters>),
+    Known(i32, Arc<AppCounters>),
     Asking { down: u64, up: u64 },
 }
 
@@ -78,6 +85,20 @@ struct Entry {
     /// Tells this flow from an earlier one between the same two ends.
     id: u64,
     owner: Owner,
+    /// The upstream socket of a connected TCP flow (open until on_close returns).
+    fd: Option<RawFd>,
+    /// Written to the server since its last RTT sample, and when the next one may be taken.
+    sent: bool,
+    next_sample: u64,
+}
+
+impl Entry {
+    fn uid(&self) -> i32 {
+        match self.owner {
+            Owner::Known(uid, _) => uid,
+            Owner::Asking { .. } => ASKING_UID,
+        }
+    }
 }
 
 /// A question for the resolver thread and its answer.
@@ -94,6 +115,7 @@ pub struct CountingHooks {
     flows: HashMap<Flow, Entry>,
     /// Flows that closed before their app was known: their bytes, by id.
     closed_asking: HashMap<u64, (u64, u64)>,
+    rec: Recorder,
 }
 
 impl CountingHooks {
@@ -115,6 +137,7 @@ impl CountingHooks {
             asking: 0,
             flows: HashMap::new(),
             closed_asking: HashMap::new(),
+            rec: Recorder::default(),
         }
     }
 
@@ -135,9 +158,9 @@ impl CountingHooks {
         let (down, up) = match self.flows.get_mut(flow) {
             Some(e) if e.id == id => {
                 app.open.fetch_add(1, Ordering::Relaxed);
-                match std::mem::replace(&mut e.owner, Owner::Known(app.clone())) {
+                match std::mem::replace(&mut e.owner, Owner::Known(uid, app.clone())) {
                     Owner::Asking { down, up } => (down, up),
-                    Owner::Known(_) => (0, 0),
+                    Owner::Known(..) => (0, 0),
                 }
             }
             _ => self.closed_asking.remove(&id).unwrap_or_default(),
@@ -199,40 +222,60 @@ impl FlowHooks for CountingHooks {
                 let app = self.counters.app(UNKNOWN_UID);
                 app.flows_total.fetch_add(1, Ordering::Relaxed);
                 app.open.fetch_add(1, Ordering::Relaxed);
-                Owner::Known(app)
+                Owner::Known(UNKNOWN_UID, app)
             }
         };
         // A flow between the same two ends that is still here (it cannot be, but if so) loses
         // its later bytes to the total only.
-        self.flows.insert(*flow, Entry { id, owner });
+        self.flows.insert(*flow, Entry { id, owner, fd: None, sent: false, next_sample: 0 });
         self.counters.open(flow).fetch_add(1, Ordering::Relaxed);
         self.counters.flows_total.fetch_add(1, Ordering::Relaxed);
         Verdict::Allow
     }
 
-    fn on_bytes(&mut self, flow: &Flow, dir: Direction, n: usize, _now: u64) {
+    fn on_connected(&mut self, flow: &Flow, fd: RawFd, _now: u64) {
+        if let Some(e) = self.flows.get_mut(flow) {
+            e.fd = Some(fd);
+        }
+    }
+
+    fn on_bytes(&mut self, flow: &Flow, dir: Direction, n: usize, now: u64) {
         self.take_answers(false);
         let n = n as u64;
         let down = dir == Direction::Inbound;
         let total = if down { &self.counters.bytes_down } else { &self.counters.bytes_up };
         total.fetch_add(n, Ordering::Relaxed);
-        match self.flows.get_mut(flow).map(|e| &mut e.owner) {
-            Some(Owner::Known(app)) => {
+        let log = &self.counters.seconds;
+        let Some(e) = self.flows.get_mut(flow) else { return };
+        let uid = e.uid();
+        self.rec.bytes(now, uid, down, n, log);
+        if let Some(fd) = e.fd
+            && e.sent
+            && now >= e.next_sample
+        {
+            e.sent = false;
+            e.next_sample = now + SAMPLE_EVERY_MS;
+            if let Some(r) = tcp_rtt(fd) {
+                self.rec.rtt(now, uid, r, log);
+            }
+        }
+        e.sent |= !down;
+        match &mut e.owner {
+            Owner::Known(_, app) => {
                 let c = if down { &app.bytes_down } else { &app.bytes_up };
                 c.fetch_add(n, Ordering::Relaxed);
             }
-            Some(Owner::Asking { down: d, up: u }) => *(if down { d } else { u }) += n,
-            None => {}
+            Owner::Asking { down: d, up: u } => *(if down { d } else { u }) += n,
         }
     }
 
     fn on_close(&mut self, flow: &Flow) {
         self.take_answers(false);
         match self.flows.remove(flow) {
-            Some(Entry { owner: Owner::Known(app), .. }) => {
+            Some(Entry { owner: Owner::Known(_, app), .. }) => {
                 app.open.fetch_sub(1, Ordering::Relaxed);
             }
-            Some(Entry { id, owner: Owner::Asking { down, up } }) => {
+            Some(Entry { id, owner: Owner::Asking { down, up }, .. }) => {
                 self.closed_asking.insert(id, (down, up));
             }
             None => {}
@@ -325,6 +368,44 @@ mod tests {
         go.send(()).unwrap();
         h.wait_for_answers();
         assert_eq!(app(&c, 10100), [101, 0, 2, 1]);
+    }
+
+    #[test]
+    fn a_flow_that_wrote_gets_an_rtt_sample_at_most_once_a_second() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::os::fd::AsRawFd;
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut up = TcpStream::connect(server.local_addr().unwrap()).unwrap();
+        let (mut srv, _) = server.accept().unwrap();
+        let mut b = [0u8; 2];
+        up.write_all(b"hi").unwrap(); // gives the socket an RTT
+        srv.read_exact(&mut b).unwrap();
+        srv.write_all(b"ok").unwrap();
+        up.read_exact(&mut b).unwrap();
+
+        let c = Arc::new(Counters::default());
+        let mut h = CountingHooks::new(c.clone(), None);
+        let (f, g) = (flow(PROTO_TCP, 1), flow(PROTO_TCP, 2));
+        h.on_open(&f, 0);
+        h.on_open(&g, 0);
+        h.on_connected(&f, up.as_raw_fd(), 0);
+        h.on_connected(&g, up.as_raw_fd(), 0);
+        h.on_bytes(&g, Direction::Inbound, 5000, 10); // a download that never wrote: no sample
+        h.on_bytes(&f, Direction::Outbound, 2, 10);
+        h.on_bytes(&f, Direction::Inbound, 2, 30); // its answer: sampled
+        h.on_bytes(&f, Direction::Outbound, 2, 500);
+        h.on_bytes(&f, Direction::Inbound, 2, 600); // too soon after the last
+        h.on_bytes(&g, Direction::Inbound, 1, 2000); // rolls the second over
+        let s = c.seconds.take();
+        assert_eq!(s.len(), 1);
+        assert_eq!((s[0].bytes_down, s[0].bytes_up), (5004, 4));
+        assert_eq!(s[0].rtt_samples, 1);
+        assert_eq!(s[0].rtt_max_uid, UNKNOWN_UID);
+        assert!(s[0].rtt_max_us > 0 && s[0].min_rtt_us > 0);
+        h.on_bytes(&f, Direction::Inbound, 1, 2100); // it wrote at 500: sampled again
+        h.on_bytes(&g, Direction::Inbound, 1, 3000);
+        assert_eq!(c.seconds.take()[0].rtt_samples, 1);
     }
 
     #[test]
