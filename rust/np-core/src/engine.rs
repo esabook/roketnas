@@ -159,6 +159,8 @@ pub struct NpEngine {
     shared: Mutex<Option<Arc<Shared>>>,
     policy: Arc<Policy>,
     ipv6_upstream: AtomicBool,
+    /// Find a flow's app in `/proc/net` (Android before 10) instead of asking Kotlin.
+    proc_net: AtomicBool,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -166,7 +168,14 @@ pub struct NpEngine {
 impl NpEngine {
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
-        Arc::new(NpEngine { shared: Mutex::new(None), policy: Arc::default(), ipv6_upstream: AtomicBool::new(false), thread: Mutex::new(None) })
+        Arc::new(NpEngine { shared: Mutex::new(None), policy: Arc::default(), ipv6_upstream: AtomicBool::new(false), proc_net: AtomicBool::new(false), thread: Mutex::new(None) })
+    }
+
+    /// Android before 10 (no `getConnectionOwnerUid`): the engine reads `/proc/net` itself to
+    /// find a flow's app, and the resolver passed to [`NpEngine::start`] is not asked. Set
+    /// before starting.
+    pub fn set_proc_net(&self, on: bool) {
+        self.proc_net.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Takes the TUN fd (`ParcelFileDescriptor.detachFd()`; closed when the loop ends) and runs
@@ -183,9 +192,21 @@ impl NpEngine {
         // SAFETY: Kotlin detached the fd and hands its ownership over.
         let tun = unsafe { OwnedFd::from_raw_fd(tun_fd) };
         let counters = Arc::new(Counters::default());
-        let resolve: Resolve = Box::new(move |f: &Flow| {
-            resolver.owner_uid(f.proto, ip_bytes(f.app.ip()), f.app.port(), ip_bytes(f.remote.ip()), f.remote.port())
-        });
+        let resolve: Resolve = if self.proc_net.load(std::sync::atomic::Ordering::Relaxed) {
+            Box::new(|f: &Flow| {
+                // A socket may not be listed yet when its first packet comes: once more, shortly.
+                let uid = crate::procnet::owner_uid(f.proto, f.app, f.remote);
+                if uid >= 0 {
+                    return uid;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                crate::procnet::owner_uid(f.proto, f.app, f.remote)
+            })
+        } else {
+            Box::new(move |f: &Flow| {
+                resolver.owner_uid(f.proto, ip_bytes(f.app.ip()), f.app.port(), ip_bytes(f.remote.ip()), f.remote.port())
+            })
+        };
         let waker = Arc::new(Waker::new()?);
         let w = waker.clone();
         let wake: Wake = Box::new(move || w.wake());

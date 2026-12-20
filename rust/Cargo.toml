@@ -12,7 +12,7 @@ publish = false
 libc = "0.2"
 # tunnel-core lives in clumsy-droid (rust/tunnel-core), pinned by tag. The local clone for now:
 # the tag is not pushed yet. Once it is, use the remote's URL with the same tag.
-tunnel-core = { git = "file:///work/DEV/Repos/clumsy-droid", tag = "tunnel-core-v0.4.0" }
+tunnel-core = { git = "file:///work/DEV/Repos/clumsy-droid", tag = "tunnel-core-v0.5.0" }
 
 [profile.release]
 # As clumsy-droid: speed over the last few KB.

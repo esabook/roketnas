@@ -22,7 +22,7 @@ use crate::probe::{Protect, Prober};
 use crate::scheduler::{Lane, Scheduler, Tier};
 use std::net::IpAddr;
 use crate::estimator::Estimate;
-use crate::field::{ASKING_UID, Recorder, SAMPLE_EVERY_MS, SecondLog, tcp_info};
+use crate::field::{ASKING_UID, Recorder, SAMPLE_EVERY_MS, SecondLog, TcpSample, send_queue, tcp_info};
 use std::collections::HashMap;
 use std::os::fd::RawFd;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -121,6 +121,10 @@ struct Entry {
     /// Bytes the server had acknowledged at the last sweep, and whether this flow has upload
     /// the server may still acknowledge.
     acked: u64,
+    /// Bytes written to its socket so far, and the lowest RTT seen (µs: the kernel's, or on a
+    /// kernel without `tcpi_min_rtt` the lowest smoothed RTT read).
+    written: u64,
+    min_rtt_us: u32,
     uploading: bool,
     /// Its app's tier (Biasa until the app is known).
     tier: Tier,
@@ -130,6 +134,9 @@ struct Entry {
     rtt_ms: u32,
     /// The `SO_SNDBUF` set on its socket.
     sndbuf: usize,
+    /// Bytes each way in the current second (to count the bulk flows sharing the link).
+    down_sec: u64,
+    up_sec: u64,
     /// Waiting for its app before tunnel-core lets it open.
     held: bool,
     /// Already told to tunnel-core as rejected.
@@ -137,6 +144,23 @@ struct Entry {
 }
 
 impl Entry {
+    /// Its socket's `TCP_INFO`, with what an old kernel lacks made up: the lowest RTT from the
+    /// smoothed RTTs read (the first, right after the handshake, is the handshake's), and the
+    /// bytes acknowledged from those written less those still in the send queue.
+    fn tcp_info(&mut self) -> Option<TcpSample> {
+        let fd = self.fd?;
+        let mut t = tcp_info(fd)?;
+        let min = if t.min_rtt_us > 0 { t.min_rtt_us } else { t.rtt_us };
+        if min > 0 && (self.min_rtt_us == 0 || min < self.min_rtt_us) {
+            self.min_rtt_us = min;
+        }
+        t.min_rtt_us = self.min_rtt_us;
+        if t.bytes_acked.is_none() {
+            t.bytes_acked = send_queue(fd).map(|q| self.written.saturating_sub(q));
+        }
+        Some(t)
+    }
+
     fn uid(&self) -> i32 {
         match self.owner {
             Owner::Known(uid, _) => uid,
@@ -176,6 +200,13 @@ pub struct CountingHooks {
     bulk_by_server: HashMap<IpAddr, u64>,
     /// The estimator's upload rate (EWMA, bytes/s): sizes send buffers.
     ewma_up: u64,
+    /// Biasa and Latar flows that moved bytes each way in the last second: they share the
+    /// target, and so the window it allows.
+    bulk_down: usize,
+    bulk_up: usize,
+    /// The lowest RTT on this network (ms), from the estimator: a new flow's RTT until its
+    /// handshake tells.
+    base_rtt_ms: u32,
 }
 
 impl CountingHooks {
@@ -213,6 +244,9 @@ impl CountingHooks {
             bulk_server: None,
             bulk_by_server: HashMap::new(),
             ewma_up: 0,
+            bulk_down: 1,
+            bulk_up: 1,
+            base_rtt_ms: 0,
         }
     }
 
@@ -231,9 +265,10 @@ impl CountingHooks {
             return;
         }
         for e in self.flows.values_mut().filter(|e| e.uploading) {
-            let Some(t) = e.fd.and_then(tcp_info) else { continue };
-            let acked = t.bytes_acked.saturating_sub(e.acked);
-            e.acked = t.bytes_acked;
+            let Some(t) = e.tcp_info() else { continue };
+            let total = t.bytes_acked.unwrap_or_default();
+            let acked = total.saturating_sub(e.acked);
+            e.acked = total;
             self.rec.acked(acked);
             // Nothing new and nothing left to acknowledge: until it writes again.
             e.uploading = acked > 0 || t.unacked > 0;
@@ -247,6 +282,16 @@ impl CountingHooks {
             let e = self.rec.estimate();
             *crate::engine::lock(&self.counters.estimate) = e;
             self.ewma_up = e.ewma_up;
+            self.base_rtt_ms = e.base_rtt_ms;
+            let (mut down, mut up) = (0, 0);
+            for f in self.flows.values_mut() {
+                if f.tier != Tier::Utama {
+                    down += usize::from(f.down_sec > 0);
+                    up += usize::from(f.up_sec > 0);
+                }
+                (f.down_sec, f.up_sec) = (0, 0);
+            }
+            (self.bulk_down, self.bulk_up) = (down.max(1), up.max(1));
             if let Some((&ip, _)) = self.bulk_by_server.iter().max_by_key(|x| x.1) {
                 self.bulk_server = Some((ip, now));
             }
@@ -344,22 +389,24 @@ impl CountingHooks {
     }
 }
 
-/// Smallest and largest receive buffer set on a held-back download.
-const MIN_RCVBUF: usize = 8 * 1024;
+/// Smallest and largest receive buffer set on a held-back download (4 KB: about three
+/// segments).
+const MIN_RCVBUF: usize = 4 * 1024;
 const MAX_RCVBUF: usize = 512 * 1024;
 /// Given back to a download no longer held back (the kernel caps it at `rmem_max`).
 const FREE_RCVBUF: usize = 4 << 20;
 
 /// A download held back by its read budget still fills the link's queue if the kernel keeps
-/// taking (and acknowledging) the server's data into a buffer of megabytes. So its receive
-/// buffer is set to about two round trips (of its own handshake, plus 100 ms) at the target
-/// rate: the window the server sees
-/// then closes when we read slowly. Set again when the target moved by a fifth.
-fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, target: Option<f64>) {
-    let want = match target {
+/// taking (and acknowledging) the server's data into a buffer of megabytes: what the server
+/// has in flight beyond what the link carries in a round trip waits in the link's queue. So
+/// its receive buffer (about the window the server sees) is set to its share of the target
+/// (the target over the bulk downloads) for one round trip of its own handshake plus 100 ms.
+/// Set again when the share moved by a fifth.
+fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, share: Option<f64>) {
+    let want = match share {
         Some(t) => {
-            let rtt_s = (e.rtt_ms.max(50) + 100) as f64 / 1000.0;
-            ((t * rtt_s * 2.0) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF)
+            let rtt_s = (e.rtt_ms + 100) as f64 / 1000.0;
+            ((t * rtt_s) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF)
         }
         None if e.rcvbuf != 0 && e.rcvbuf != FREE_RCVBUF => FREE_RCVBUF,
         None => return,
@@ -375,18 +422,18 @@ fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, target: Option<f64>) {
 /// in it leaves at the link's pace whatever the write budget says, so a big one fills the
 /// link's queue for many seconds before the scheduler can act.
 const START_SNDBUF: usize = 64 * 1024;
-const MIN_SNDBUF: usize = 8 * 1024;
+const MIN_SNDBUF: usize = 4 * 1024;
 const MAX_SNDBUF: usize = 1 << 20;
 
-/// A Biasa or Latar upload's send buffer: about two round trips (its own, plus 100 ms) at the
-/// target, or before one at the upload rate seen (twice that: the rate can still grow, by up
-/// to that much a second). Set again when it moved by a fifth.
+/// A Biasa or Latar upload's send buffer: its share of the rate (the target, or before one
+/// twice the upload rate seen, which can still grow) for one round trip of its own plus
+/// 100 ms. Set again when it moved by a fifth.
 fn hold_back_send_buffer(e: &mut Entry, fd: RawFd, rate: f64) {
     if rate <= 0.0 {
         return;
     }
-    let rtt_s = (e.rtt_ms.max(50) + 100) as f64 / 1000.0;
-    let want = ((rate * rtt_s * 2.0) as usize).clamp(MIN_SNDBUF, MAX_SNDBUF);
+    let rtt_s = (e.rtt_ms + 100) as f64 / 1000.0;
+    let want = ((rate * rtt_s) as usize).clamp(MIN_SNDBUF, MAX_SNDBUF);
     if want * 4 < e.sndbuf * 5 && want * 5 > e.sndbuf * 4 {
         return;
     }
@@ -474,11 +521,15 @@ impl FlowHooks for CountingHooks {
             next_sample: 0,
             next_rcv: 0,
             acked: 0,
+            written: 0,
+            min_rtt_us: 0,
             uploading: false,
             tier: if exempt(flow) { Tier::Utama } else { Tier::Biasa },
             rcvbuf: 0,
             rtt_ms: 0,
             sndbuf: 0,
+            down_sec: 0,
+            up_sec: 0,
             held,
             rejected: false,
         };
@@ -524,11 +575,9 @@ impl FlowHooks for CountingHooks {
     fn on_connected(&mut self, flow: &Flow, fd: RawFd, _now: u64) {
         if let Some(e) = self.flows.get_mut(flow) {
             e.fd = Some(fd);
-            let t = tcp_info(fd).unwrap_or_default();
-            e.acked = t.bytes_acked;
+            let t = e.tcp_info().unwrap_or_default();
+            e.acked = t.bytes_acked.unwrap_or_default();
             e.rtt_ms = t.min_rtt_us.max(t.rtt_us) / 1000;
-            set_buffer(fd, libc::SO_SNDBUF, START_SNDBUF);
-            e.sndbuf = START_SNDBUF;
         }
     }
 
@@ -545,17 +594,21 @@ impl FlowHooks for CountingHooks {
         self.rec.bytes(now, uid, down, n, log);
         let lane = if down { &mut self.sched.down } else { &mut self.sched.up };
         lane.spend(e.tier, n, now);
+        *(if down { &mut e.down_sec } else { &mut e.up_sec }) += n;
+        if !down {
+            e.written += n;
+        }
         if e.tier != Tier::Utama && self.prober.usable(&flow.remote.ip()) {
             *self.bulk_by_server.entry(flow.remote.ip()).or_default() += n;
             self.prober.seed(flow.remote.ip(), e.rtt_ms);
         }
-        if let Some(fd) = e.fd {
+        if e.fd.is_some() {
             if e.sent && now >= e.next_sample {
                 // It wrote since the last sample: its RTT is fresh, and what the server
                 // acknowledged since is upload that really left.
                 e.sent = false;
                 e.next_sample = now + SAMPLE_EVERY_MS;
-                if let Some(t) = tcp_info(fd)
+                if let Some(t) = e.tcp_info()
                     && t.rtt_us > 0
                 {
                     self.rec.rtt(now, uid, t.rtt_us, t.min_rtt_us, log);
@@ -565,7 +618,7 @@ impl FlowHooks for CountingHooks {
                 // is not). Against the RTT of the handshake: a download fills the queue from
                 // its start, so its own lowest receiver RTT already has the queue in it.
                 e.next_rcv = now + SAMPLE_EVERY_MS;
-                if let Some(t) = tcp_info(fd)
+                if let Some(t) = e.tcp_info()
                     && t.rcv_rtt_us > 0
                     && t.min_rtt_us > 0
                 {
@@ -585,11 +638,36 @@ impl FlowHooks for CountingHooks {
         self.publish(now);
     }
 
+    /// Before the handshake: the window the SYN advertises cannot be taken back later, and a
+    /// default one (about 64 KB) lets each new flow put a second or more into a slow link's
+    /// queue before it can be held back. So while a direction is limited, a new flow starts
+    /// with its share of the target for 100 ms over the network's lowest RTT (its app may not
+    /// be known yet; a Utama flow gets the kernel's own buffer back at its first read).
+    /// Uploads always start with [`START_SNDBUF`] at most.
+    fn before_connect(&mut self, flow: &Flow, fd: RawFd, _now: u64) {
+        let Some(e) = self.flows.get_mut(flow) else { return };
+        if e.tier == Tier::Utama {
+            return;
+        }
+        let rtt_s = (self.base_rtt_ms + 100) as f64 / 1000.0;
+        if let Some(t) = self.sched.down.target() {
+            let want = ((t / (self.bulk_down + 1) as f64 * rtt_s) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF);
+            set_buffer(fd, libc::SO_RCVBUF, want);
+            e.rcvbuf = want;
+        }
+        let snd = self.sched.up.target().map_or(START_SNDBUF, |t| {
+            ((t / (self.bulk_up + 1) as f64 * rtt_s) as usize).clamp(MIN_SNDBUF, START_SNDBUF)
+        });
+        set_buffer(fd, libc::SO_SNDBUF, snd);
+        e.sndbuf = snd;
+    }
+
     fn read_budget(&mut self, flow: &Flow, now: u64) -> usize {
         let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
         let budget = self.sched.down.budget(e.tier, now);
         if let Some(fd) = e.fd {
-            hold_back_receive_buffer(e, fd, self.sched.down.target().filter(|_| e.tier != Tier::Utama));
+            let share = self.sched.down.target().filter(|_| e.tier != Tier::Utama).map(|t| t / self.bulk_down as f64);
+            hold_back_receive_buffer(e, fd, share);
         }
         budget
     }
@@ -597,10 +675,21 @@ impl FlowHooks for CountingHooks {
     fn write_budget(&mut self, flow: &Flow, now: u64) -> usize {
         let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
         if let Some(fd) = e.fd
+            && e.tier == Tier::Utama
+            && e.sndbuf < START_SNDBUF
+        {
+            // Started small before its app was known (before_connect): Utama is never held.
+            set_buffer(fd, libc::SO_SNDBUF, START_SNDBUF);
+            e.sndbuf = START_SNDBUF;
+        } else if let Some(fd) = e.fd
             && e.tier != Tier::Utama
         {
-            let rate = self.sched.up.target().unwrap_or(self.ewma_up as f64);
-            hold_back_send_buffer(e, fd, rate);
+            // Before a target: room for twice the rate seen, which may still grow.
+            let (rate, room) = match self.sched.up.target() {
+                Some(t) => (t, 1.0),
+                None => (self.ewma_up as f64, 2.0),
+            };
+            hold_back_send_buffer(e, fd, rate * room / self.bulk_up as f64);
         }
         self.sched.up.budget(e.tier, now)
     }
@@ -712,6 +801,37 @@ mod tests {
         go.send(()).unwrap();
         h.wait_for_answers();
         assert_eq!(app(&c, 10100), [101, 0, 2, 1]);
+    }
+
+    #[test]
+    fn on_an_old_kernel_upload_and_rtt_are_still_measured() {
+        // Linux 3.18's tcp_info: no bytes_acked, no min_rtt.
+        crate::field::TCP_INFO_LEN.set(104);
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::os::fd::AsRawFd;
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut up = TcpStream::connect(server.local_addr().unwrap()).unwrap();
+        let (mut srv, _) = server.accept().unwrap();
+        let c = Arc::new(Counters::default());
+        let mut h = CountingHooks::new(c.clone(), None);
+        let f = flow(PROTO_TCP, 1);
+        h.on_open(&f, 0);
+        h.on_connected(&f, up.as_raw_fd(), 0);
+        up.write_all(&[7u8; 3000]).unwrap();
+        h.on_bytes(&f, Direction::Outbound, 3000, 10);
+        let mut b = [0u8; 3000];
+        srv.read_exact(&mut b).unwrap();
+        srv.write_all(b"ok").unwrap();
+        up.read_exact(&mut b[..2]).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20)); // the last ACK
+        h.on_bytes(&f, Direction::Inbound, 2, 30); // an RTT sample
+        h.on_bytes(&f, Direction::Inbound, 1, 1000); // rolls the second: acknowledged swept
+        let up = crate::engine::lock(&c.estimate).rate_up;
+        crate::field::TCP_INFO_LEN.set(256);
+        assert_eq!(up, 3000, "acknowledged: written less the send queue");
+        let s = c.seconds.take();
+        assert!(s[0].rtt_samples == 1 && s[0].min_rtt_us > 0, "{s:?}");
     }
 
     #[test]

@@ -15,6 +15,7 @@ pub mod field;
 pub mod hooks;
 pub mod policy;
 pub mod probe;
+pub mod procnet;
 pub mod stage;
 
 uniffi::setup_scaffolding!();

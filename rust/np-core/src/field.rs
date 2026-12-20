@@ -29,41 +29,70 @@ pub const SAMPLE_EVERY_MS: u64 = 1000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TcpSample {
     /// Smoothed RTT and the lowest seen on this connection, µs: measured on our own data, so
-    /// only fresh while we send.
+    /// only fresh while we send. `min_rtt_us` is 0 on a kernel older than 4.6.
     pub rtt_us: u32,
     pub min_rtt_us: u32,
     /// The receiver's RTT estimate, µs (0: none yet): fresh while data comes in.
     pub rcv_rtt_us: u32,
-    /// Bytes the server acknowledged so far, and segments sent but not yet acknowledged.
-    pub bytes_acked: u64,
+    /// Bytes the server acknowledged so far (None on a kernel older than 4.1), and segments
+    /// sent but not yet acknowledged.
+    pub bytes_acked: Option<u64>,
     pub unacked: u32,
 }
 
-/// `getsockopt(TCP_INFO)`, read as bytes (libc has no `tcp_info` for Android): `tcpi_unacked` at
-/// 24, `tcpi_rtt` at 68,
-/// `tcpi_rcv_rtt` at 92, `tcpi_bytes_acked` at 120, `tcpi_min_rtt` at 148 (Linux 4.6). None if
-/// the call fails or the kernel's struct is too short.
+#[cfg(test)]
+thread_local! {
+    /// Tests: the most of `tcp_info` the kernel hands out, as an older kernel's shorter struct.
+    pub static TCP_INFO_LEN: std::cell::Cell<usize> = const { std::cell::Cell::new(256) };
+}
+
+/// `getsockopt(TCP_INFO)`, read as bytes (libc has no `tcp_info` for Android). The struct grew
+/// with the kernel, and cheap phones run old ones: up to `tcpi_total_retrans` (104 bytes) it is
+/// there since Linux 2.6, with `tcpi_unacked` at 24, `tcpi_rtt` at 68, `tcpi_rcv_rtt` at 92;
+/// `tcpi_bytes_acked` at 120 came in 4.1, `tcpi_min_rtt` at 148 in 4.6. What a kernel lacks
+/// is left out ([`TcpSample`]). None if the call fails or not even the oldest struct came.
 pub fn tcp_info(fd: RawFd) -> Option<TcpSample> {
+    let mut buf = [0u8; 256];
+    #[cfg(not(test))]
+    let mut len = buf.len() as libc::socklen_t;
+    #[cfg(test)]
+    let mut len = TCP_INFO_LEN.get() as libc::socklen_t;
+    // SAFETY: the kernel writes at most `len` bytes into `buf`.
+    let r = unsafe { libc::getsockopt(fd, libc::IPPROTO_TCP, libc::TCP_INFO, buf.as_mut_ptr().cast(), &mut len) };
+    if r != 0 {
+        return None;
+    }
+    parse_tcp_info(&buf[..(len as usize).min(buf.len())])
+}
+
+fn parse_tcp_info(buf: &[u8]) -> Option<TcpSample> {
+    const OLDEST: usize = 104;
     const UNACKED_AT: usize = 24;
     const RTT_AT: usize = 68;
     const RCV_RTT_AT: usize = 92;
     const ACKED_AT: usize = 120;
     const MIN_RTT_AT: usize = 148;
-    let mut buf = [0u8; 256];
-    let mut len = buf.len() as libc::socklen_t;
-    // SAFETY: the kernel writes at most `len` bytes into `buf`.
-    let r = unsafe { libc::getsockopt(fd, libc::IPPROTO_TCP, libc::TCP_INFO, buf.as_mut_ptr().cast(), &mut len) };
-    if r != 0 || (len as usize) < MIN_RTT_AT + 4 {
+    if buf.len() < OLDEST {
         return None;
     }
-    let u32_at = |at: usize| u32::from_ne_bytes(buf[at..at + 4].try_into().unwrap());
+    let u32_at = |at: usize| buf.get(at..at + 4).map_or(0, |b| u32::from_ne_bytes(b.try_into().unwrap()));
     Some(TcpSample {
         rtt_us: u32_at(RTT_AT),
         min_rtt_us: u32_at(MIN_RTT_AT),
         rcv_rtt_us: u32_at(RCV_RTT_AT),
-        bytes_acked: u64::from_ne_bytes(buf[ACKED_AT..ACKED_AT + 8].try_into().unwrap()),
+        bytes_acked: buf.get(ACKED_AT..ACKED_AT + 8).map(|b| u64::from_ne_bytes(b.try_into().unwrap())),
         unacked: u32_at(UNACKED_AT),
     })
+}
+
+/// Bytes in a TCP socket's send queue, sent or not, that its peer has not acknowledged yet
+/// (`SIOCOUTQ`, in every kernel): with the bytes written, what was acknowledged where
+/// `tcpi_bytes_acked` is missing.
+pub fn send_queue(fd: RawFd) -> Option<u64> {
+    let mut n: libc::c_int = 0;
+    // SAFETY: TIOCOUTQ (SIOCOUTQ) writes one int.
+    let r = unsafe { libc::ioctl(fd, libc::TIOCOUTQ as _, &mut n) };
+    (r == 0 && n >= 0).then_some(n as u64)
 }
 
 /// One app's bytes in one second.
@@ -266,6 +295,21 @@ impl Recorder {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tcp_info_of_every_kernel_age_is_read() {
+        let mut b = [0u8; 152];
+        b[68..72].copy_from_slice(&30_000u32.to_ne_bytes());
+        b[120..128].copy_from_slice(&5000u64.to_ne_bytes());
+        b[148..152].copy_from_slice(&20_000u32.to_ne_bytes());
+        let t = super::parse_tcp_info(&b).unwrap();
+        assert_eq!((t.rtt_us, t.min_rtt_us, t.bytes_acked), (30_000, 20_000, Some(5000)), "4.6+");
+        let t = super::parse_tcp_info(&b[..144]).unwrap();
+        assert_eq!((t.rtt_us, t.min_rtt_us, t.bytes_acked), (30_000, 0, Some(5000)), "4.1–4.5");
+        let t = super::parse_tcp_info(&b[..104]).unwrap();
+        assert_eq!((t.rtt_us, t.min_rtt_us, t.bytes_acked), (30_000, 0, None), "older");
+        assert!(super::parse_tcp_info(&b[..100]).is_none());
+    }
+
     use super::*;
     use std::net::{TcpListener, TcpStream};
     use std::os::fd::AsRawFd;
@@ -347,7 +391,7 @@ mod tests {
         let r = tcp_info(c.as_raw_fd()).expect("a TCP socket");
         assert!(r.rtt_us > 0 && r.rtt_us < 1_000_000, "{r:?}");
         assert!(r.min_rtt_us > 0, "{r:?}");
-        assert_eq!(r.bytes_acked, 4 + 1, "ping, and the SYN");
+        assert_eq!(r.bytes_acked, Some(4 + 1), "ping, and the SYN");
         assert_eq!(tcp_info(-1), None);
     }
 }

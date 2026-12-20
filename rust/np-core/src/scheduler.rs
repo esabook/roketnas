@@ -14,7 +14,8 @@
 //! nothing is limited.
 //!
 //! The target is spent through token buckets: one for all traffic of the lane, one more for
-//! Latar, whose rate is a tenth of the target while Biasa traffic is about. TCP is held back
+//! Latar, which gets what Biasa leaves (with room for Biasa to grow; a tenth of the target
+//! once Biasa is held back). Biasa may borrow a burst from the shared bucket: it goes first. TCP is held back
 //! through tunnel-core's read and write budgets (the server and the app slow down by
 //! themselves); datagrams from servers over the budget are dropped, so QUIC slows down too.
 
@@ -25,9 +26,13 @@ pub const QUEUE_HIGH_MS: u32 = 100;
 const QUEUE_PACKETS: f64 = 3.0;
 /// Below 2/5 of the high mark the queue is drained: back to the last good rate, and probe.
 /// Over four times it is deep: cut to half, not to 85%.
-/// No second cut within this long of a cut: the queue takes a while to drain, and the
-/// estimator's delay lags a second or two.
+/// No second cut within this long of a cut, nor before the queue there was at the cut went
+/// through (and a second more): until then a cut cannot show, and the estimator's delay lags a
+/// second or two.
 const CUT_HOLD_MS: u64 = 2500;
+/// Probing a link with no queue: 5% more a second, 5 points more for every further second the
+/// queue stays empty, up to this.
+const PROBE_MAX_STEP: u32 = 5;
 /// The lowest target, bytes/s (16 kbit/s): enough to keep connections from timing out.
 pub const MIN_RATE: f64 = 2000.0;
 /// Bulk traffic below this in a second is not a reason to cut.
@@ -36,10 +41,13 @@ const BULK_BYTES: u64 = 2000;
 /// keep the queue short.
 const BURST_S: f64 = 0.1;
 const MIN_BURST: f64 = 3000.0;
-/// Latar's share of the target while Biasa traffic is about.
+/// Latar's least share of the target while Biasa traffic is about (all of it when Biasa was
+/// held back in the last second).
 const LATAR_SHARE: f64 = 0.1;
 /// Biasa counts as about this long after its last byte.
 const BIASA_ACTIVE_MS: u64 = 1000;
+/// Room left for Biasa to grow into, over its rate: Latar takes the rest of the target.
+const BIASA_ROOM: f64 = 2.0;
 /// A budget below this (about a segment) is no budget: wait for more.
 const MIN_GRANT: usize = 1500;
 
@@ -94,15 +102,26 @@ pub struct Lane {
     target: Option<f64>,
     /// 90% of what got through before the last cut: where to go back once the queue drained.
     good: f64,
-    last_cut: Option<u64>,
     total: Bucket,
     latar: Bucket,
     biasa_until: u64,
+    /// Biasa's bytes this second, its rate (bytes/s: up at once, down by half a second), and
+    /// whether a Biasa flow was held back this second and the last.
+    biasa_sec: u64,
+    biasa_rate: f64,
+    biasa_held: bool,
+    biasa_was_held: bool,
     /// This second's bytes of Biasa and Latar, and whether a flow was held back.
     bulk: u64,
     held: bool,
     /// When a flow was last held back.
     held_at: Option<u64>,
+    /// The queue a second ago (ms): a queue that shrinks is draining, no reason to cut more.
+    prev_queue: u32,
+    /// No cut before this (ms).
+    hold_until: u64,
+    /// Seconds in a row held back with an empty queue.
+    empty_secs: u32,
 }
 
 impl Lane {
@@ -129,12 +148,28 @@ impl Lane {
         }
         self.total.refill(now);
         let mut t = self.total.tokens;
+        if tier == Tier::Biasa {
+            // Biasa goes first: it may take the shared bucket a burst into debt, which Latar
+            // then pays off by waiting. Otherwise Biasa, asking right after Latar emptied the
+            // bucket, would count as held back and have Latar cut for nothing.
+            t += self.total.burst();
+        }
         if tier == Tier::Latar {
-            self.latar.rate = self.total.rate * if now < self.biasa_until { LATAR_SHARE } else { 1.0 };
+            // Latar takes what Biasa leaves, with room for Biasa to grow; once Biasa wants more
+            // than that (it was held back), only its least share.
+            let r = self.total.rate;
+            self.latar.rate = if now >= self.biasa_until {
+                r
+            } else if self.biasa_held || self.biasa_was_held {
+                r * LATAR_SHARE
+            } else {
+                (r - self.biasa_rate * BIASA_ROOM).max(r * LATAR_SHARE)
+            };
             self.latar.refill(now);
             t = t.min(self.latar.tokens);
         }
         if t < MIN_GRANT as f64 {
+            self.biasa_held |= tier == Tier::Biasa;
             self.held = true;
             self.held_at = Some(now);
             0
@@ -149,6 +184,7 @@ impl Lane {
             Tier::Utama => {}
             Tier::Biasa => {
                 self.bulk += n;
+                self.biasa_sec += n;
                 self.biasa_until = now + BIASA_ACTIVE_MS;
             }
             Tier::Latar => {
@@ -175,27 +211,40 @@ impl Lane {
     /// known, nothing changes).
     pub fn second(&mut self, rate: u64, queue_ms: Option<u32>, now: u64) {
         let (bulk, held) = (std::mem::take(&mut self.bulk), std::mem::take(&mut self.held));
+        let biasa = std::mem::take(&mut self.biasa_sec) as f64;
+        self.biasa_rate = biasa.max(self.biasa_rate * 0.5);
+        self.biasa_was_held = std::mem::take(&mut self.biasa_held);
         let Some(queue_ms) = queue_ms else { return };
         let rate_now = self.target.unwrap_or(rate as f64).max(MIN_RATE);
         let high = QUEUE_HIGH_MS.max((QUEUE_PACKETS * 1500.0 / rate_now * 1000.0) as u32);
         let (low, deep) = (high * 2 / 5, high * 4);
-        let cut_ok = self.last_cut.is_none_or(|at| now >= at + CUT_HOLD_MS);
+        // After a cut the queue a full link left behind takes a while to drain: while it
+        // shrinks, cutting again only starves the link (each cut starts from what got through,
+        // which the last cut already lowered).
+        let draining = self.target.is_some() && queue_ms + 20 < self.prev_queue;
+        self.prev_queue = queue_ms;
+        let cut_ok = now >= self.hold_until && !draining;
         if queue_ms > high && bulk >= BULK_BYTES && cut_ok {
             let through = (rate as f64).max(MIN_RATE);
             // What got through is about the link's rate: a little less keeps the queue short.
             let base = self.target.map_or(through, |t| t.min(through.max(t * 0.5)));
             self.good = base * 0.9;
             self.set_target(base * if queue_ms > deep { 0.5 } else { 0.85 }, now);
-            self.last_cut = Some(now);
+            self.hold_until = now + CUT_HOLD_MS.max(queue_ms as u64 + 1000);
+            self.empty_secs = 0;
         } else if let Some(t) = self.target
             && queue_ms < low
         {
             if t < self.good {
                 self.set_target(self.good, now);
             } else if held {
-                // Held back without a queue: maybe the link got faster.
-                self.set_target(t * 1.05, now);
+                // Held back without a queue: maybe the link got faster; the longer the queue
+                // stays empty, the bolder.
+                self.empty_secs = (self.empty_secs + 1).min(PROBE_MAX_STEP);
+                self.set_target(t * (1.0 + 0.05 * self.empty_secs as f64), now);
             }
+        } else {
+            self.empty_secs = 0;
         }
     }
 
@@ -271,6 +320,79 @@ mod tests {
         // The high mark at 256 kbit/s is 140 ms (three packets): a probe overshoots it briefly.
         assert!(median <= 60 && worst <= 250, "queue median {median}, worst {worst} ms: {secs:?}");
         assert!(mean >= CAP * 0.8, "{mean} B/s of {CAP}: {secs:?}");
+    }
+
+    #[test]
+    fn a_deep_queue_at_the_start_does_not_starve_the_link() {
+        // A buffer of five seconds, filled before the first cut (as a BTS's).
+        const CAP: f64 = 32_000.0;
+        let mut lane = Lane::default();
+        let mut queue = 0.0f64;
+        let mut through = Vec::new();
+        for s in 0..40u64 {
+            let mut got = 0.0;
+            for tick in 0..100 {
+                let now = s * 1000 + tick * 10;
+                let n = lane.budget(Tier::Latar, now).min(20_000) as u64;
+                lane.spend(Tier::Latar, n, now);
+                queue = (queue + n as f64).min(CAP * 5.0);
+                let served = queue.min(CAP / 100.0);
+                queue -= served;
+                got += served;
+            }
+            lane.second(got as u64, Some((queue / CAP * 1000.0) as u32), (s + 1) * 1000);
+            through.push(got as u64);
+        }
+        let tail = &through[12..];
+        let mean = tail.iter().sum::<u64>() as f64 / tail.len() as f64;
+        assert!(mean >= CAP * 0.8, "{mean} B/s: {through:?}");
+    }
+
+    #[test]
+    fn a_trickle_of_biasa_does_not_starve_latar() {
+        // 32 KB/s link at a set target; Biasa sends 300 B every 200 ms (1.5 KB/s, as a
+        // background service's keep-alives), Latar downloads all it may.
+        let mut lane = Lane::default();
+        lane.set_target(32_000.0, 0);
+        let (mut latar, mut biasa) = (0u64, 0u64);
+        for s in 0..20u64 {
+            for tick in 0..100 {
+                let now = s * 1000 + tick * 10;
+                if tick % 20 == 0 && lane.budget(Tier::Biasa, now) >= 300 {
+                    lane.spend(Tier::Biasa, 300, now);
+                    biasa += 300 * u64::from(s >= 10);
+                }
+                let n = lane.budget(Tier::Latar, now).min(20_000) as u64;
+                lane.spend(Tier::Latar, n, now);
+                latar += n * u64::from(s >= 10);
+            }
+            lane.second(32_000, Some(0), (s + 1) * 1000);
+        }
+        assert_eq!(biasa, 15_000, "Biasa never held back");
+        assert!(latar as f64 >= 32_000.0 * 10.0 * 0.8, "Latar {latar} B in 10 s");
+    }
+
+    #[test]
+    fn biasa_asking_after_latar_took_the_tokens_is_not_held() {
+        // As the trickle test, but Biasa asks right after Latar emptied the bucket.
+        let mut lane = Lane::default();
+        lane.set_target(32_000.0, 0);
+        let (mut latar, mut biasa) = (0u64, 0u64);
+        for s in 0..20u64 {
+            for tick in 0..100 {
+                let now = s * 1000 + tick * 10;
+                let n = lane.budget(Tier::Latar, now).min(20_000) as u64;
+                lane.spend(Tier::Latar, n, now);
+                latar += n * u64::from(s >= 10);
+                if tick % 20 == 0 && lane.budget(Tier::Biasa, now) >= 300 {
+                    lane.spend(Tier::Biasa, 300, now);
+                    biasa += 300 * u64::from(s >= 10);
+                }
+            }
+            lane.second(32_000, Some(0), (s + 1) * 1000);
+        }
+        assert_eq!(biasa, 15_000, "Biasa never held back");
+        assert!(latar as f64 >= 32_000.0 * 10.0 * 0.8, "Latar {latar} B in 10 s");
     }
 
     #[test]
