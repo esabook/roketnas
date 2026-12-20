@@ -65,7 +65,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - APK: `./gradlew assembleDebug` (engine Rust tetap dibangun release; butuh cargo-ndk dan NDK 28.2).
   Pasang: `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 - HP uji: Xiaomi Android 16 (`FYVSEABU958TVGHA`), PIN-lock.
-- Emulator uji: AVD `Proxy_API30_x64` (google_apis x86_64, API 30), `-port 5560`, `adb root`. Link lambat:
+- Emulator uji: AVD `Proxy_API30_x64` (google_apis x86_64, API 30), `-port 5560`, `adb root`. Boot (latar):
+  `/work/DEV/SDK/AndroidLinux/emulator/emulator -avd Proxy_API30_x64 -no-window -no-audio -no-boot-anim
+  -no-snapshot -port 5560`, lalu `adb -s emulator-5560 root`. Alat uji x86_64 di `/data/local/tmp/fetch`
+  (HTTP ke `python3 -m http.server 8099` di `tools/www`, host = 10.0.2.2). Link lambat:
   `tools/emu-bts.sh up 256|edge|3g|lte-lemah` (`rate`, `stats`, `down`). Panggilan: `adb emu gsm call|accept|cancel <no>`.
 
 ## Pelajaran
