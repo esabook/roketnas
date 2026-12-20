@@ -22,7 +22,6 @@ import dev.roketnas.vpn.OnScreen
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.CALLPAUSE --ez on true
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.LIFT --ez on true
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.WATCHDOG
- *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.PINGTEST
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STATUS
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.START
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STOP
@@ -53,7 +52,6 @@ class PolicyReceiver : BroadcastReceiver() {
             "dev.roketnas.CALLPAUSE" -> AppSettings.setPauseOnCall(ctx, intent.getBooleanExtra("on", false))
             "dev.roketnas.LIFT" -> AppSettings.setLiftOnScreen(ctx, intent.getBooleanExtra("on", true))
             "dev.roketnas.WATCHDOG" -> Watchdog.check(ctx, "adb")
-            "dev.roketnas.PINGTEST" -> if (!BusyPing.start()) error = "tidak bisa mulai: VPN mati atau uji sedang berjalan"
             "dev.roketnas.STATUS" -> {}
             "dev.roketnas.START" -> error = when {
                 VpnService.prepare(ctx) != null -> "izin VPN belum diberikan"
@@ -87,8 +85,6 @@ class PolicyReceiver : BroadcastReceiver() {
             val m = BusyPing.meter.value
             append(",\"busy_ping_ms\":").append(s.busyPingMs)
             append(",\"meter_busy_ms\":").append(m.busyMs ?: -1).append(",\"meter_idle_ms\":").append(m.idleMs ?: -1)
-            append(",\"unlimited\":").append(s.unlimited)
-            append(",\"ping_test\":\"").append(BusyPing.test.value.toString().replace("\"", "'")).append("\"")
             append(",\"flows_blocked\":").append(s.flowsBlocked)
             append(",\"link\":\"").append(s.link.name.lowercase()).append("\"")
             append(",\"rate_down_kbit\":").append(s.rateDown.toLong() * 8 / 1000)

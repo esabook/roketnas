@@ -157,12 +157,6 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
 
     fun setIpv6Upstream(has: Boolean) = withEngine { it.setIpv6Upstream(has) }
 
-    /** Holds nothing back while on: the comparison of [BusyPing]'s test. */
-    fun setUnlimited(on: Boolean) = withEngine { it.setUnlimited(on) }
-
-    /** A line in the field log's events (the test's unlimited seconds are no normal traffic). */
-    fun event(what: String, detail: String = "") = field.event(what, detail)
-
     /** Resets every open connection, so apps reconnect over the new network at once. */
     fun cutAll() = withEngine {
         it.cutAll()

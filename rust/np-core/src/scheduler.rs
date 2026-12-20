@@ -129,11 +129,6 @@ impl Lane {
         self.target
     }
 
-    #[cfg(test)]
-    pub fn limit(&mut self, t: f64, now: u64) {
-        self.set_target(t, now);
-    }
-
     fn set_target(&mut self, t: f64, now: u64) {
         let t = t.max(MIN_RATE);
         self.total.refill(now);

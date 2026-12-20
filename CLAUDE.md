@@ -41,9 +41,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   Bantuan; adb `CALLPAUSE`, `WATCHDOG`. Diuji di emulator saja. Rincian baris M6 PLAN §3.
 - M6 tier otomatis: aplikasi di layar naik satu tier (`vpn/OnScreen.kt`, `Policy.lifted`, adb `LIFT`),
   butuh Akses Penggunaan. Diuji di emulator.
-- M6 meter "ping saat sibuk" + "Uji 20 detik" (`vpn/BusyPing.kt`, `NpEngine::set_unlimited`, adb `PINGTEST`).
-  Diuji di HP Wi-Fi LAN (alur saja); belum di link lambat.
-- **Berikutnya:** Uji 20 detik di link lambat, onboarding HyperOS/MIUI, uji fitur M6 lain di HP.
+- M6 meter "ping saat sibuk" (`vpn/BusyPing.kt`, Snapshot `busy_ping_ms`), diuji di HP 256 kbit. Uji A/B
+  "tanpa Roketnas" di HP dibuang (antrean tanpa Roketnas menumpuk ±0,3 dtk/dtk, terlalu lama untuk uji);
+  angkanya di Bantuan.
+- **Berikutnya:** onboarding HyperOS/MIUI, uji fitur M6 lain di HP.
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan

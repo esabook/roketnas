@@ -107,9 +107,8 @@ pub struct Snapshot {
     pub probe_rtt_ms: u64,
     pub probe_base_ms: u64,
     /// "Ping while busy" (M6): the median ping of the last second's probes, which go out only
-    /// while bulk traffic moves; -1: none. And whether nothing is held back ([`NpEngine::set_unlimited`]).
+    /// while bulk traffic moves; -1: none.
     pub busy_ping_ms: i64,
-    pub unlimited: bool,
 }
 
 /// One app's traffic since the tunnel started.
@@ -253,16 +252,6 @@ impl NpEngine {
             // On a new network the estimator starts over.
             s.counters.network.fetch_add(1, Ordering::AcqRel);
             s.change(|c| c.cut_all = true);
-        }
-    }
-
-    /// Holds nothing back while `on` (the comparison of "Uji 20 detik"): apps' traffic flows as
-    /// it would without Roketnas, while pings still measure the queue. Only while running; a
-    /// start begins limited.
-    pub fn set_unlimited(&self, on: bool) {
-        if let Some(s) = lock(&self.shared).as_ref() {
-            s.counters.unlimited.store(on, Ordering::Relaxed);
-            s.waker.wake();
         }
     }
 

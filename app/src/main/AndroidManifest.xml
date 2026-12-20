@@ -82,7 +82,6 @@
                 <action android:name="dev.roketnas.CALLPAUSE" />
                 <action android:name="dev.roketnas.WATCHDOG" />
                 <action android:name="dev.roketnas.LIFT" />
-                <action android:name="dev.roketnas.PINGTEST" />
             </intent-filter>
         </receiver>
 

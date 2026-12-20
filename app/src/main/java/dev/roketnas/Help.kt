@@ -45,9 +45,10 @@ private val HOW = listOf(
     ),
     Entry(
         "Ping saat sibuk",
-        "Waktu tunggu paket chat atau game ketika ada unduhan di latar. \"Uji 20 detik\" mengukurnya 10 detik " +
-            "dengan Roketnas lalu 10 detik tanpa Roketnas, memakai unduhan yang sedang berjalan; Roketnas tidak " +
-            "mengunduh apa pun sendiri. Tanpa unduhan di latar tidak ada yang bisa dibandingkan.",
+        "Waktu tunggu paket chat atau game ketika ada unduhan di latar, diukur dengan ping kecil ke server " +
+            "unduhan itu (bukan uji kecepatan). Sebagai gambaran, di jaringan 256 kbit yang kami uji, tanpa Roketnas " +
+            "ping naik terus selama unduhan berjalan: 1,3 detik setelah 3 detik, 6,5 detik setelah 20 detik, " +
+            "lebih dari 20 detik setelah satu menit. Dengan Roketnas ping tetap sekitar 0,2–0,3 detik.",
     ),
 )
 

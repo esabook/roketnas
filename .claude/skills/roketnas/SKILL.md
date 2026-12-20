@@ -75,9 +75,6 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
   `policy: ... lifted <paket> to <TIER>` tiap kali berganti.
 - Ping saat sibuk (M6): STATUS `busy_ping_ms` (median ping probe detik terakhir; -1 = tidak ada unduhan Biasa/Latar),
   `meter_busy_ms`/`meter_idle_ms` (median semenit terakhir dan ping saat sepi, seperti di layar).
-  `adb shell am broadcast -p dev.roketnas -a dev.roketnas.PINGTEST` memulai "Uji 20 detik" (perlu unduhan
-  Biasa/Latar yang sedang jalan, mis. `fetch` sebagai uid shell di Latar); STATUS `unlimited` (fase tanpa
-  Roketnas), `ping_test` (`Running`/`Done(withMs, withoutMs)`/`NoTraffic`/`Stopped`); log `BusyPing`.
 - Watchdog (M6): `adb shell am broadcast -p dev.roketnas -a dev.roketnas.WATCHDOG` memeriksa sekarang dan
   menyalakan lagi bila perlu. STATUS: `want_on` (pengguna ingin menyala), `watchdog` (hasil pemeriksaan
   terakhir: jalan, dinyalakan, tidak diminta, izin VPN hilang, dilarang sistem), `battery_exempt`.

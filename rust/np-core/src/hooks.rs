@@ -25,7 +25,7 @@ use crate::estimator::Estimate;
 use crate::field::{ASKING_UID, Recorder, SAMPLE_EVERY_MS, SecondLog, TcpSample, send_queue, tcp_info};
 use std::collections::HashMap;
 use std::os::fd::RawFd;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -91,10 +91,6 @@ pub struct Counters {
     pub probe_base_ms: AtomicU64,
     /// The median ping of the last second's probes, ms (0 or `u64::MAX`: none went out).
     pub busy_ping_ms: AtomicU64,
-    /// Nothing is held back (the "Uji 20 detik" comparison, M6): every budget is unlimited,
-    /// buffers are as large as without Roketnas, and the scheduler stops learning meanwhile.
-    /// Pings, the estimator and the policy's blocking go on.
-    pub unlimited: AtomicBool,
 }
 
 impl Counters {
@@ -308,10 +304,6 @@ impl CountingHooks {
             self.counters.probe_base_ms.store(self.prober.last_rtt.1.into(), Ordering::Relaxed);
             let ping = self.prober.ping_ms();
             self.counters.busy_ping_ms.store(ping.map_or(u64::MAX, u64::from), Ordering::Relaxed);
-            if self.unlimited() {
-                // What the link does without us says nothing about the target it needs with us.
-                return;
-            }
             // Until a first cut the estimator's queue (nothing is held back, so the kernel's
             // RTTs are about the link; the pings' lowest RTT may have a queue in it). After
             // it, the pings' (the queue drained, so their lowest RTT is the link's).
@@ -326,10 +318,6 @@ impl CountingHooks {
             self.counters.target_down.store(rate(self.sched.down.target()), Ordering::Relaxed);
             self.counters.target_up.store(rate(self.sched.up.target()), Ordering::Relaxed);
         }
-    }
-
-    fn unlimited(&self) -> bool {
-        self.counters.unlimited.load(Ordering::Relaxed)
     }
 
     /// Takes the policy's latest rules; true if they changed.
@@ -661,9 +649,8 @@ impl FlowHooks for CountingHooks {
     /// be known yet; a Utama flow gets the kernel's own buffer back at its first read).
     /// Uploads always start with [`START_SNDBUF`] at most.
     fn before_connect(&mut self, flow: &Flow, fd: RawFd, _now: u64) {
-        let free = self.unlimited();
         let Some(e) = self.flows.get_mut(flow) else { return };
-        if e.tier == Tier::Utama || free {
+        if e.tier == Tier::Utama {
             return;
         }
         let rtt_s = (self.base_rtt_ms + 100) as f64 / 1000.0;
@@ -680,14 +667,7 @@ impl FlowHooks for CountingHooks {
     }
 
     fn read_budget(&mut self, flow: &Flow, now: u64) -> usize {
-        let free = self.unlimited();
         let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
-        if free {
-            if let Some(fd) = e.fd {
-                hold_back_receive_buffer(e, fd, None);
-            }
-            return usize::MAX;
-        }
         let budget = self.sched.down.budget(e.tier, now);
         if let Some(fd) = e.fd {
             let share = self.sched.down.target().filter(|_| e.tier != Tier::Utama).map(|t| t / self.bulk_down as f64);
@@ -697,18 +677,7 @@ impl FlowHooks for CountingHooks {
     }
 
     fn write_budget(&mut self, flow: &Flow, now: u64) -> usize {
-        let free = self.unlimited();
         let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
-        if free {
-            // The kernel's own buffer grows to megabytes; MAX_SNDBUF is near enough.
-            if let Some(fd) = e.fd
-                && e.sndbuf < MAX_SNDBUF
-            {
-                set_buffer(fd, libc::SO_SNDBUF, MAX_SNDBUF);
-                e.sndbuf = MAX_SNDBUF;
-            }
-            return usize::MAX;
-        }
         if let Some(fd) = e.fd
             && e.tier == Tier::Utama
             && e.sndbuf < START_SNDBUF
@@ -734,9 +703,6 @@ impl FlowHooks for CountingHooks {
     }
 
     fn wake_in_ms(&self, now: u64) -> Option<u64> {
-        if self.unlimited() {
-            return None;
-        }
         self.sched.wake_in_ms(now)
     }
 
@@ -908,23 +874,6 @@ mod tests {
         h.on_bytes(&f, Direction::Inbound, 1, 2100); // it wrote at 500: sampled again
         h.on_bytes(&g, Direction::Inbound, 1, 3000);
         assert_eq!(c.seconds.take()[0].rtt_samples, 1);
-    }
-
-    #[test]
-    fn unlimited_holds_nothing_back_until_it_ends() {
-        let c = Arc::new(Counters::default());
-        let mut h = CountingHooks::new(c.clone(), None);
-        let f = flow(PROTO_TCP, 40000);
-        assert_eq!(h.on_open(&f, 0), Verdict::Allow);
-        h.sched.down.limit(10_000.0, 0);
-        h.on_bytes(&f, Direction::Inbound, 50_000, 0);
-        assert_eq!(h.read_budget(&f, 10), 0, "a Biasa flow far over the target waits");
-        c.unlimited.store(true, Ordering::Relaxed);
-        assert_eq!(h.read_budget(&f, 10), usize::MAX);
-        assert_eq!(h.write_budget(&f, 10), usize::MAX);
-        assert_eq!(h.wake_in_ms(10), None, "nothing waits");
-        c.unlimited.store(false, Ordering::Relaxed);
-        assert_eq!(h.read_budget(&f, 20), 0, "held again, the target kept");
     }
 
     fn policy(blocked: &[i32], strict: bool) -> Arc<Policy> {

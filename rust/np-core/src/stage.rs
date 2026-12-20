@@ -68,7 +68,6 @@ impl PassThrough {
             0 | u64::MAX => -1,
             ms => ms as i64,
         };
-        s.unlimited = c.unlimited.load(Ordering::Relaxed);
         s.probe_queue_ms = match c.probe_queue_ms.load(Ordering::Relaxed) {
             u64::MAX => -1,
             ms => ms as i64,
