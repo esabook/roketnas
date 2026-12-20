@@ -9,6 +9,7 @@
 //! a packet. Kotlin hands over the TUN fd and the loop reads and writes it itself.
 
 pub mod engine;
+pub mod estimator;
 pub mod field;
 pub mod hooks;
 pub mod policy;

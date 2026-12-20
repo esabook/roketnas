@@ -1,6 +1,7 @@
 //! The engine Kotlin drives: tunnel-core's loop on its own thread, with Roketnas's stage
 //! ([`crate::stage`]) and hooks ([`crate::hooks`]).
 
+use crate::estimator::LinkState;
 use crate::field::Second;
 use crate::hooks::{CountingHooks, Counters, Resolve, UNKNOWN_UID, Wake};
 use crate::policy::{Policy, Rules};
@@ -84,6 +85,18 @@ pub struct Snapshot {
     pub uid_us_max: u64,
     /// Flows the policy blocked (refused, or reset when it changed).
     pub flows_blocked: u64,
+    /// The estimator (M4), updated once a second: the link's state; rates (EWMA) and capacity
+    /// each way in bytes/s, with confidence 0–100 (0: only a lower bound); queueing delay and
+    /// the lowest RTT seen on this network, ms.
+    pub link: LinkState,
+    pub rate_down: u64,
+    pub rate_up: u64,
+    pub cap_down: u64,
+    pub cap_up: u64,
+    pub conf_down: u8,
+    pub conf_up: u8,
+    pub queue_ms: u32,
+    pub base_rtt_ms: u32,
 }
 
 /// One app's traffic since the tunnel started.
@@ -195,6 +208,8 @@ impl NpEngine {
     /// and reconnect over the new network at once instead of waiting for a timeout.
     pub fn cut_all(&self) {
         if let Some(s) = lock(&self.shared).as_ref() {
+            // On a new network the estimator starts over.
+            s.counters.network.fetch_add(1, Ordering::AcqRel);
             s.change(|c| c.cut_all = true);
         }
     }

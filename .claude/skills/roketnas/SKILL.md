@@ -17,7 +17,8 @@ adb shell pm grant dev.roketnas android.permission.POST_NOTIFICATIONS
 adb shell appops set dev.roketnas 10008 allow                 # HyperOS/MIUI: izinkan mulai otomatis
 ```
 
-Tanpa izin mulai otomatis, HyperOS/MIUI tidak menjalankan aplikasi yang sedang mati untuk broadcast
+HyperOS mengembalikan izin mulai otomatis ke `ignore` setiap kali APK dipasang ulang, jadi jalankan
+lagi baris terakhir sesudah `adb install`. Tanpa izin mulai otomatis, HyperOS/MIUI tidak menjalankan aplikasi yang sedang mati untuk broadcast
 (logcat: `BroadcastQueueInjector ... not permitted to auto start`). Saat itu `am broadcast` berakhir
 `result=0` tanpa `data=`.
 
@@ -60,6 +61,8 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
 
 - `adb logcat -d -s NpTunnel | tail -1`: tiap 10 dtk berisi % uid dikenali, `blocked N`, dan
   `uid:flowsf/KB` per aplikasi (aplikasi yang diblokir harus 0K).
+- STATUS juga berisi estimator (M4): `link` (idle/active/congested), `rate_*_kbit`, `cap_*_kbit` dengan
+  `conf_*` (0 = hanya batas bawah), `queue_ms`, `base_rtt_ms`.
 - `adb logcat -d -s NpPolicy`: tiap perubahan kebijakan lewat adb.
 - Log lapangan: `adb shell run-as dev.roketnas ls files/lapangan`, analisis dengan
   `python3 tools/lapangan.py <folder>` (lihat `tools/README.md`).

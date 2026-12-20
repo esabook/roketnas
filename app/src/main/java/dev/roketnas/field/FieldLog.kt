@@ -13,6 +13,7 @@ import android.os.Process
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.content.FileProvider
+import uniffi.np_core.LinkState
 import uniffi.np_core.Second
 import java.io.File
 import java.text.SimpleDateFormat
@@ -36,7 +37,8 @@ class FieldLog(private val ctx: Context) {
         private const val KEEP_DAYS = 30
         const val HEADER = "waktu,unix_ms,jaringan,seluler_siaga,wifi_dbm,sel_level,layar,depan," +
             "unduh_B,unggah_B,app1,app1_B,app2,app2_B,app3,app3_B," +
-            "rtt_n,rtt_p50_ms,rtt_maks_ms,rtt_maks_app,rtt_maks_min_ms,min_rtt_ms"
+            "rtt_n,rtt_p50_ms,rtt_maks_ms,rtt_maks_app,rtt_maks_min_ms,min_rtt_ms," +
+            "status,kap_unduh_kbit,kap_unggah_kbit,yakin_unduh,yakin_unggah,antrean_ms"
         private const val EVENTS_HEADER = "waktu,unix_ms,peristiwa,keterangan"
 
         fun dir(ctx: Context) = File(ctx.filesDir, DIR)
@@ -99,6 +101,10 @@ class FieldLog(private val ctx: Context) {
         val byDay = seconds.groupBy { day.format(Date(it.atMs.toLong())) }
         for ((d, rows) in byDay) {
             val f = File(dir, "$d.csv")
+            if (f.exists() && f.length() > 0 && f.bufferedReader().use { it.readLine() } != HEADER) {
+                // Written by an older version with other columns: keep it aside.
+                f.renameTo(File(dir, "$d.${System.currentTimeMillis()}.csv"))
+            }
             val head = !f.exists()
             java.io.FileWriter(f, true).buffered().use { w ->
                 if (head) w.write(HEADER + "\n")
@@ -168,13 +174,20 @@ class FieldLog(private val ctx: Context) {
         val rtt = if (s.rttSamples == 0u) List(6) { "" } else listOf(
             s.rttSamples.toString(), ms(s.rttP50Us), ms(s.rttMaxUs), name(s.rttMaxUid), ms(s.rttMaxMinUs), ms(s.minRttUs),
         )
+        val link = listOf(
+            when (s.link) { LinkState.IDLE -> "diam"; LinkState.ACTIVE -> "aktif"; LinkState.CONGESTED -> "padat" },
+            kbit(s.capDown), kbit(s.capUp), s.confDown.toString(), s.confUp.toString(), s.queueMs.toString(),
+        )
         return row(
             s.atMs.toLong(), p.net, if (p.cellStandby) "1" else "0", p.wifiDbm, p.cellLevel, if (p.screen) "1" else "0",
             p.foreground, s.bytesDown.toString(), s.bytesUp.toString(), *top.toTypedArray(), *rtt.toTypedArray(),
+            *link.toTypedArray(),
         )
     }
 
     private fun row(at: Long, vararg cols: String) = (listOf(time.format(Date(at)), at.toString()) + cols).joinToString(",")
+
+    private fun kbit(bytesPerSecond: ULong) = (bytesPerSecond.toLong() * 8 / 1000).toString()
 
     private fun ms(us: UInt) = if (us == 0u) "" else "%.1f".format(Locale.ROOT, us.toDouble() / 1000)
 

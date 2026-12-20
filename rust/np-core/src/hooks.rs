@@ -18,7 +18,8 @@
 //! Kotlin's reads).
 
 use crate::policy::{Policy, Rules, exempt};
-use crate::field::{ASKING_UID, Recorder, SAMPLE_EVERY_MS, SecondLog, tcp_rtt};
+use crate::estimator::Estimate;
+use crate::field::{ASKING_UID, Recorder, SAMPLE_EVERY_MS, SecondLog, tcp_info};
 use std::collections::HashMap;
 use std::os::fd::RawFd;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -71,6 +72,10 @@ pub struct Counters {
     pub apps: Mutex<HashMap<i32, Arc<AppCounters>>>,
     /// Seconds with traffic, for the field log.
     pub seconds: SecondLog,
+    /// The estimator's latest (M4), updated once a second.
+    pub estimate: Mutex<Estimate>,
+    /// Bumped when the network under the tunnel changes: the estimator starts over.
+    pub network: AtomicU64,
 }
 
 impl Counters {
@@ -98,6 +103,12 @@ struct Entry {
     /// Written to the server since its last RTT sample, and when the next one may be taken.
     sent: bool,
     next_sample: u64,
+    /// When the next receiver-RTT sample may be taken.
+    next_rcv: u64,
+    /// Bytes the server had acknowledged at the last sweep, and whether this flow has upload
+    /// the server may still acknowledge.
+    acked: u64,
+    uploading: bool,
     /// Waiting for its app before tunnel-core lets it open.
     held: bool,
     /// Already told to tunnel-core as rejected.
@@ -134,6 +145,8 @@ pub struct CountingHooks {
     rules: Rules,
     seen: u64,
     verdicts: Vec<(Flow, Verdict)>,
+    /// [`Counters::network`] as last seen.
+    network: u64,
 }
 
 impl CountingHooks {
@@ -165,6 +178,32 @@ impl CountingHooks {
             rules: Rules::default(),
             seen: 0,
             verdicts: Vec::new(),
+            network: 0,
+        }
+    }
+
+    /// Once a second, before the recorder moves on: what servers acknowledged since, for every
+    /// flow that uploads. Read here and not per write, since a full send buffer stops writes
+    /// while acknowledgements go on; read per write, quiet seconds came out empty and the next
+    /// one carried several.
+    fn sweep_acked(&mut self, now: u64) {
+        if self.rec.second().is_none_or(|s| s == now / 1000) {
+            return;
+        }
+        for e in self.flows.values_mut().filter(|e| e.uploading) {
+            let Some(t) = e.fd.and_then(tcp_info) else { continue };
+            let acked = t.bytes_acked.saturating_sub(e.acked);
+            e.acked = t.bytes_acked;
+            self.rec.acked(acked);
+            // Nothing new and nothing left to acknowledge: until it writes again.
+            e.uploading = acked > 0 || t.unacked > 0;
+        }
+    }
+
+    /// Hands a new estimate to [`Counters::estimate`] when a second was finished.
+    fn publish(&mut self) {
+        if self.rec.take_rolled() {
+            *crate::engine::lock(&self.counters.estimate) = self.rec.estimate();
         }
     }
 
@@ -302,15 +341,35 @@ impl FlowHooks for CountingHooks {
         // A flow between the same two ends that is still here (it cannot be, but if so) loses
         // its later bytes to the total only.
         let held = hold && matches!(owner, Owner::Asking { .. });
-        let e = Entry { id, owner, fd: None, sent: false, next_sample: 0, held, rejected: false };
+        let e = Entry {
+            id,
+            owner,
+            fd: None,
+            sent: false,
+            next_sample: 0,
+            next_rcv: 0,
+            acked: 0,
+            uploading: false,
+            held,
+            rejected: false,
+        };
         self.flows.insert(*flow, e);
         self.counters.open(flow).fetch_add(1, Ordering::Relaxed);
         self.counters.flows_total.fetch_add(1, Ordering::Relaxed);
         if held { Verdict::Hold } else { Verdict::Allow }
     }
 
-    fn take_verdicts(&mut self, _now: u64, out: &mut Vec<(Flow, Verdict)>) {
+    fn take_verdicts(&mut self, now: u64, out: &mut Vec<(Flow, Verdict)>) {
         self.take_answers(false);
+        // Asked every turn of the loop (at least four times a second): the estimator's clock.
+        let network = self.counters.network.load(Ordering::Acquire);
+        if network != self.network {
+            self.network = network;
+            self.rec.reset_estimator();
+        }
+        self.sweep_acked(now);
+        self.rec.tick(now, &self.counters.seconds);
+        self.publish();
         if self.refresh_rules() {
             // Open flows of an app blocked now are reset; held ones wait for their answer.
             let known: Vec<(Flow, i32)> = self
@@ -331,11 +390,13 @@ impl FlowHooks for CountingHooks {
     fn on_connected(&mut self, flow: &Flow, fd: RawFd, _now: u64) {
         if let Some(e) = self.flows.get_mut(flow) {
             e.fd = Some(fd);
+            e.acked = tcp_info(fd).map_or(0, |t| t.bytes_acked);
         }
     }
 
     fn on_bytes(&mut self, flow: &Flow, dir: Direction, n: usize, now: u64) {
         self.take_answers(false);
+        self.sweep_acked(now);
         let n = n as u64;
         let down = dir == Direction::Inbound;
         let total = if down { &self.counters.bytes_down } else { &self.counters.bytes_up };
@@ -344,17 +405,32 @@ impl FlowHooks for CountingHooks {
         let Some(e) = self.flows.get_mut(flow) else { return };
         let uid = e.uid();
         self.rec.bytes(now, uid, down, n, log);
-        if let Some(fd) = e.fd
-            && e.sent
-            && now >= e.next_sample
-        {
-            e.sent = false;
-            e.next_sample = now + SAMPLE_EVERY_MS;
-            if let Some(r) = tcp_rtt(fd) {
-                self.rec.rtt(now, uid, r, log);
+        if let Some(fd) = e.fd {
+            if e.sent && now >= e.next_sample {
+                // It wrote since the last sample: its RTT is fresh, and what the server
+                // acknowledged since is upload that really left.
+                e.sent = false;
+                e.next_sample = now + SAMPLE_EVERY_MS;
+                if let Some(t) = tcp_info(fd)
+                    && t.rtt_us > 0
+                {
+                    self.rec.rtt(now, uid, t.rtt_us, t.min_rtt_us, log);
+                }
+            } else if down && now >= e.next_rcv {
+                // Data coming in: the receiver's RTT estimate is fresh (a download's own RTT
+                // is not). Against the RTT of the handshake: a download fills the queue from
+                // its start, so its own lowest receiver RTT already has the queue in it.
+                e.next_rcv = now + SAMPLE_EVERY_MS;
+                if let Some(t) = tcp_info(fd)
+                    && t.rcv_rtt_us > 0
+                    && t.min_rtt_us > 0
+                {
+                    self.rec.queue(now, t.rcv_rtt_us.saturating_sub(t.min_rtt_us), log);
+                }
             }
         }
         e.sent |= !down;
+        e.uploading |= !down;
         match &mut e.owner {
             Owner::Known(_, app) => {
                 let c = if down { &app.bytes_down } else { &app.bytes_up };
@@ -362,6 +438,7 @@ impl FlowHooks for CountingHooks {
             }
             Owner::Asking { down: d, up: u } => *(if down { d } else { u }) += n,
         }
+        self.publish();
     }
 
     fn on_close(&mut self, flow: &Flow) {

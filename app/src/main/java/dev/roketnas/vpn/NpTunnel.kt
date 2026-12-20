@@ -137,6 +137,8 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         if (asked == 0uL) return
         Log.i(TAG, "uid: ${s.uidKnown}/$asked flows known (${s.uidKnown.toDouble() * 100 / asked.toDouble()}%), " +
             "unknown UDP ${s.uidUnknownUdp}, avg ${s.uidUsTotal / asked} us, max ${s.uidUsMax} us, blocked ${s.flowsBlocked}; " +
+            "link ${s.link} down ${s.rateDown * 8u / 1000u}/${s.capDown * 8u / 1000u}kbit (${s.confDown}%) " +
+            "up ${s.rateUp * 8u / 1000u}/${s.capUp * 8u / 1000u}kbit (${s.confUp}%) queue ${s.queueMs}ms base ${s.baseRttMs}ms; " +
             "apps " + _apps.value.joinToString { "${it.uid}:${it.flowsTotal}f/${(it.bytesDown + it.bytesUp) shr 10}K" })
     }
 

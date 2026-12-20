@@ -62,6 +62,7 @@ import dev.roketnas.vpn.NpTunnel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.np_core.AppTraffic
+import uniffi.np_core.LinkState
 import uniffi.np_core.Snapshot
 
 class MainActivity : ComponentActivity() {
@@ -229,6 +230,15 @@ private fun StatsTable(s: Snapshot) {
                 if (s.uidUnknownUdp > 0uL) " (UDP tak dikenal ${s.uidUnknownUdp})" else "")
             StatRow("Waktu mengenali (rata-rata / maks)", "${s.uidUsTotal / asked} / ${s.uidUsMax} µs")
         }
+        StatRow("Jaringan", when (s.link) {
+            LinkState.IDLE -> "diam"
+            LinkState.ACTIVE -> "aktif"
+            LinkState.CONGESTED -> "padat (antrean ${s.queueMs} ms)"
+        })
+        StatRow("Laju unduh / unggah", "${kbit(s.rateDown)} / ${kbit(s.rateUp)}")
+        StatRow("Kapasitas unduh", capacity(s.capDown, s.confDown))
+        StatRow("Kapasitas unggah", capacity(s.capUp, s.confUp))
+        if (s.baseRttMs > 0u) StatRow("RTT dasar", "${s.baseRttMs} ms")
         if (s.flowsBlocked > 0uL) StatRow("Koneksi diblokir", "${s.flowsBlocked}")
         if (s.tunWriteErrors > 0uL) StatRow("Gagal tulis TUN", "${s.tunWriteErrors}")
     }
@@ -240,6 +250,15 @@ private fun StatRow(name: String, value: String) {
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
     }
+}
+
+private fun kbit(bytesPerSecond: ULong) = "${bytesPerSecond.toLong() * 8 / 1000} kbit/s"
+
+/** A capacity and how sure: confident once the link was seen full, else only "at least". */
+private fun capacity(bytesPerSecond: ULong, confidence: UByte) = when {
+    bytesPerSecond == 0uL -> "belum tahu"
+    confidence == 0.toUByte() -> "≥ ${kbit(bytesPerSecond)}"
+    else -> "${kbit(bytesPerSecond)} (yakin $confidence%)"
 }
 
 private fun mb(bytes: ULong) = "%.1f MB".format(bytes.toDouble() / (1 shl 20))

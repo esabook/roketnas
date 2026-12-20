@@ -28,7 +28,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   UDP; np-core `policy.rs`; Kotlin `Policy.kt`, `PolicyReceiver.kt`). Rincian di baris M3 PLAN §3.
 - Kendali lewat adb (juga build rilis, dijaga izin DUMP): skill `.claude/skills/roketnas`
   (START/STOP/STATUS/BLOCK/UNBLOCK/STRICT).
-- **Berikutnya: M4** (estimator pasif), atau M2.5 di HP pengguna kalau sudah ada.
+- M4 selesai: `np-core/estimator.rs` (status diam/aktif/padat, kapasitas + keyakinan per arah, antrean),
+  tampil di UI, STATUS adb, log `NpTunnel`, dan kolom CSV lapangan. Testbed: `sudo tools/shape.sh wlo1
+  <ip-hp> 256kbit 128kbit 100ms` (pengguna menjalankan, butuh sudo), `off` untuk mencabut. Rincian PLAN §3.
+- **Berikutnya: M5** (penjadwal), atau M2.5 di HP pengguna kalau sudah ada.
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan
@@ -67,4 +70,7 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - HyperOS/MIUI tidak menjalankan aplikasi yang mati untuk broadcast tanpa izin mulai otomatis:
   `adb shell appops set dev.roketnas 10008 allow`, dan `am broadcast --include-stopped-packages`.
 - Tap UI tepat setelah `am start` sering meleset; pakai broadcast START/STOP.
+- HyperOS mengembalikan appop 10008 ke `ignore` tiap `adb install -r`: set lagi sebelum broadcast START.
+- Byte unggah yang benar-benar keluar = `tcpi_bytes_acked`, bukan byte yang ditulis ke socket (buffer
+  kirim menampung megabyte); baca per detik, bukan per tulis.
 - Commit diakhiri baris `Co-Authored-By` sesuai instruksi sesi.

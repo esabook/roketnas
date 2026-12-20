@@ -36,7 +36,7 @@ impl PassThrough {
 
     fn publish(&self, running: bool, stats: &LoopStats) {
         let c = &self.shared.counters;
-        let s = Snapshot {
+        let mut s = Snapshot {
             running,
             packets_in: self.packets[Direction::Inbound as usize],
             packets_out: self.packets[Direction::Outbound as usize],
@@ -54,7 +54,11 @@ impl PassThrough {
             uid_us_total: c.uid_us_total.load(Ordering::Relaxed),
             uid_us_max: c.uid_us_max.load(Ordering::Relaxed),
             flows_blocked: c.flows_blocked.load(Ordering::Relaxed),
+            ..Snapshot::default()
         };
+        let e = *crate::engine::lock(&c.estimate);
+        (s.link, s.rate_down, s.rate_up, s.cap_down, s.cap_up) = (e.state, e.ewma_down, e.ewma_up, e.cap_down, e.cap_up);
+        (s.conf_down, s.conf_up, s.queue_ms, s.base_rtt_ms) = (e.conf_down, e.conf_up, e.queue_ms, e.base_rtt_ms);
         *crate::engine::lock(&self.shared.snapshot) = s;
     }
 }
