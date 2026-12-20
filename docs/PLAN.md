@@ -1,0 +1,217 @@
+# Network Priority: rencana pemecahan crate dan MVP
+
+Status: rencana, belum ada kode. Dibuat 2026-12-20.
+Rujukan: [rancangan-chatgpt.md](rancangan-chatgpt.md) (spesifikasi mentah) dan engine Rust clumsy-droid
+(`rust/clumsy-core` di branch `rust-engine`).
+
+## 0. Ringkasan
+
+Network Priority adalah VPN lokal di Android yang mengatur giliran trafik per aplikasi agar komunikasi
+(WhatsApp, dsb.) tetap jalan di jaringan pedalaman yang lambat. Aplikasi ini tidak membuat bandwidth baru.
+Yang dilakukannya: **menahan trafik berat sedikit di bawah kapasitas link**, sehingga antrean pindah dari
+BTS/modem (yang tidak bisa kita atur) ke scheduler kita (yang bisa kita atur).
+
+Dasar teknisnya diambil dari engine Rust clumsy-droid, yang sudah punya bagian tersulit: TUN, terminasi
+TCP/UDP/ping, flow control dua arah, satu thread tanpa lock, dan CPU 41–44 ms/MB di HP. Bagian inti itu
+dipisah jadi crate bersama. Network Priority menambahkan identitas aplikasi, kebijakan, estimator dan
+scheduler di atasnya.
+
+## 1. Pemecahan crate
+
+### 1.1 Kondisi sekarang (`clumsy-droid`, branch `rust-engine`)
+
+Satu crate `clumsy-core` (cdylib + UniFFI 0.33, GPL-3.0-only):
+
+| Modul | Isi | Milik siapa setelah dipecah |
+|---|---|---|
+| `packet.rs` | parsing IPv4/IPv6/TCP/UDP | tunnel-core |
+| `net.rs` | `Stack`: terminasi TCP/UDP/ping, socket upstream, flow control | tunnel-core |
+| `hosts.rs` | alamat → nama host dari DNS dan TLS SNI | tunnel-core |
+| `engine.rs` (loop) | `poll(2)` atas TUN + eventfd + socket, kanal kontrol, `Network` | tunnel-core (dibuat generik) |
+| `engine.rs` (facade) | `Engine`, `Snapshot`, `Counts`, `SocketProtector` UniFFI | clumsy-core |
+| `pipeline.rs` | fungsi clumsy (lag, drop, throttle, bandwidth, …) sebagai state machine | clumsy-core |
+| `filter.rs`, `config.rs`, `random.rs` | bahasa filter, konfigurasi, RNG | clumsy-core |
+
+### 1.2 Sesudah dipecah
+
+```
+clumsy-droid/rust/                  (workspace Cargo)
+├── tunnel-core/    lib biasa, tanpa UniFFI, tanpa logika clumsy
+│     packet, net::Stack, hosts, Loop<S: Stage, H: FlowHooks>
+└── clumsy-core/    cdylib + UniFFI: facade Engine, Pipeline sebagai Stage, filter, config
+
+network-priority/rust/
+└── np-core/        cdylib + UniFFI: facade NpEngine, policy, uid, estimator, scheduler
+                    depends on tunnel-core (git tag; [patch] ke path lokal saat dev)
+```
+
+Alasan tunnel-core tinggal di repo clumsy-droid dulu: kodenya lahir dan dites di sana (termasuk
+pengukuran di HP). Kalau API-nya sudah stabil setelah MVP, crate ini bisa dipindah ke repo sendiri.
+
+### 1.3 Dua titik sambung di tunnel-core
+
+Pemisahan ini berhasil kalau clumsy-droid dan Network Priority bisa dibangun di atas loop yang sama
+**tanpa clumsy-droid berubah perilaku**. Cukup dua trait:
+
+**a. `Stage`: per paket, per arah.** Bentuknya persis antarmuka `Pipeline` sekarang, jadi untuk clumsy
+cukup dibungkus:
+
+```rust
+pub trait Stage: Send + 'static {
+    fn submit(&mut self, now: u64, dir: Direction, pkt: Vec<u8>, meta: &PacketMeta);
+    fn poll(&mut self, now: u64, dir: Direction, sink: &mut dyn FnMut(Vec<u8>));
+    fn next_deadline(&self) -> Option<u64>;
+}
+```
+
+`PacketMeta` berisi info yang sudah dihitung loop: protokol, port, `FlowId`, host (kalau diketahui), dan
+uid (kalau diketahui). Clumsy memakai dua `Pipeline` di sini. Network Priority memakai antrean DRR untuk
+UDP dan uplink.
+
+**b. `FlowHooks`: per koneksi, di dalam `Stack`.** Implementasi default tidak melakukan apa-apa, jadi
+clumsy tetap seperti sekarang.
+
+```rust
+pub trait FlowHooks: Send + 'static {
+    /// SYN atau datagram UDP pertama. Dipanggil sebelum socket upstream dibuka.
+    fn on_open(&mut self, flow: &FlowInfo) -> Verdict { Verdict::Allow }
+    /// Berapa byte boleh dibaca dari socket upstream flow ini sekarang (arah unduh).
+    fn read_budget(&mut self, flow: FlowId, now: u64) -> usize { usize::MAX }
+    /// Byte yang benar-benar lewat, untuk statistik dan estimator.
+    fn on_bytes(&mut self, flow: FlowId, dir: Direction, n: usize, now: u64) {}
+    fn on_close(&mut self, flow: FlowId) {}
+}
+pub enum Verdict { Allow, Reject /* RST / ICMP unreachable */, Drop }
+```
+
+`read_budget` adalah kunci prioritas arah unduh. `Tcp::wants_read()` di `net.rs` sudah mengatur kapan
+socket upstream dibaca (berdasarkan window aplikasi). Budget ini cukup ditambahkan sebagai satu syarat
+lagi. Kalau kita tidak membaca, kernel berhenti memberi ACK window, server melambat dengan sendirinya,
+dan antrean di BTS tidak penuh. Tanpa root, inilah satu-satunya cara yang benar-benar memprioritaskan
+arah unduh.
+
+### 1.4 Langkah pemecahan (di clumsy-droid, branch `rust-engine`)
+
+1. Ubah `rust/` jadi workspace. Pindahkan `packet`, `net`, `hosts` ke `tunnel-core` apa adanya.
+2. Pisahkan `engine.rs` jadi `Loop<S, H>` (tunnel-core) dan facade UniFFI (clumsy-core). `Network`
+   tetap ada untuk reflector di tes.
+3. Tambahkan `Stage` + `FlowHooks` dengan implementasi default. Clumsy memakai `PipelinePair: Stage`.
+4. Gradle clumsy-droid tetap membangun satu `.so` (`clumsy-core`). tunnel-core ikut di-link statis.
+5. Beri tag `tunnel-core-v0.1.0`.
+
+**Syarat selesai (M0):** `cargo test --workspace` hijau, clumsy-droid di HP tetap 41–44 ms CPU/MB, ukuran
+`.so` kurang lebih sama, dan alur unduh setengah tertutup (`fetch … half`) lolos.
+
+### 1.5 Lisensi
+
+`clumsy-core` berlisensi GPL-3.0-only, jadi tunnel-core ikut GPL-3.0. Kalau Network Priority
+didistribusikan dengan tunnel-core, aplikasinya harus GPL-3.0 juga. Lisensi lain hanya mungkin kalau
+seluruh kode tunnel (termasuk asal-usul `ConnectionHandler.kt` yang di-port ke `net.rs`) milik sendiri
+dan boleh dilisensikan ulang. **Putuskan ini sebelum M1.**
+
+## 2. Arsitektur np-core
+
+```
+Kotlin (Compose UI, VpnService, PackageManager, NetworkCallback)
+   │  UniFFI: config (kebijakan, prioritas, profil), snapshot/stats, UidResolver, SocketProtector
+   ▼
+np-core
+   ├── policy     uid → ALLOW/BLOCK, prioritas P1–P6, kebijakan untuk uid tak dikenal
+   ├── uid        cache FlowKey → uid, lewat UidResolver (Kotlin: getConnectionOwnerUid)
+   ├── estimator  laju aktual, RTT upstream (TCP_INFO), status idle/active/congested, confidence
+   ├── scheduler  token bucket total + DRR antar-prioritas → read_budget (TCP unduh), Stage (UDP, uplink)
+   └── classify   (setelah MVP) chat/API/media/bulk/game dari ukuran, pola, host
+   ▼
+tunnel-core::Loop  (TUN, Stack, hosts)
+```
+
+Keputusan desain:
+
+- **Semua aplikasi lewat VPN** (kecuali Network Priority sendiri). `addDisallowedApplication` tidak dipakai
+  untuk BLOCK, karena aplikasi yang dikecualikan justru langsung ke internet.
+- **Identitas aplikasi:** `ConnectivityManager.getConnectionOwnerUid(proto, local, remote)` (API 29+,
+  hanya untuk VpnService yang aktif). Dipanggil sekali per flow baru, lalu disimpan di cache. Panggilan
+  binder ini sinkron. Ukur dulu di engine thread. Kalau lebih dari ~1 ms, pindahkan ke thread resolver dan
+  tahan SYN-nya. Stack memang sudah menunggu connect upstream sebelum mengirim SYN-ACK, jadi pola ini cocok.
+- **BLOCK = Reject** (RST untuk TCP, ICMP unreachable untuk UDP), bukan diam-diam dibuang, supaya aplikasi
+  cepat menyerah dan tidak terus mencoba ulang lewat jaringan yang sudah sempit.
+- **Selalu lolos:** DNS ke resolver VPN, uid sistem penting (0, 1000), Network Priority sendiri. Uid tak
+  dikenal (−1) default ALLOW (fail-open). Strict penuh menjadi opsi.
+- **Target laju = kapasitas terukur × 0,85–0,9.** Kalau laju di atas kapasitas, antrean kembali ke BTS dan
+  prioritas tidak berarti apa-apa.
+- **Game/realtime (UDP kecil, prioritas tinggi) tidak diantre**, hanya dihitung dalam budget.
+- **Tombol darurat:** notifikasi dengan aksi "Matikan filter". Kalau engine crash, VPN ditutup sehingga
+  internet normal kembali.
+
+## 3. MVP: tahapan dan syarat selesai
+
+Setiap tahap bisa diuji sendiri. Tes Rust memakai jam virtual (pola `pipeline.rs`), tanpa sleep.
+
+| Tahap | Hasil | Syarat selesai |
+|---|---|---|
+| **M0** | Pemecahan crate di clumsy-droid (bagian 1.4) | Lihat 1.4 |
+| **M1** | Kerangka aplikasi: Compose + VpnService + np-core *pass-through* (tanpa kebijakan); daftar aplikasi terpasang; notifikasi darurat; Gradle cargo-ndk + UniFFI meniru clumsy-droid | Semua aplikasi uji (WA, FB, PUBG, MLBB, TikTok, Chrome) jalan normal lewat VPN; pindah Wi-Fi ↔ seluler tidak memutus; CPU ≤ 60 ms/MB |
+| **M2** | `UidResolver` + statistik byte per aplikasi (pengganti `TrafficStats` yang dibatasi) | ≥ 95% flow dari aplikasi uji teridentifikasi; biaya resolve terukur dan dicatat |
+| **M3** | ALLOW/BLOCK + mode strict + pengecualian sistem/DNS | Aplikasi BLOCK gagal cepat (< 1 dtk), tidak ada kebocoran (cek per uid di statistik), DNS tetap jalan, perubahan berlaku tanpa restart VPN |
+| **M4** | Estimator pasif: laju per arah (EWMA, jendela 1 dtk), RTT upstream dari `getsockopt(TCP_INFO)` (`tcpi_rtt`, `tcpi_min_rtt`), status idle/active/congested, confidence | Di testbed 256 kbit: estimasi kapasitas dalam ±15% setelah 10 dtk trafik; idle terdeteksi; tidak ada speed test aktif |
+| **M5** | Scheduler: token bucket total dari estimator, DRR P1–P6 (bobot awal 8-6-4-3-2-1), `read_budget` per flow TCP, antrean UDP/uplink sebagai `Stage` dengan batas delay antrean | Lihat bagian 4: komunikasi tetap responsif saat ada unduhan besar |
+| **M6** | Profil manual (Komunikasi / Gaming / Hemat) + jenis jaringan dari `NetworkCallback`; profil pipeline sederhana per kondisi | Ganti profil berlaku < 1 dtk; pindah jaringan memicu reset estimator, bukan memakai angka lama |
+
+**Setelah MVP:** pengklasifikasi trafik probabilistik (chat/API/media/bulk/game, dengan kelas UNKNOWN),
+pembelajaran profil per jaringan/lokasi, uji IPv6 di jaringan sungguhan, pembentukan uplink TCP lewat
+window ke aplikasi.
+
+Tidak dikerjakan: membaca isi HTTPS, mengklaim bisa memperkuat sinyal, root/`tc`.
+
+## 4. Testbed dan cara mengukur
+
+**Catatan:** clumsy-droid tidak bisa dipakai sebagai hotspot untuk menguji. VPN Android tidak
+memproses trafik klien tethering, dan satu HP hanya bisa punya satu VPN aktif. Gunakan laptop Linux
+sebagai router Wi-Fi:
+
+```sh
+# hotspot di wlan0, internet lewat eth0 (atau USB tethering)
+nmcli dev wifi hotspot ifname wlan0 ssid np-test password <pw>
+
+# Unduh (internet → HP) keluar dari wlan0 ke HP: dibentuk di egress wlan0.
+sudo tc qdisc replace dev wlan0 root netem rate 256kbit delay 300ms 50ms loss 2% limit 1000
+# Unggah (HP → internet) dibentuk lewat ifb pada ingress wlan0:
+sudo modprobe ifb && sudo ip link set ifb0 up
+sudo tc qdisc replace dev wlan0 handle ffff: ingress
+sudo tc filter replace dev wlan0 parent ffff: matchall action mirred egress redirect dev ifb0
+sudo tc qdisc replace dev ifb0 root netem rate 128kbit delay 300ms 50ms loss 2% limit 1000
+```
+
+`limit 1000` sengaja besar. BTS sungguhan juga punya antrean panjang (bufferbloat), dan masalah itulah
+yang mau dikalahkan. Profil uji dari rancangan: 64–512 kbit, 150–600 ms, loss 0–10%.
+
+**Skenario utama (syarat M5):**
+1. Tanpa Network Priority: `adb shell ping` jalan terus, lalu mulai unduhan besar di Chrome. Catat RTT
+   ping. Diperkirakan naik beberapa detik.
+2. Dengan Network Priority: uid shell (2000) diberi P1 dan Chrome P6. Ulangi.
+3. **Lulus kalau** RTT ping saat ada unduhan ≤ RTT idle + 150 ms, unduhan sendirian tetap memakai ≥ 80%
+   kapasitas, dan pesan WhatsApp terkirim < 2 dtk saat Chrome mengunduh. Yang terakhir diuji manual,
+   dengan stopwatch, 10 kali.
+4. Ulangi untuk TikTok (video) + PUBG (game). Lulus kalau ping game tidak naik lebih dari 100 ms.
+
+**CPU:** metode yang sama dengan clumsy-droid (`rust/clumsy-core/README.md`): CPU per MB untuk unduhan LAN
+200 MB, `/proc` per tid. Batas: ≤ 60 ms/MB (engine clumsy sekarang 41–44 ms/MB, ditambah lookup kebijakan
+dan scheduler).
+
+## 5. Risiko
+
+| Risiko | Mitigasi |
+|---|---|
+| `getConnectionOwnerUid` lambat atau sering gagal di HyperOS/vendor lain | Ukur di M2; resolver thread; fallback kebijakan uid tak dikenal |
+| HyperOS/MIUI mematikan service latar | Foreground service, panduan pengecualian baterai, tes layar mati 30 menit |
+| Estimator salah membaca kapasitas (link berubah cepat di 3G/HSPA) | Probe naik perlahan (seperti BBR: naikkan target 5%/dtk saat tidak congested), reset saat pindah jaringan |
+| QUIC/UDP (YouTube, TikTok, Chrome) tidak bisa ditahan dengan backpressure | Antrean + buang paket di `Stage`. QUIC punya kontrol kongesti sendiri dan akan melambat |
+| Satu VPN per HP: bentrok dengan WARP/VPN kantor | Beri tahu di onboarding; tidak bisa diakali |
+| Pengguna menganggap internet "jadi lebih cepat" | Copy UI jujur: "mengatur giliran", tampilkan kapasitas terukur |
+
+## 6. Keputusan yang masih terbuka
+
+1. Lisensi (bagian 1.5): GPL-3.0, atau relisensi tunnel-core?
+2. Nama paket aplikasi dan apakah "Network Priority" nama final.
+3. `minSdk` 29 (wajib untuk `getConnectionOwnerUid`). Perlu dukungan Android 9 ke bawah? Usulan: tidak.
+4. tunnel-core pindah ke repo sendiri setelah MVP, atau tetap di clumsy-droid?
