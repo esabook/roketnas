@@ -1,0 +1,485 @@
+package dev.roketnas.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.Layout
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** The system colours of iOS 26 (light and dark), which the settings follow. */
+@Immutable
+data class IosColors(
+    val groupedBackground: Color,
+    val cell: Color,
+    val label: Color,
+    val secondaryLabel: Color,
+    val tertiaryLabel: Color,
+    val separator: Color,
+    val glass: Color,
+    val glassEdge: Color,
+    val blue: Color,
+    val green: Color,
+    val orange: Color,
+    val red: Color,
+    val purple: Color,
+    val gray: Color,
+    val indigo: Color,
+    val teal: Color,
+    val track: Color,
+)
+
+private val Light = IosColors(
+    groupedBackground = Color(0xFFF2F2F7),
+    cell = Color.White,
+    label = Color.Black,
+    secondaryLabel = Color(0x993C3C43),
+    tertiaryLabel = Color(0x4D3C3C43),
+    separator = Color(0x4A3C3C43),
+    glass = Color(0xB8FFFFFF),
+    glassEdge = Color(0x1F000000),
+    blue = Color(0xFF007AFF),
+    green = Color(0xFF34C759),
+    orange = Color(0xFFFF9500),
+    red = Color(0xFFFF3B30),
+    purple = Color(0xFFAF52DE),
+    gray = Color(0xFF8E8E93),
+    indigo = Color(0xFF5856D6),
+    teal = Color(0xFF30B0C7),
+    track = Color(0x29787880),
+)
+
+private val Dark = IosColors(
+    groupedBackground = Color.Black,
+    cell = Color(0xFF1C1C1E),
+    label = Color.White,
+    secondaryLabel = Color(0x99EBEBF5),
+    tertiaryLabel = Color(0x4DEBEBF5),
+    separator = Color(0xA6545458),
+    glass = Color(0xB82C2C2E),
+    glassEdge = Color(0x26FFFFFF),
+    blue = Color(0xFF0A84FF),
+    green = Color(0xFF30D158),
+    orange = Color(0xFFFF9F0A),
+    red = Color(0xFFFF453A),
+    purple = Color(0xFFBF5AF2),
+    gray = Color(0xFF8E8E93),
+    indigo = Color(0xFF5E5CE6),
+    teal = Color(0xFF40C8E0),
+    track = Color(0x5C787880),
+)
+
+val LocalIos = staticCompositionLocalOf { Light }
+
+/** The app's theme: iOS system colours, and Material's components coloured to match. */
+@Composable
+fun RoketnasTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val c = if (dark) Dark else Light
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = c.blue, onPrimary = Color.White, background = c.groupedBackground, surface = c.groupedBackground,
+            surfaceContainerLow = c.cell, surfaceContainer = c.cell, surfaceContainerHigh = c.cell,
+            onSurface = c.label, onSurfaceVariant = c.secondaryLabel, error = c.red, outline = c.separator,
+        )
+    } else {
+        lightColorScheme(
+            primary = c.blue, onPrimary = Color.White, background = c.groupedBackground, surface = c.groupedBackground,
+            surfaceContainerLow = c.cell, surfaceContainer = c.cell, surfaceContainerHigh = c.cell,
+            onSurface = c.label, onSurfaceVariant = c.secondaryLabel, error = c.red, outline = c.separator,
+        )
+    }
+    CompositionLocalProvider(LocalIos provides c) { MaterialTheme(colorScheme = scheme, content = content) }
+}
+
+/** A round "Liquid Glass" button, as iOS 26 floats in its bars. */
+@Composable
+fun GlassButton(
+    glyph: ImageVector, label: String, onClick: () -> Unit, tint: Color = LocalIos.current.label,
+    modifier: Modifier = Modifier, fill: Color = LocalIos.current.glass,
+) {
+    val c = LocalIos.current
+    Box(
+        modifier
+            .size(44.dp)
+            .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.15f), spotColor = Color.Black.copy(alpha = 0.15f))
+            .clip(CircleShape)
+            .background(fill)
+            .border(0.5.dp, c.glassEdge, CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(glyph, label, Modifier.size(22.dp), tint = tint)
+    }
+}
+
+/**
+ * A pushed page in the manner of iOS 26 Settings: a glass back button, a large title that moves
+ * into the bar once scrolled away, and the content on the grouped background.
+ */
+@Composable
+fun IosPage(title: String, back: String, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
+    BackHandler(onBack = onBack)
+    val c = LocalIos.current
+    val list = rememberLazyListState()
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 80 } }
+    Box(Modifier.fillMaxSize().background(c.groupedBackground)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = list,
+            contentPadding = PaddingValues(bottom = 40.dp),
+        ) {
+            item { Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).height(60.dp)) }
+            item {
+                Text(
+                    title,
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
+                    fontSize = 34.sp,
+                    lineHeight = 41.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c.label,
+                )
+            }
+            content()
+        }
+        // The bar: the content scrolls under it.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(if (scrolled) c.groupedBackground else Color.Transparent)
+                .drawWithContent {
+                    drawContent()
+                    if (scrolled) drawRect(c.separator, Offset(0f, size.height - 0.5.dp.toPx()), Size(size.width, 0.5.dp.toPx()))
+                }
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .height(60.dp),
+        ) {
+            GlassButton(Glyphs.chevronLeft, back, onBack, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
+            if (scrolled) {
+                Text(
+                    title,
+                    Modifier.align(Alignment.Center).padding(horizontal = 72.dp),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.label,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A section: an optional header, rows on one rounded card with hairlines between them (inset
+ * past the icons when [icons]), an optional footer.
+ */
+fun LazyListScope.group(
+    header: String? = null, footer: String? = null, icons: Boolean = true, rows: @Composable GroupScope.() -> Unit,
+) {
+    item {
+        val c = LocalIos.current
+        Column(Modifier.padding(top = if (header == null) 20.dp else 24.dp)) {
+            header?.let {
+                Text(
+                    it,
+                    Modifier.padding(start = 36.dp, end = 36.dp, bottom = 8.dp),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.secondaryLabel,
+                )
+            }
+            val tops = remember { IntArray(32) }
+            var count by remember { mutableIntStateOf(0) }
+            val inset = if (icons) 62.dp else 20.dp
+            Layout(
+                content = { GroupScope.rows() },
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(c.cell)
+                    .drawWithContent {
+                        drawContent()
+                        val x = inset.toPx()
+                        for (i in 1 until count.coerceAtMost(tops.size)) {
+                            drawRect(c.separator, Offset(x, tops[i].toFloat()), Size(size.width - x, 0.5.dp.toPx()))
+                        }
+                    },
+            ) { measurables, constraints ->
+                val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
+                layout(constraints.maxWidth, placeables.sumOf { it.height }) {
+                    var y = 0
+                    placeables.forEachIndexed { i, p ->
+                        if (i < tops.size) tops[i] = y
+                        p.place(0, y)
+                        y += p.height
+                    }
+                    if (count != placeables.size) count = placeables.size
+                }
+            }
+            footer?.let {
+                Text(
+                    it,
+                    Modifier.padding(start = 36.dp, end = 36.dp, top = 8.dp),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = c.secondaryLabel,
+                )
+            }
+        }
+    }
+}
+
+/** What may go in a [group]: rows and blocks. */
+object GroupScope
+
+/** The coloured rounded square that leads a row, with a white glyph. */
+@Composable
+fun IconTile(glyph: ImageVector, color: Color) {
+    Box(
+        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(glyph, null, Modifier.size(19.dp), tint = Color.White)
+    }
+}
+
+/**
+ * The one row shape: icon, title (and a line under it), then what trails: a value, a toggle,
+ * a chevron. [onClick] makes the whole row a button.
+ */
+@Composable
+fun GroupScope.Row(
+    title: String,
+    glyph: ImageVector? = null,
+    tile: Color = LocalIos.current.gray,
+    subtitle: String? = null,
+    subtitleColor: Color? = null,
+    titleColor: Color? = null,
+    value: String? = null,
+    chevron: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val c = LocalIos.current
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            glyph?.let {
+                IconTile(it, tile)
+                Spacer(Modifier.width(16.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, lineHeight = 22.sp, color = titleColor ?: c.label)
+                subtitle?.let {
+                    Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = subtitleColor ?: c.secondaryLabel)
+                }
+            }
+            value?.let {
+                Spacer(Modifier.width(8.dp))
+                Text(it, fontSize = 17.sp, color = c.secondaryLabel, textAlign = TextAlign.End)
+            }
+            trailing?.let {
+                Spacer(Modifier.width(8.dp))
+                it()
+            }
+            if (chevron) {
+                Spacer(Modifier.width(6.dp))
+                Icon(Glyphs.chevronRight, null, Modifier.size(16.dp), tint = c.tertiaryLabel)
+            }
+        }
+    }
+}
+
+/** A row with an iOS toggle; the whole row toggles it. */
+@Composable
+fun GroupScope.ToggleRow(
+    title: String, checked: Boolean, onChange: (Boolean) -> Unit, glyph: ImageVector? = null,
+    tile: Color = LocalIos.current.gray, subtitle: String? = null, subtitleColor: Color? = null,
+) {
+    Row(title, glyph, tile, subtitle, subtitleColor, onClick = { onChange(!checked) }) {
+        IosSwitch(checked, onChange)
+    }
+}
+
+/** A row that does something: its title in the tint colour, as iOS action rows are. */
+@Composable
+fun GroupScope.ActionRow(title: String, onClick: () -> Unit, glyph: ImageVector? = null, tile: Color = LocalIos.current.blue, color: Color? = null) {
+    Row(title, glyph, tile, titleColor = color ?: LocalIos.current.blue, onClick = onClick)
+}
+
+/** The iOS switch: 51 × 31, green when on. */
+@Composable
+fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val c = LocalIos.current
+    val track by animateColorAsState(if (checked) c.green else c.track, label = "track")
+    val x by animateDpAsState(if (checked) 22.dp else 2.dp, label = "thumb")
+    Box(
+        Modifier
+            .size(width = 51.dp, height = 31.dp)
+            .clip(CircleShape)
+            .background(track)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Switch,
+            ) { onChange(!checked) },
+    ) {
+        Box(
+            Modifier
+                .offset(x = x, y = 2.dp)
+                .size(27.dp)
+                .shadow(3.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Color.White),
+        )
+    }
+}
+
+/** Free content inside a group, padded as a row's. */
+@Composable
+fun GroupScope.Block(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
+/**
+ * A long group whose rows are lazy items (an app list): the card's corners on the first and
+ * last, hairlines between.
+ */
+fun <T> LazyListScope.groupItems(
+    items: List<T>, key: (T) -> Any, header: String? = null, footer: String? = null, inset: Dp = 62.dp,
+    row: @Composable (T) -> Unit,
+) {
+    header?.let { h ->
+        item(key = "header:$h") {
+            Text(
+                h,
+                Modifier.padding(start = 36.dp, end = 36.dp, top = 24.dp, bottom = 8.dp),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = LocalIos.current.secondaryLabel,
+            )
+        }
+    }
+    itemsIndexed(items, key = { _, it -> key(it) }) { i, it ->
+        val c = LocalIos.current
+        val top = if (i == 0) 26.dp else 0.dp
+        val bottom = if (i == items.lastIndex) 26.dp else 0.dp
+        Column(
+            Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+                .background(c.cell),
+        ) {
+            if (i > 0) Box(Modifier.padding(start = inset).fillMaxWidth().height(0.5.dp).background(c.separator))
+            row(it)
+        }
+    }
+    footer?.let { f ->
+        item(key = "footer:$f") {
+            Text(
+                f,
+                Modifier.padding(start = 36.dp, end = 36.dp, top = 8.dp),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = LocalIos.current.secondaryLabel,
+            )
+        }
+    }
+}
+
+/** The iOS segmented control: a grey capsule, the chosen segment a raised white pill. */
+@Composable
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, colors: List<Color>? = null) {
+    val c = LocalIos.current
+    Row(
+        modifier
+            .height(32.dp)
+            .clip(CircleShape)
+            .background(c.track)
+            .padding(2.dp),
+    ) {
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .then(if (on) Modifier.shadow(2.dp, CircleShape).clip(CircleShape).background(if (c.cell == Color.White) Color.White else Color(0xFF636366)) else Modifier)
+                    .clip(CircleShape)
+                    .clickable(role = Role.RadioButton) { if (!on) onSelect(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) (colors?.getOrNull(i) ?: c.label) else c.label,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}

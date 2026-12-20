@@ -1,0 +1,433 @@
+package dev.roketnas
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.roketnas.field.FieldLog
+import dev.roketnas.ui.ActionRow
+import dev.roketnas.ui.Block
+import dev.roketnas.ui.GroupScope
+import dev.roketnas.ui.Glyphs
+import dev.roketnas.ui.IosPage
+import dev.roketnas.ui.LocalIos
+import dev.roketnas.ui.Row
+import dev.roketnas.ui.Segmented
+import dev.roketnas.ui.ToggleRow
+import dev.roketnas.ui.group
+import dev.roketnas.ui.groupItems
+import dev.roketnas.vpn.NpTunnel
+import dev.roketnas.vpn.OnScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import uniffi.np_core.LinkState
+import uniffi.np_core.Snapshot
+
+/** Counts up each time the screen comes back, so what the system tells is read again. */
+@Composable
+internal fun resumeTurn(): Int {
+    var turn by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        turn++
+        onPauseOrDispose { }
+    }
+    return turn
+}
+
+/** Settings, in the manner of iOS 26 Settings: grouped rows, a page per topic. */
+@Composable
+internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
+    val ctx = LocalContext()
+    val c = LocalIos.current
+    val turn = resumeTurn()
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AppSettings.load(ctx); KeepAlive.load(ctx) } }
+    val lift by AppSettings.liftOnScreen.collectAsStateWithLifecycle()
+    val pauseOnCall by AppSettings.pauseOnCall.collectAsStateWithLifecycle()
+    val active by PriorityVpnService.active.collectAsStateWithLifecycle()
+    val watching by PriorityVpnService.callWatch.collectAsStateWithLifecycle()
+    val policy by Policy.state.collectAsStateWithLifecycle()
+    val keep by KeepAlive.state.collectAsStateWithLifecycle()
+    val access = remember(turn) { OnScreen.allowed(ctx) }
+    val exempt = remember(turn) { Watchdog.batteryExempt(ctx) }
+    val guide = remember { BatteryGuide.forThisPhone() }
+    val stepsDone = remember(turn, keep.ticked) { guide.steps.indices.count { KeepAlive.done(ctx, guide, it) == true } }
+    val logs = remember(turn) { FieldLog.files(ctx).filter { it.name[0].isDigit() }.let { f -> f.size to f.sumOf { it.length() } } }
+    var phoneDenied by remember { mutableStateOf(false) }
+    val askPhone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        phoneDenied = !granted
+        if (granted) AppSettings.setPauseOnCall(ctx, true)
+    }
+
+    IosPage("Pengaturan", back = "Roketnas", onBack = onBack) {
+        group(
+            header = "Mode Komunikasi",
+            footer = "Aplikasi yang sedang dibuka naik satu tier: Latar jadi Biasa, Biasa jadi Utama, jadi video " +
+                "yang ditonton tidak ikut ditahan. Jeda saat panggilan: untuk panggilan lewat Wi-Fi (VoWiFi) " +
+                "yang gagal saat Roketnas aktif.",
+        ) {
+            ToggleRow(
+                "Dahulukan aplikasi yang dibuka", lift, { AppSettings.setLiftOnScreen(ctx, it) },
+                Glyphs.arrowUp, c.blue,
+                subtitle = if (lift && !access) "Butuh izin Akses Penggunaan" else null, subtitleColor = c.red,
+            )
+            if (lift && !access) ActionRow("Beri izin Akses Penggunaan", { openUsageAccess(ctx) })
+            ToggleRow(
+                "Jeda saat panggilan telepon", pauseOnCall,
+                { want ->
+                    val needAsk = want && Build.VERSION.SDK_INT >= 31 &&
+                        ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED
+                    if (needAsk) askPhone.launch(Manifest.permission.READ_PHONE_STATE) else AppSettings.setPauseOnCall(ctx, want)
+                },
+                Glyphs.pause, c.green,
+                subtitle = when {
+                    phoneDenied -> "Izin status telepon ditolak"
+                    pauseOnCall && active && !watching -> "Status panggilan tidak terbaca di HP ini"
+                    else -> null
+                },
+                subtitleColor = c.red,
+            )
+        }
+        group(
+            header = "Aplikasi",
+            footer = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.",
+        ) {
+            Row(
+                "Tier aplikasi", Glyphs.layers, c.indigo,
+                value = "${policy.utama.size} Utama · ${policy.latar.size} Latar", chevron = true,
+                onClick = { open(Page.APPS) },
+            )
+            ToggleRow("Mode ketat", policy.strict, { Policy.setStrict(ctx, it) }, Glyphs.shield, c.red)
+        }
+        group(
+            header = "Tetap menyala",
+            footer = "Sebagian HP mematikan aplikasi di latar untuk menghemat baterai. Roketnas memeriksa tiap " +
+                "15 menit dan menyala lagi bila dimatikan, asalkan diizinkan.",
+        ) {
+            Row(
+                "Panduan ${guide.brand.substringBefore(" (")}", Glyphs.battery, c.green,
+                value = "$stepsDone dari ${guide.steps.size}", chevron = true,
+                onClick = { open(Page.KEEP_ALIVE) },
+            )
+            if (!exempt && guide.site != "xiaomi") {
+                ActionRow("Kecualikan dari penghematan baterai", { askBatteryExemption(ctx) })
+            }
+            Row("VPN selalu aktif", Glyphs.power, c.gray, chevron = true, onClick = { openVpnSettings(ctx) })
+        }
+        group(
+            header = "Uji lapangan",
+            footer = "Selama aktif, tiap detik dicatat: lalu lintas per aplikasi, waktu tunggu koneksi (RTT), " +
+                "jaringan, dan aplikasi yang sedang dibuka. Catatan hanya ada di HP ini sampai Anda membagikannya.",
+        ) {
+            Row(
+                "Catatan", Glyphs.doc, c.orange,
+                value = if (logs.first == 0) "Belum ada" else "${logs.first} hari · ${logs.second shr 10} KB",
+            )
+            if (logs.first > 0) {
+                ActionRow("Bagikan catatan", { FieldLog.shareIntent(ctx)?.let(ctx::startActivity) }, Glyphs.share)
+            }
+            if (!access) ActionRow("Beri izin Akses Penggunaan", { openUsageAccess(ctx) })
+        }
+        group {
+            Row("Rincian jaringan", Glyphs.chart, c.teal, chevron = true, onClick = { open(Page.DETAILS) })
+            Row("Bantuan dan batasan", Glyphs.question, c.blue, chevron = true, onClick = { open(Page.HELP) })
+            Row("Versi", value = remember { versionName(ctx) })
+        }
+    }
+}
+
+/** The tiers: what they mean, the suggestions in one tap, and each app's. */
+@Composable
+internal fun AppsPage(onBack: () -> Unit) {
+    val ctx = LocalContext()
+    val c = LocalIos.current
+    val policy by Policy.state.collectAsStateWithLifecycle()
+    val traffic by NpTunnel.apps.collectAsStateWithLifecycle()
+    val rates by NpTunnel.rates.collectAsStateWithLifecycle()
+    val heldUids = remember(traffic, rates) { NpTunnel.heldNow().map { it.first.uid }.toSet() }
+    var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
+    LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { Apps.load(ctx) } }
+    var done by remember { mutableStateOf<Int?>(null) }
+
+    IosPage("Tier aplikasi", back = "Pengaturan", onBack = onBack) {
+        group(
+            footer = "Utama: tidak pernah ditahan (telepon, chat, game). Biasa: bawaan. Latar: hanya memakai sisa " +
+                "kapasitas (unduhan, pembaruan, cadangan). Saat jaringan penuh, Latar ditahan lebih dulu." +
+                (done?.let {
+                    if (it == 0) "\n\nTidak ada yang diubah: aplikasi yang dikenal sudah diatur atau tidak terpasang."
+                    else "\n\n$it aplikasi diatur. Pilihan Anda sendiri tidak diubah."
+                } ?: ""),
+            icons = false,
+        ) {
+            ActionRow("Terapkan saran tier", { done = Policy.applySuggestions(ctx) })
+        }
+        val list = apps
+        if (list == null) {
+            item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() } }
+        } else {
+            groupItems(rows(ctx, list, traffic), key = { it.key }, header = "Aplikasi") { row ->
+                AppRow(
+                    row,
+                    blocked = row.pkg?.let { it in policy.blocked },
+                    tier = row.pkg?.let { Policy.tierOf(policy, it) },
+                    held = row.traffic?.uid in heldUids,
+                    rate = row.traffic?.let { rates[it.uid] },
+                ) { choice ->
+                    val pkg = row.pkg ?: return@AppRow
+                    if (choice == null) {
+                        Policy.setBlocked(ctx, pkg, true)
+                    } else {
+                        if (pkg in policy.blocked) Policy.setBlocked(ctx, pkg, false)
+                        Policy.setTier(ctx, pkg, choice)
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)) }
+        item {
+            Text(
+                "Sistem dan DNS selalu Utama.",
+                Modifier.padding(horizontal = 36.dp, vertical = 8.dp),
+                fontSize = 13.sp,
+                color = c.secondaryLabel,
+            )
+        }
+    }
+}
+
+/** One app: its icon, name, what it moved, and Utama | Biasa | Latar | Blokir. */
+@Composable
+private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, rate: Long?, onChoose: (Tier?) -> Unit) {
+    val c = LocalIos.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))) {
+                row.icon?.let { Image(it, null, Modifier.size(30.dp)) }
+                    ?: Box(Modifier.size(30.dp).background(c.gray), Alignment.Center) {
+                        Icon(Glyphs.gear, null, Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White)
+                    }
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(row.label, fontSize = 17.sp, color = c.label, maxLines = 1)
+                val t = row.traffic
+                val line = when {
+                    t == null -> row.detail
+                    else -> "↓ ${mb(t.bytesDown)} · ↑ ${mb(t.bytesUp)}" +
+                        (if (t.flowsBlocked > 0uL) " · ${t.flowsBlocked} diblokir" else "")
+                }
+                Text(line, fontSize = 13.sp, color = c.secondaryLabel, maxLines = 1)
+            }
+            if (held) {
+                Text(
+                    "Ditahan" + (rate?.let { " · ${kbit(it.toULong())}" } ?: ""),
+                    Modifier.clip(CircleShape).background(c.orange.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.orange,
+                )
+            }
+        }
+        if (tier != null && blocked != null) {
+            Segmented(
+                listOf("Utama", "Biasa", "Latar", "Blokir"),
+                selected = if (blocked) 3 else tier.ordinal,
+                onSelect = { onChoose(if (it == 3) null else Tier.entries[it]) },
+                modifier = Modifier.fillMaxWidth().padding(start = 46.dp),
+                colors = listOf(c.blue, c.label, c.gray, c.red),
+            )
+        }
+    }
+}
+
+/** The steps for this phone's maker, each with what is done. */
+@Composable
+internal fun KeepAlivePage(onBack: () -> Unit) {
+    val guide = remember { BatteryGuide.forThisPhone() }
+    IosPage("Tetap menyala", back = "Pengaturan", onBack = onBack) {
+        keepAliveSteps(guide)
+    }
+}
+
+/**
+ * The guide as a group: a step whose state the system tells shows it (✓ or Belum); the others
+ * have a tick the user sets. Tapping a step opens the screen it is done in.
+ */
+internal fun LazyListScope.keepAliveSteps(guide: BatteryGuide, header: String? = "Langkah untuk ${guide.brand}") {
+    group(
+        header = header,
+        footer = "Nama menu bisa sedikit berbeda menurut versi sistem.",
+    ) {
+        KeepAliveRows(guide)
+    }
+    if (guide.site.isNotEmpty()) {
+        group(icons = false) {
+            val ctx = LocalContext()
+            ActionRow("Panduan lengkap: dontkillmyapp.com/${guide.site}", {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guide.url))) }
+            })
+        }
+    }
+}
+
+@Composable
+internal fun GroupScope.KeepAliveRows(guide: BatteryGuide) {
+    val ctx = LocalContext()
+    val c = LocalIos.current
+    val st by KeepAlive.state.collectAsStateWithLifecycle()
+    val turn = resumeTurn()
+    guide.steps.forEachIndexed { i, step ->
+        val (done, readable) = remember(turn, st.ticked) { KeepAlive.done(ctx, guide, i) to KeepAlive.readable(ctx, guide, i) }
+        val opens = step.kind != BatteryGuide.Kind.RECENTS
+        Row(
+            step.text,
+            subtitle = when {
+                readable && done != true -> "Belum"
+                opens && done != true -> "Ketuk untuk membuka"
+                else -> null
+            },
+            subtitleColor = if (readable && done != true) c.red else null,
+            onClick = if (opens) {
+                { if (step.kind == BatteryGuide.Kind.BATTERY) askBatteryExemption(ctx) else guide.open(ctx) }
+            } else null,
+        ) {
+            if (readable) {
+                if (done == true) Icon(Glyphs.check, "Sudah", Modifier.size(22.dp), tint = c.green)
+            } else {
+                Tick(done == true) { KeepAlive.tick(ctx, i, it) }
+            }
+        }
+    }
+}
+
+/** The round tick of iOS lists. */
+@Composable
+private fun Tick(on: Boolean, onChange: (Boolean) -> Unit) {
+    val c = LocalIos.current
+    Box(
+        Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .then(if (on) Modifier.background(c.green) else Modifier.border(1.5.dp, c.tertiaryLabel, CircleShape))
+            .clickable(role = Role.Checkbox) { onChange(!on) },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Icon(Glyphs.check, "Sudah", Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White)
+    }
+}
+
+/** The numbers behind the mode. */
+@Composable
+internal fun DetailsPage(onBack: () -> Unit) {
+    val s by NpTunnel.stats.collectAsStateWithLifecycle()
+    IosPage("Rincian jaringan", back = "Pengaturan", onBack = onBack) {
+        group(header = "Jaringan", icons = false) {
+            Row("Keadaan", value = when (s.link) {
+                LinkState.IDLE -> "Diam"
+                LinkState.ACTIVE -> "Aktif"
+                LinkState.CONGESTED -> "Padat (antrean ${s.queueMs} ms)"
+            })
+            Row("Laju unduh", value = kbit(s.rateDown))
+            Row("Laju unggah", value = kbit(s.rateUp))
+            Row("Kapasitas unduh", value = capacity(s.capDown, s.confDown))
+            Row("Kapasitas unggah", value = capacity(s.capUp, s.confUp))
+            if (s.baseRttMs > 0u) Row("RTT dasar", value = "${s.baseRttMs} ms")
+            Row("Batas unduh", value = if (s.targetDown > 0uL) kbit(s.targetDown) else "Tidak membatasi")
+            Row("Batas unggah", value = if (s.targetUp > 0uL) kbit(s.targetUp) else "Tidak membatasi")
+        }
+        group(header = "Lalu lintas", icons = false) { traffic(s) }
+    }
+}
+
+@Composable
+private fun GroupScope.traffic(s: Snapshot) {
+    Row("Unduh", value = mb(s.bytesDown))
+    Row("Unggah", value = mb(s.bytesUp))
+    Row("Koneksi TCP / UDP", value = "${s.tcpOpen} / ${s.udpOpen}")
+    Row("Total koneksi", value = "${s.flowsTotal}")
+    Row("Paket masuk / keluar", value = "${s.packetsIn} / ${s.packetsOut}")
+    val asked = s.uidKnown + s.uidUnknown
+    if (asked > 0uL) {
+        Row("Koneksi dikenali", value = "%.1f%%".format(s.uidKnown.toDouble() * 100 / asked.toDouble()))
+        Row("Waktu mengenali", value = "${s.uidUsTotal / asked} µs, maks ${s.uidUsMax}")
+    }
+    if (s.flowsBlocked > 0uL) Row("Koneksi diblokir", value = "${s.flowsBlocked}")
+    if (s.tunWriteErrors > 0uL) Row("Gagal tulis TUN", value = "${s.tunWriteErrors}")
+}
+
+@Composable
+private fun LocalContext(): Context = androidx.compose.ui.platform.LocalContext.current
+
+private fun versionName(ctx: Context): String = runCatching {
+    ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+}.getOrNull() ?: "?"
+
+@android.annotation.SuppressLint("BatteryLife") // a VPN that the system kills stops doing its job
+internal fun askBatteryExemption(ctx: Context) {
+    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))
+    runCatching { ctx.startActivity(direct) }.onFailure {
+        runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+    }
+}
+
+internal fun openVpnSettings(ctx: Context) {
+    runCatching { ctx.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
+}
+
+internal fun openUsageAccess(ctx: Context) {
+    val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
+    runCatching { ctx.startActivity(direct) }.onFailure {
+        runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+    }
+}
+
+internal fun openNotificationSettings(ctx: Context) {
+    val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+    runCatching { ctx.startActivity(i) }.onFailure { openAppDetails(ctx) }
+}
+
+internal fun openAppDetails(ctx: Context) {
+    runCatching {
+        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)))
+    }
+}

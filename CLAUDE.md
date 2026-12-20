@@ -48,6 +48,11 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   dibunuh sistem (kartu + notifikasi muncul lagi). Diuji di HP dengan `am force-stop`.
 - M6 aplikasi yang sedang ditahan (np-core `AppTraffic::held`, Kotlin `NpTunnel.heldNow`, STATUS `held`),
   diuji di HP 256 kbit.
+- M6 UI baru (2026-12-20): layar utama hanya tombol daya + indikator (ping saat sibuk, batas unduh, yang
+  ditahan); kanan atas ≤ 2 slot peringatan dinamis (`Alerts.kt`: dimatikan sistem, mulai otomatis/tetap
+  menyala, notifikasi, Akses Penggunaan, izin telepon; ketuk = lembar "Perlu tindakan") + tombol Pengaturan.
+  Pengaturan bergaya iOS 26 (`Settings.kt`, komponen di `ui/Ios.kt`, glyph di `ui/Glyphs.kt`): grup inset,
+  toggle iOS, segmen Utama|Biasa|Latar|Blokir per aplikasi. Diuji di HP (terang dan gelap).
 - M5 ledakan awal: unduhan Latar sebelum ada target mulai dengan jendela 16 KB yang tumbuh selama antrean
   rendah. Emulator 256 kbit: p90 1,6 dtk → 153 ms. Uji A/B: `tools/bench.py` (rincian PLAN M5).
 - **Berikutnya:** matriks lengkap `tools/bench.py` untuk build baru, unggah EDGE, uji pembunuhan sungguhan
@@ -67,7 +72,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   ditutup; reset semua koneksi saat jaringan fisik berganti; tombol Matikan di notifikasi),
   `vpn/NpTunnel.kt` (jembatan ke engine, snapshot + `apps()` tiap 500 ms, `UidResolver` =
   `getConnectionOwnerUid` yang tidak boleh melempar exception, log `NpTunnel` tiap 10 dtk berisi % uid),
-  `MainActivity` (Compose; daftar aplikasi diurutkan menurut pemakaian), `Apps.kt` (daftar aplikasi
+  `MainActivity` (Compose; layar utama dan navigasi halaman), `Settings.kt` (Pengaturan, Tier aplikasi
+  yang diurutkan menurut pemakaian, Tetap menyala, Rincian), `Alerts.kt`, `ui/`, `Apps.kt` (daftar aplikasi
   launcher, tanpa QUERY_ALL_PACKAGES).
 
 ## Perintah

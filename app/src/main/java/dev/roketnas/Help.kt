@@ -1,25 +1,14 @@
 package dev.roketnas
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.roketnas.ui.Block
+import dev.roketnas.ui.IosPage
+import dev.roketnas.ui.LocalIos
+import dev.roketnas.ui.group
 
 /** One question or limit: a title and its answer. */
 private data class Entry(val title: String, val body: String)
@@ -122,29 +111,20 @@ private val FAQ = listOf(
 /** Help: how it works, its limits, and what to do when something is wrong. */
 @Composable
 fun HelpScreen(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
-    LazyColumn(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item {
-            TextButton(onClick = onBack) { Text("‹ Kembali") }
-            Text("Bantuan dan batasan", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        }
+    IosPage("Bantuan", back = "Pengaturan", onBack = onBack) {
         section("Tentang Roketnas", HOW)
         section("Batasan", LIMITS)
         section("Bila ada masalah", FAQ)
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.section(title: String, entries: List<Entry>) {
-    item { Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp)) }
-    items(entries, key = { title + it.title }) { e ->
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(e.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun LazyListScope.section(title: String, entries: List<Entry>) {
+    group(header = title, icons = false) {
+        for (e in entries) {
+            Block {
+                val c = LocalIos.current
+                Text(e.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.label)
+                Text(e.body, fontSize = 15.sp, lineHeight = 20.sp, color = c.secondaryLabel)
             }
         }
     }
