@@ -52,6 +52,22 @@
                 android:value="On-device traffic prioritization: the local VPN tunnel and its emergency stop" />
         </service>
 
+        <!-- The policy over adb (phone tests, AI tools). DUMP is held by the adb shell and cannot
+             be granted to apps, so no other app can change the policy. -->
+        <receiver
+            android:name=".PolicyReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="dev.roketnas.BLOCK" />
+                <action android:name="dev.roketnas.UNBLOCK" />
+                <action android:name="dev.roketnas.STRICT" />
+                <action android:name="dev.roketnas.STATUS" />
+                <action android:name="dev.roketnas.START" />
+                <action android:name="dev.roketnas.STOP" />
+            </intent-filter>
+        </receiver>
+
         <!-- Shares the field logs (files/lapangan) with an app the user picks. -->
         <provider
             android:name="androidx.core.content.FileProvider"

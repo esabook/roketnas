@@ -11,6 +11,7 @@
 pub mod engine;
 pub mod field;
 pub mod hooks;
+pub mod policy;
 pub mod stage;
 
 uniffi::setup_scaffolding!();

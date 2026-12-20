@@ -1,0 +1,60 @@
+package dev.roketnas
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+import android.util.Log
+import dev.roketnas.vpn.NpTunnel
+
+/**
+ * The policy over adb, for phone tests and AI tools (`.claude/skills/roketnas`); applied at once
+ * to a running tunnel. Guarded by DUMP: the adb shell holds it, apps cannot, so no other app
+ * can change the policy. Every action answers with the state as JSON in the result data, which
+ * `am broadcast` prints.
+ *
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.BLOCK --es pkg com.android.chrome
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.UNBLOCK --es pkg com.android.chrome
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STRICT --ez on true
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STATUS
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.START
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STOP
+ *
+ * START needs the VPN consent already given (the app's dialog once, or appops ACTIVATE_VPN).
+ */
+class PolicyReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val pkg = intent.getStringExtra("pkg")
+        var error: String? = null
+        when (intent.action) {
+            "dev.roketnas.BLOCK", "dev.roketnas.UNBLOCK" -> when {
+                pkg.isNullOrBlank() -> error = "pkg kosong"
+                runCatching { ctx.packageManager.getPackageUid(pkg, 0) }.isFailure -> error = "paket tidak ditemukan: $pkg"
+                else -> Policy.setBlocked(ctx, pkg, intent.action == "dev.roketnas.BLOCK")
+            }
+            "dev.roketnas.STRICT" -> Policy.setStrict(ctx, intent.getBooleanExtra("on", false))
+            "dev.roketnas.STATUS" -> {}
+            "dev.roketnas.START" -> error = when {
+                VpnService.prepare(ctx) != null -> "izin VPN belum diberikan"
+                else -> runCatching { PriorityVpnService.start(ctx) }.exceptionOrNull()?.let { "gagal mulai: ${it.message}" }
+            }
+            "dev.roketnas.STOP" -> if (PriorityVpnService.running.value) {
+                error = runCatching { PriorityVpnService.stop(ctx) }.exceptionOrNull()?.let { "gagal berhenti: ${it.message}" }
+            }
+            else -> error = "aksi tidak dikenal: ${intent.action}"
+        }
+        val p = Policy.load(ctx)
+        val s = NpTunnel.stats.value
+        val json = buildString {
+            append("{\"blocked\":[").append(p.blocked.sorted().joinToString(",") { "\"$it\"" }).append("]")
+            append(",\"strict\":").append(p.strict)
+            append(",\"running\":").append(PriorityVpnService.running.value)
+            append(",\"flows_blocked\":").append(s.flowsBlocked)
+            if (error != null) append(",\"error\":\"").append(error.replace("\"", "'")).append("\"")
+            append("}")
+        }
+        resultCode = if (error == null) 0 else 1
+        resultData = json
+        Log.i("NpPolicy", "${intent.action} ${pkg.orEmpty()}: $json")
+    }
+}

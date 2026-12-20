@@ -36,6 +36,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -109,6 +110,8 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
     val stats by NpTunnel.stats.collectAsStateWithLifecycle()
     val traffic by NpTunnel.apps.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Policy.load(ctx) } }
+    val policy by Policy.state.collectAsStateWithLifecycle()
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { Apps.load(ctx) } }
 
@@ -121,7 +124,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.size(4.dp))
             Text(
-                "Tahap uji: semua lalu lintas lewat tanpa diatur, dihitung dan dicatat per aplikasi. Prioritas menyusul.",
+                "Tahap uji: lalu lintas dihitung dan dicatat per aplikasi, dan aplikasi bisa diblokir. Prioritas menyusul.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -143,12 +146,25 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
         item { FieldCard(running) }
         item {
             Text("Aplikasi", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Mode ketat", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Blokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = policy.strict, onCheckedChange = { Policy.setStrict(ctx, it) })
+            }
         }
         val list = apps
         if (list == null) {
             item { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() } }
         } else {
-            items(rows(ctx, list, traffic), key = { it.key }) { AppRow(it) }
+            items(rows(ctx, list, traffic), key = { it.key }) { row ->
+                AppRow(row, blocked = row.pkg?.let { it in policy.blocked }) { Policy.setBlocked(ctx, row.pkg!!, it) }
+            }
         }
     }
 }
@@ -213,6 +229,7 @@ private fun StatsTable(s: Snapshot) {
                 if (s.uidUnknownUdp > 0uL) " (UDP tak dikenal ${s.uidUnknownUdp})" else "")
             StatRow("Waktu mengenali (rata-rata / maks)", "${s.uidUsTotal / asked} / ${s.uidUsMax} µs")
         }
+        if (s.flowsBlocked > 0uL) StatRow("Koneksi diblokir", "${s.flowsBlocked}")
         if (s.tunWriteErrors > 0uL) StatRow("Gagal tulis TUN", "${s.tunWriteErrors}")
     }
 }
@@ -228,7 +245,10 @@ private fun StatRow(name: String, value: String) {
 private fun mb(bytes: ULong) = "%.1f MB".format(bytes.toDouble() / (1 shl 20))
 
 /** One line of the app list: an installed app, or a uid that used the network without one. */
-private data class AppLine(val key: String, val label: String, val detail: String, val icon: ImageBitmap?, val traffic: AppTraffic?)
+private data class AppLine(val key: String, val label: String, val detail: String, val icon: ImageBitmap?, val traffic: AppTraffic?) {
+    /** The package, for an installed app (only those can be blocked). */
+    val pkg: String? get() = key.takeUnless { it.startsWith("uid:") }
+}
 
 /**
  * The apps that used the network first, the most first, then the rest by name. Several
@@ -259,7 +279,7 @@ private fun uidName(ctx: Context, uid: Int): String = when (uid) {
 }
 
 @Composable
-private fun AppRow(row: AppLine) {
+private fun AppRow(row: AppLine, blocked: Boolean?, onBlocked: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         row.icon?.let { Image(it, null, Modifier.size(36.dp)) } ?: Spacer(Modifier.size(36.dp))
         Spacer(Modifier.width(12.dp))
@@ -272,6 +292,17 @@ private fun AppRow(row: AppLine) {
                 Text("↓ ${mb(t.bytesDown)}", style = MaterialTheme.typography.bodySmall)
                 Text("↑ ${mb(t.bytesUp)} · ${t.flowsTotal} kon.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (t.flowsBlocked > 0uL) {
+                    Text("${t.flowsBlocked} diblokir", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        if (blocked != null) {
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Switch(checked = blocked, onCheckedChange = onBlocked)
+                Text(if (blocked) "Diblokir" else "Boleh", style = MaterialTheme.typography.labelSmall)
             }
         }
     }

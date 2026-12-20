@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import dev.roketnas.Policy
 import dev.roketnas.field.FieldLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -79,9 +80,18 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             }
     }
 
+    /** Gives the engine the policy as it is now (blocked apps, strict); at once while running. */
+    fun applyPolicy() = withEngine {
+        val p = Policy.load(vpn)
+        val uids = Policy.blockedUids(vpn)
+        it.setPolicy(uids, p.strict)
+        Log.i(TAG, "policy: ${uids.size} apps blocked, strict ${p.strict}")
+    }
+
     /** Hands the TUN over to the engine (it closes it when it stops) and starts. */
     fun start(tun: ParcelFileDescriptor, ipv6Upstream: Boolean) {
         engine.setIpv6Upstream(ipv6Upstream)
+        applyPolicy()
         try {
             engine.start(tun.detachFd(), protector, resolver)
         } catch (e: Throwable) {
@@ -90,6 +100,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             throw e
         }
         running = true
+        Policy.onChange = ::applyPolicy
         field.event("mulai", if (ipv6Upstream) "ipv6" else "")
         bridge.start()
     }
@@ -105,6 +116,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     /** Stops the engine (which closes the TUN), keeps its last numbers and frees it. */
     fun shutdown() {
         running = false
+        Policy.onChange = null
         bridge.interrupt()
         try { bridge.join(1000) } catch (_: InterruptedException) { }
         synchronized(lock) {
@@ -124,7 +136,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         val asked = s.uidKnown + s.uidUnknown
         if (asked == 0uL) return
         Log.i(TAG, "uid: ${s.uidKnown}/$asked flows known (${s.uidKnown.toDouble() * 100 / asked.toDouble()}%), " +
-            "unknown UDP ${s.uidUnknownUdp}, avg ${s.uidUsTotal / asked} us, max ${s.uidUsMax} us; " +
+            "unknown UDP ${s.uidUnknownUdp}, avg ${s.uidUsTotal / asked} us, max ${s.uidUsMax} us, blocked ${s.flowsBlocked}; " +
             "apps " + _apps.value.joinToString { "${it.uid}:${it.flowsTotal}f/${(it.bytesDown + it.bytesUp) shr 10}K" })
     }
 

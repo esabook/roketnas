@@ -53,6 +53,7 @@ impl PassThrough {
             uid_unknown_udp: c.uid_unknown_udp.load(Ordering::Relaxed),
             uid_us_total: c.uid_us_total.load(Ordering::Relaxed),
             uid_us_max: c.uid_us_max.load(Ordering::Relaxed),
+            flows_blocked: c.flows_blocked.load(Ordering::Relaxed),
         };
         *crate::engine::lock(&self.shared.snapshot) = s;
     }

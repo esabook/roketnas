@@ -5,8 +5,9 @@
 //! Finding the app is slow: `getConnectionOwnerUid` is a binder call reached through JNA, 2–3 ms
 //! on the test phone and up to 20 ms, far too long for the loop to wait on every new flow. So a
 //! thread of its own asks, and the flow goes on meanwhile: its bytes are kept aside and handed
-//! to its app once the answer comes back. (Holding a flow until its app is known, which BLOCK
-//! needs, is for tunnel-core: M3.)
+//! to its app once the answer comes back. Only when the policy could block something (M3,
+//! [`crate::policy`]) does a new flow wait: tunnel-core holds its SYN or datagrams until the
+//! answer, and the resolver wakes the loop to hand over the verdict.
 //!
 //! The hooks also log each second's traffic and upstream RTT for the field test (M2.5, see
 //! [`crate::field`]).
@@ -16,6 +17,7 @@
 //! The table of apps is behind a mutex, taken only when a flow's app becomes known (and by
 //! Kotlin's reads).
 
+use crate::policy::{Policy, Rules, exempt};
 use crate::field::{ASKING_UID, Recorder, SAMPLE_EVERY_MS, SecondLog, tcp_rtt};
 use std::collections::HashMap;
 use std::os::fd::RawFd;
@@ -34,6 +36,9 @@ pub const UNKNOWN_UID: i32 = -1;
 /// new flow, just after it opened (the app's own socket exists by then).
 pub type Resolve = Box<dyn FnMut(&Flow) -> i32 + Send>;
 
+/// Wakes the loop (tunnel-core's `Waker`) from the resolver's thread.
+pub type Wake = Box<dyn Fn() + Send>;
+
 /// One app's traffic since the tunnel started.
 #[derive(Debug, Default)]
 pub struct AppCounters {
@@ -41,6 +46,8 @@ pub struct AppCounters {
     pub bytes_up: AtomicU64,
     pub flows_total: AtomicU64,
     pub open: AtomicU64,
+    /// Flows blocked by the policy: refused at the start, or reset when it changed.
+    pub blocked: AtomicU64,
 }
 
 /// What the hooks have seen since the tunnel started.
@@ -49,6 +56,7 @@ pub struct Counters {
     pub tcp_open: AtomicU64,
     pub udp_open: AtomicU64,
     pub flows_total: AtomicU64,
+    pub flows_blocked: AtomicU64,
     /// Bytes read from servers (download) and written to them (upload), payload only.
     pub bytes_down: AtomicU64,
     pub bytes_up: AtomicU64,
@@ -90,6 +98,10 @@ struct Entry {
     /// Written to the server since its last RTT sample, and when the next one may be taken.
     sent: bool,
     next_sample: u64,
+    /// Waiting for its app before tunnel-core lets it open.
+    held: bool,
+    /// Already told to tunnel-core as rejected.
+    rejected: bool,
 }
 
 impl Entry {
@@ -102,7 +114,8 @@ impl Entry {
 }
 
 /// A question for the resolver thread and its answer.
-type Ask = (u64, Flow);
+/// (id, flow, held: the loop waits for the answer).
+type Ask = (u64, Flow, bool);
 type Answer = (u64, Flow, i32);
 
 pub struct CountingHooks {
@@ -116,15 +129,25 @@ pub struct CountingHooks {
     /// Flows that closed before their app was known: their bytes, by id.
     closed_asking: HashMap<u64, (u64, u64)>,
     rec: Recorder,
+    policy: Arc<Policy>,
+    /// The rules as of [`Policy::generation`] `seen`.
+    rules: Rules,
+    seen: u64,
+    verdicts: Vec<(Flow, Verdict)>,
 }
 
 impl CountingHooks {
     /// Without `resolve`, every flow counts as [`UNKNOWN_UID`]'s at once. With it, a thread
     /// named `np-uid` asks; it ends when the hooks are dropped.
     pub fn new(counters: Arc<Counters>, resolve: Option<Resolve>) -> Self {
+        Self::with_policy(counters, resolve, Arc::default(), None)
+    }
+
+    /// With the policy Kotlin sets, and `wake` for the resolver to hand back held flows.
+    pub fn with_policy(counters: Arc<Counters>, resolve: Option<Resolve>, policy: Arc<Policy>, wake: Option<Wake>) -> Self {
         let (ask, answers) = match resolve {
             Some(r) => {
-                let (ask, answers) = spawn_resolver(counters.clone(), r);
+                let (ask, answers) = spawn_resolver(counters.clone(), r, wake);
                 (Some(ask), Some(answers))
             }
             None => (None, None),
@@ -138,6 +161,40 @@ impl CountingHooks {
             flows: HashMap::new(),
             closed_asking: HashMap::new(),
             rec: Recorder::default(),
+            policy,
+            rules: Rules::default(),
+            seen: 0,
+            verdicts: Vec::new(),
+        }
+    }
+
+    /// Takes the policy's latest rules; true if they changed.
+    fn refresh_rules(&mut self) -> bool {
+        let g = self.policy.generation();
+        if g == self.seen {
+            return false;
+        }
+        self.seen = g;
+        self.rules = self.policy.rules();
+        true
+    }
+
+    /// The policy's verdict on one of our flows now that its app is known: queued for
+    /// tunnel-core if it is not the default (an allowed open flow needs none).
+    fn judge(&mut self, flow: &Flow, uid: i32) {
+        let Some(e) = self.flows.get_mut(flow) else { return };
+        let v = if exempt(flow) { Verdict::Allow } else { self.rules.verdict(uid) };
+        if v == Verdict::Reject {
+            if !e.rejected {
+                e.rejected = true;
+                e.held = false;
+                self.counters.flows_blocked.fetch_add(1, Ordering::Relaxed);
+                self.counters.app(uid).blocked.fetch_add(1, Ordering::Relaxed);
+                self.verdicts.push((*flow, Verdict::Reject));
+            }
+        } else if e.held {
+            e.held = false;
+            self.verdicts.push((*flow, Verdict::Allow));
         }
     }
 
@@ -148,15 +205,20 @@ impl CountingHooks {
             let got = if wait { rx.recv().map_err(|_| TryRecvError::Disconnected) } else { rx.try_recv() };
             let Ok((id, flow, uid)) = got else { return };
             self.asking -= 1;
-            self.settle(id, &flow, uid);
+            if self.settle(id, &flow, uid) {
+                self.judge(&flow, uid);
+            }
         }
     }
 
-    fn settle(&mut self, id: u64, flow: &Flow, uid: i32) {
+    /// Gives a flow its app; true if the flow is still open.
+    fn settle(&mut self, id: u64, flow: &Flow, uid: i32) -> bool {
         let app = self.counters.app(uid);
         app.flows_total.fetch_add(1, Ordering::Relaxed);
+        let mut open = false;
         let (down, up) = match self.flows.get_mut(flow) {
             Some(e) if e.id == id => {
+                open = true;
                 app.open.fetch_add(1, Ordering::Relaxed);
                 match std::mem::replace(&mut e.owner, Owner::Known(uid, app.clone())) {
                     Owner::Asking { down, up } => (down, up),
@@ -167,6 +229,7 @@ impl CountingHooks {
         };
         app.bytes_down.fetch_add(down, Ordering::Relaxed);
         app.bytes_up.fetch_add(up, Ordering::Relaxed);
+        open
     }
 
     #[cfg(test)]
@@ -176,11 +239,11 @@ impl CountingHooks {
 }
 
 /// The resolver thread: one question at a time, in order.
-fn spawn_resolver(counters: Arc<Counters>, mut resolve: Resolve) -> (Sender<Ask>, Receiver<Answer>) {
+fn spawn_resolver(counters: Arc<Counters>, mut resolve: Resolve, wake: Option<Wake>) -> (Sender<Ask>, Receiver<Answer>) {
     let (ask, questions) = channel::<Ask>();
     let (answer, answers) = channel::<Answer>();
     let run = move || {
-        for (id, flow) in questions {
+        for (id, flow, held) in questions {
             let t = Instant::now();
             let uid = resolve(&flow);
             let us = t.elapsed().as_micros() as u64;
@@ -200,6 +263,9 @@ fn spawn_resolver(counters: Arc<Counters>, mut resolve: Resolve) -> (Sender<Ask>
             if answer.send((id, flow, uid)).is_err() {
                 return;
             }
+            if held && let Some(w) = &wake {
+                w();
+            }
         }
     };
     // Without the thread every flow stays unknown: the question's sender drops with the closure
@@ -211,14 +277,22 @@ fn spawn_resolver(counters: Arc<Counters>, mut resolve: Resolve) -> (Sender<Ask>
 impl FlowHooks for CountingHooks {
     fn on_open(&mut self, flow: &Flow, _now: u64) -> Verdict {
         self.take_answers(false);
+        self.refresh_rules();
         let id = self.next_id;
         self.next_id += 1;
+        let hold = self.rules.active() && !exempt(flow);
         let owner = match &self.ask {
-            Some(ask) if ask.send((id, *flow)).is_ok() => {
+            Some(ask) if ask.send((id, *flow, hold)).is_ok() => {
                 self.asking += 1;
                 Owner::Asking { down: 0, up: 0 }
             }
             _ => {
+                if hold && self.rules.verdict(UNKNOWN_UID) == Verdict::Reject {
+                    // Nobody to ask, and strict: refused before anything opens.
+                    self.counters.flows_blocked.fetch_add(1, Ordering::Relaxed);
+                    self.counters.app(UNKNOWN_UID).blocked.fetch_add(1, Ordering::Relaxed);
+                    return Verdict::Reject;
+                }
                 let app = self.counters.app(UNKNOWN_UID);
                 app.flows_total.fetch_add(1, Ordering::Relaxed);
                 app.open.fetch_add(1, Ordering::Relaxed);
@@ -227,10 +301,31 @@ impl FlowHooks for CountingHooks {
         };
         // A flow between the same two ends that is still here (it cannot be, but if so) loses
         // its later bytes to the total only.
-        self.flows.insert(*flow, Entry { id, owner, fd: None, sent: false, next_sample: 0 });
+        let held = hold && matches!(owner, Owner::Asking { .. });
+        let e = Entry { id, owner, fd: None, sent: false, next_sample: 0, held, rejected: false };
+        self.flows.insert(*flow, e);
         self.counters.open(flow).fetch_add(1, Ordering::Relaxed);
         self.counters.flows_total.fetch_add(1, Ordering::Relaxed);
-        Verdict::Allow
+        if held { Verdict::Hold } else { Verdict::Allow }
+    }
+
+    fn take_verdicts(&mut self, _now: u64, out: &mut Vec<(Flow, Verdict)>) {
+        self.take_answers(false);
+        if self.refresh_rules() {
+            // Open flows of an app blocked now are reset; held ones wait for their answer.
+            let known: Vec<(Flow, i32)> = self
+                .flows
+                .iter()
+                .filter_map(|(f, e)| match e.owner {
+                    Owner::Known(uid, _) => Some((*f, uid)),
+                    Owner::Asking { .. } => None,
+                })
+                .collect();
+            for (f, uid) in known {
+                self.judge(&f, uid);
+            }
+        }
+        out.append(&mut self.verdicts);
     }
 
     fn on_connected(&mut self, flow: &Flow, fd: RawFd, _now: u64) {
@@ -406,6 +501,72 @@ mod tests {
         h.on_bytes(&f, Direction::Inbound, 1, 2100); // it wrote at 500: sampled again
         h.on_bytes(&g, Direction::Inbound, 1, 3000);
         assert_eq!(c.seconds.take()[0].rtt_samples, 1);
+    }
+
+    fn policy(blocked: &[i32], strict: bool) -> Arc<Policy> {
+        let p = Arc::new(Policy::default());
+        p.set(Rules { blocked: blocked.iter().copied().collect(), strict });
+        p
+    }
+
+    fn verdicts(h: &mut CountingHooks) -> Vec<(Flow, Verdict)> {
+        let mut v = Vec::new();
+        h.take_verdicts(0, &mut v);
+        v
+    }
+
+    #[test]
+    fn a_blocked_apps_flow_waits_then_is_rejected() {
+        let c = Arc::new(Counters::default());
+        let woken = Arc::new(AtomicU64::new(0));
+        let w = woken.clone();
+        let wake: Wake = Box::new(move || {
+            w.fetch_add(1, Ordering::SeqCst);
+        });
+        let resolve: Resolve = Box::new(|f| if f.app.port() % 2 == 0 { 10100 } else { 10200 });
+        let mut h = CountingHooks::with_policy(c.clone(), Some(resolve), policy(&[10100], false), Some(wake));
+        let (blocked, allowed) = (flow(PROTO_TCP, 40000), flow(PROTO_TCP, 40001));
+        let mut dns = flow(PROTO_UDP, 40003);
+        dns.remote.set_port(53);
+        assert_eq!(h.on_open(&blocked, 0), Verdict::Hold);
+        assert_eq!(h.on_open(&allowed, 0), Verdict::Hold);
+        assert_eq!(h.on_open(&dns, 0), Verdict::Allow, "DNS never waits");
+        h.wait_for_answers();
+        assert_eq!(woken.load(Ordering::SeqCst), 2, "the loop is woken for each held flow");
+        assert_eq!(verdicts(&mut h), [(blocked, Verdict::Reject), (allowed, Verdict::Allow)]);
+        assert!(verdicts(&mut h).is_empty(), "once");
+        h.on_close(&blocked); // the stack closes it
+        assert_eq!(c.flows_blocked.load(Ordering::Relaxed), 1);
+        assert_eq!(app(&c, 10100)[2], 1);
+        assert_eq!(c.apps.lock().unwrap()[&10100].blocked.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn blocking_an_app_resets_its_open_flows() {
+        let c = Arc::new(Counters::default());
+        let p = policy(&[], false);
+        let resolve: Resolve = Box::new(|_| 10100);
+        let mut h = CountingHooks::with_policy(c.clone(), Some(resolve), p.clone(), None);
+        let f = flow(PROTO_TCP, 40000);
+        assert_eq!(h.on_open(&f, 0), Verdict::Allow, "nothing blocked: no waiting");
+        h.wait_for_answers();
+        assert!(verdicts(&mut h).is_empty());
+        p.set(Rules { blocked: [10100].into(), strict: false });
+        assert_eq!(verdicts(&mut h), [(f, Verdict::Reject)]);
+        assert!(verdicts(&mut h).is_empty());
+        p.set(Rules { blocked: [10100, 10200].into(), strict: false });
+        assert!(verdicts(&mut h).is_empty(), "not twice");
+        assert_eq!(c.flows_blocked.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn strict_without_a_resolver_refuses_at_once() {
+        let c = Arc::new(Counters::default());
+        let mut h = CountingHooks::with_policy(c.clone(), None, policy(&[], true), None);
+        assert_eq!(h.on_open(&flow(PROTO_TCP, 1), 0), Verdict::Reject);
+        assert_eq!(c.tcp_open.load(Ordering::Relaxed), 0, "never opened");
+        let mut h = CountingHooks::with_policy(c.clone(), None, policy(&[10100], false), None);
+        assert_eq!(h.on_open(&flow(PROTO_TCP, 1), 0), Verdict::Allow, "not strict: fail-open");
     }
 
     #[test]

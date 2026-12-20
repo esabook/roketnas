@@ -2,7 +2,8 @@
 //! ([`crate::stage`]) and hooks ([`crate::hooks`]).
 
 use crate::field::Second;
-use crate::hooks::{CountingHooks, Counters, Resolve, UNKNOWN_UID};
+use crate::hooks::{CountingHooks, Counters, Resolve, UNKNOWN_UID, Wake};
+use crate::policy::{Policy, Rules};
 use crate::stage::PassThrough;
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::sync::atomic::AtomicBool;
@@ -81,6 +82,8 @@ pub struct Snapshot {
     pub uid_unknown_udp: u64,
     pub uid_us_total: u64,
     pub uid_us_max: u64,
+    /// Flows the policy blocked (refused, or reset when it changed).
+    pub flows_blocked: u64,
 }
 
 /// One app's traffic since the tunnel started.
@@ -92,6 +95,7 @@ pub struct AppTraffic {
     pub bytes_up: u64,
     pub flows_total: u64,
     pub flows_open: u64,
+    pub flows_blocked: u64,
 }
 
 /// The snapshot of an engine that never ran, for Kotlin's initial state.
@@ -110,7 +114,7 @@ pub(crate) struct Control {
 pub(crate) struct Shared {
     pub(crate) control: Mutex<Control>,
     pub(crate) dirty: AtomicBool,
-    pub(crate) waker: Waker,
+    pub(crate) waker: Arc<Waker>,
     pub(crate) snapshot: Mutex<Snapshot>,
     pub(crate) counters: Arc<Counters>,
 }
@@ -131,6 +135,7 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(uniffi::Object)]
 pub struct NpEngine {
     shared: Mutex<Option<Arc<Shared>>>,
+    policy: Arc<Policy>,
     ipv6_upstream: AtomicBool,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
@@ -139,7 +144,7 @@ pub struct NpEngine {
 impl NpEngine {
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
-        Arc::new(NpEngine { shared: Mutex::new(None), ipv6_upstream: AtomicBool::new(false), thread: Mutex::new(None) })
+        Arc::new(NpEngine { shared: Mutex::new(None), policy: Arc::default(), ipv6_upstream: AtomicBool::new(false), thread: Mutex::new(None) })
     }
 
     /// Takes the TUN fd (`ParcelFileDescriptor.detachFd()`; closed when the loop ends) and runs
@@ -159,9 +164,22 @@ impl NpEngine {
         let resolve: Resolve = Box::new(move |f: &Flow| {
             resolver.owner_uid(f.proto, ip_bytes(f.app.ip()), f.app.port(), ip_bytes(f.remote.ip()), f.remote.port())
         });
-        let hooks = CountingHooks::new(counters.clone(), Some(resolve));
+        let waker = Arc::new(Waker::new()?);
+        let w = waker.clone();
+        let wake: Wake = Box::new(move || w.wake());
+        let hooks = CountingHooks::with_policy(counters.clone(), Some(resolve), self.policy.clone(), Some(wake));
         let stack = Stack::with_hooks(Box::new(move |fd| protector.protect(fd)), hooks);
-        self.start_with(tun, stack, counters)
+        self.start_with(tun, stack, counters, waker)
+    }
+
+    /// Which apps may use the network: `blocked` uids are refused (TCP gets an RST, UDP is
+    /// dropped), and with `strict` flows whose app is unknown too. DNS and the system (uids 0,
+    /// 1000, 1051) always pass. Applies at once, to open flows as well; kept across starts.
+    pub fn set_policy(&self, blocked: Vec<i32>, strict: bool) {
+        self.policy.set(Rules { blocked: blocked.into_iter().collect(), strict });
+        if let Some(s) = lock(&self.shared).as_ref() {
+            s.waker.wake();
+        }
     }
 
     /// Whether the network under the tunnel has IPv6 (without it, AAAA lookups are answered
@@ -197,6 +215,7 @@ impl NpEngine {
                 bytes_up: a.bytes_up.load(Ordering::Relaxed),
                 flows_total: a.flows_total.load(Ordering::Relaxed),
                 flows_open: a.open.load(Ordering::Relaxed),
+                flows_blocked: a.blocked.load(Ordering::Relaxed),
             })
             .collect();
         v.sort_by_key(|a| (std::cmp::Reverse(a.bytes_down + a.bytes_up), a.uid == UNKNOWN_UID, a.uid));
@@ -232,7 +251,7 @@ impl NpEngine {
 
 impl NpEngine {
     /// [`NpEngine::start`] with any network side (tests use a reflector).
-    pub fn start_with<N: Network>(&self, tun: OwnedFd, net: N, counters: Arc<Counters>) -> Result<(), NpError> {
+    pub fn start_with<N: Network>(&self, tun: OwnedFd, net: N, counters: Arc<Counters>, waker: Arc<Waker>) -> Result<(), NpError> {
         let mut slot = lock(&self.thread);
         if slot.as_ref().is_some_and(|t| !t.is_finished()) {
             return Err(NpError::AlreadyRunning);
@@ -241,7 +260,7 @@ impl NpEngine {
         let shared = Arc::new(Shared {
             control: Mutex::new(Control::default()),
             dirty: AtomicBool::new(false),
-            waker: Waker::new()?,
+            waker,
             snapshot: Mutex::new(Snapshot { running: true, ..Snapshot::default() }),
             counters,
         });
@@ -283,6 +302,10 @@ mod tests {
         fn cut_all(&mut self) {
             self.1.store(true, std::sync::atomic::Ordering::SeqCst);
         }
+    }
+
+    fn waker() -> Arc<Waker> {
+        Arc::new(Waker::new().unwrap())
     }
 
     fn tun_pair() -> (OwnedFd, OwnedFd) {
@@ -331,7 +354,7 @@ mod tests {
         let (app, tun) = tun_pair();
         let cut = Arc::new(AtomicBool::new(false));
         let e = NpEngine::new();
-        e.start_with(tun, Reflect(Vec::new(), cut.clone()), Arc::new(Counters::default())).unwrap();
+        e.start_with(tun, Reflect(Vec::new(), cut.clone()), Arc::new(Counters::default()), waker()).unwrap();
         for i in 1..=100 {
             send(&app, &packet(i));
         }
@@ -358,9 +381,9 @@ mod tests {
     fn closing_the_tun_ends_the_loop() {
         let (app, tun) = tun_pair();
         let e = NpEngine::new();
-        e.start_with(tun, Reflect(Vec::new(), Arc::default()), Arc::default()).unwrap();
+        e.start_with(tun, Reflect(Vec::new(), Arc::default()), Arc::default(), waker()).unwrap();
         assert_eq!(
-            e.start_with(tun_pair().1, Reflect(Vec::new(), Arc::default()), Arc::default()),
+            e.start_with(tun_pair().1, Reflect(Vec::new(), Arc::default()), Arc::default(), waker()),
             Err(NpError::AlreadyRunning)
         );
         drop(app);
@@ -374,6 +397,12 @@ mod tests {
     /// A download from a real server through the real stack: the hooks count the flow and every
     /// byte, and the flow closes once the server is done. `size` bytes, client window 64 KB.
     fn download(size: usize) -> (Snapshot, Duration, f64) {
+        download_with(size, &[])
+    }
+
+    /// The engine as `start` wires it (policy, resolver waking the loop), with a resolver that
+    /// says 10123 for the test's flow, and `blocked` set before the start.
+    fn download_with(size: usize, blocked: &[i32]) -> (Snapshot, Duration, f64) {
         use std::io::Write;
         use std::net::{SocketAddr, TcpListener};
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -395,8 +424,13 @@ mod tests {
         let resolve: Resolve = Box::new(move |f: &Flow| {
             if f.app.to_string() == "10.111.222.1:40100" && f.remote == to { 10123 } else { -1 }
         });
-        let stack = Stack::with_hooks(Box::new(|_| true), CountingHooks::new(counters.clone(), Some(resolve)));
-        e.start_with(tun, stack, counters).unwrap();
+        e.set_policy(blocked.to_vec(), false);
+        let w = waker();
+        let w2 = w.clone();
+        let wake: Wake = Box::new(move || w2.wake());
+        let hooks = CountingHooks::with_policy(counters.clone(), Some(resolve), e.policy.clone(), Some(wake));
+        let stack = Stack::with_hooks(Box::new(|_| true), hooks);
+        e.start_with(tun, stack, counters, w).unwrap();
         let me: SocketAddr = "10.111.222.1:40100".parse().unwrap();
         let seg = |seq: u32, ack: u32, flags: u8, opts: &[u8]| {
             let mut o = Out::default();
@@ -445,7 +479,7 @@ mod tests {
         assert_eq!(apps.len(), 1);
         assert_eq!(
             apps[0],
-            AppTraffic { uid: 10123, bytes_down: size as u64, bytes_up: 0, flows_total: 1, flows_open: 0 },
+            AppTraffic { uid: 10123, bytes_down: size as u64, bytes_up: 0, flows_total: 1, flows_open: 0, flows_blocked: 0 },
             "the flow is the app's, and after a stop the numbers stay"
         );
         (s, wall, cpu)
@@ -456,6 +490,50 @@ mod tests {
         unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
         let t = |v: libc::timeval| v.tv_sec as f64 * 1e3 + v.tv_usec as f64 / 1e3;
         t(u.ru_utime) + t(u.ru_stime)
+    }
+
+    #[test]
+    fn with_a_policy_an_allowed_app_still_downloads() {
+        // Something is blocked, so every new flow waits for its app: the resolver's answer
+        // must wake the loop, or the SYN-ACK never comes.
+        let (s, _, _) = download_with(1 << 20, &[10999]);
+        assert_eq!(s.bytes_down, 1 << 20);
+        assert_eq!(s.flows_blocked, 0);
+    }
+
+    #[test]
+    fn a_blocked_app_gets_an_rst_at_once() {
+        use std::net::{SocketAddr, TcpListener};
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let to = server.local_addr().unwrap();
+        let (app, tun) = tun_pair();
+        let counters = Arc::new(Counters::default());
+        let e = NpEngine::new();
+        e.set_policy(vec![10123], false);
+        let w = waker();
+        let w2 = w.clone();
+        let resolve: Resolve = Box::new(|_| {
+            std::thread::sleep(Duration::from_millis(5)); // as slow as a binder call
+            10123
+        });
+        let hooks = CountingHooks::with_policy(counters.clone(), Some(resolve), e.policy.clone(), Some(Box::new(move || w2.wake())));
+        e.start_with(tun, Stack::with_hooks(Box::new(|_| true), hooks), counters, w).unwrap();
+        let me: SocketAddr = "10.111.222.1:40200".parse().unwrap();
+        let mut o = Out::default();
+        o.tcp(me, to, 1, 0, SYN, 512, &[], &[]);
+        let t = Instant::now();
+        send(&app, &o.packets.remove(0));
+        let got = recv_all(&app, Duration::from_millis(300));
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0][33] & 0x04, 0x04, "RST");
+        assert!(t.elapsed() < Duration::from_secs(1));
+        server.set_nonblocking(true).unwrap();
+        assert!(server.accept().is_err(), "nothing reached the server");
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(e.snapshot().flows_blocked, 1);
+        e.stop();
+        let apps = e.apps();
+        assert_eq!((apps[0].uid, apps[0].flows_blocked, apps[0].bytes_down + apps[0].bytes_up), (10123, 1, 0));
     }
 
     #[test]

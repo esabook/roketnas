@@ -24,15 +24,18 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M2.5: build pencatat lapangan selesai (tunnel-core `tunnel-core-v0.2.0`: `FlowHooks::on_connected`;
   np-core `field.rs`; Kotlin `field/FieldLog.kt`; analisis `tools/lapangan.py`). Belum dipasang di HP
   pengguna (keputusan terbuka no. 5).
-- **Berikutnya: M3** (pemilik memilih mengerjakannya tanpa menunggu hasil lapangan). M3 butuh verdict
-  tertunda di tunnel-core (tahan SYN sampai uid diketahui).
+- M3 selesai (tunnel-core `tunnel-core-v0.3.1`: `Verdict::Hold`, `take_verdicts`, ICMP unreachable untuk
+  UDP; np-core `policy.rs`; Kotlin `Policy.kt`, `PolicyReceiver.kt`). Rincian di baris M3 PLAN §3.
+- Kendali lewat adb (juga build rilis, dijaga izin DUMP): skill `.claude/skills/roketnas`
+  (START/STOP/STATUS/BLOCK/UNBLOCK/STRICT).
+- **Berikutnya: M4** (estimator pasif), atau M2.5 di HP pengguna kalau sudah ada.
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan
 
 - `rust/np-core`: engine (UniFFI `NpEngine`). `stage.rs` = `PassThrough: Stage` (tempat penjadwal M5),
   `hooks.rs` = `CountingHooks: FlowHooks` (uid per flow lewat thread `np-uid`, statistik per aplikasi;
-  tempat kebijakan M3: `on_open` dapat `Flow` dengan `app` dan `remote`, mengembalikan `Verdict`),
+  kebijakan M3 lewat `policy.rs`; `field.rs` = log lapangan per detik),
   `engine.rs` = antarmuka Kotlin + tes host.
 - `tunnel-core` diambil lewat `git = "file:///work/DEV/Repos/clumsy-droid", tag = "tunnel-core-v0.1.0"`
   (`rust/Cargo.toml`). Mengubah tunnel-core: kerjakan di clumsy-droid branch `rust-engine`, beri tag
@@ -61,4 +64,7 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - CPU per MB bergantung throughput; bandingkan dengan clumsy-droid di jaringan dan waktu yang sama.
 - `getConnectionOwnerUid` lewat callback UniFFI/JNA mahal (≈ 1 ms overhead JNA di atas binder): jangan
   panggil callback Kotlin per flow dari engine thread.
+- HyperOS/MIUI tidak menjalankan aplikasi yang mati untuk broadcast tanpa izin mulai otomatis:
+  `adb shell appops set dev.roketnas 10008 allow`, dan `am broadcast --include-stopped-packages`.
+- Tap UI tepat setelah `am start` sering meleset; pakai broadcast START/STOP.
 - Commit diakhiri baris `Co-Authored-By` sesuai instruksi sesi.

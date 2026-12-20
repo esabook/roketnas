@@ -15,7 +15,7 @@ yang sama (`measure.py 3 label dev.clumsydroid`), bukan dengan angka lama.
 
 Tips:
 - Layar tetap menyala selama USB tersambung: `adb shell svc power stayon usb` (kembalikan: `svc power stayon false`).
-- Izin tanpa ketuk: `adb shell appops set dev.roketnas ACTIVATE_VPN allow`, `adb shell pm grant dev.roketnas android.permission.POST_NOTIFICATIONS`.
+- Izin tanpa ketuk dan kendali VPN lewat adb: lihat skill `.claude/skills/roketnas/SKILL.md`.
 - Memasang APK baru mematikan VPN (proses diganti); nyalakan lagi dari aplikasi.
 
 ## Log lapangan (M2.5)
