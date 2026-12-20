@@ -18,12 +18,13 @@
 //! through tunnel-core's read and write budgets (the server and the app slow down by
 //! themselves); datagrams from servers over the budget are dropped, so QUIC slows down too.
 
-/// A queue this deep (ms over the lowest RTT) means the link is full: cut.
+/// A queue this deep (ms over the lowest RTT) means the link is full: cut. On a slow link at
+/// least the time [`QUEUE_PACKETS`] full packets take at the target rate (three take 140 ms
+/// at 256 kbit/s), which a ping behind a burst waits anyway.
 pub const QUEUE_HIGH_MS: u32 = 100;
-/// Below this the queue is drained: back to the last good rate, and probe.
-pub const QUEUE_LOW_MS: u32 = 40;
-/// Four times [`QUEUE_HIGH_MS`]: cut to half, not to 85%.
-const QUEUE_DEEP_MS: u32 = 4 * QUEUE_HIGH_MS;
+const QUEUE_PACKETS: f64 = 3.0;
+/// Below 2/5 of the high mark the queue is drained: back to the last good rate, and probe.
+/// Over four times it is deep: cut to half, not to 85%.
 /// No second cut within this long of a cut: the queue takes a while to drain, and the
 /// estimator's delay lags a second or two.
 const CUT_HOLD_MS: u64 = 2500;
@@ -175,16 +176,19 @@ impl Lane {
     pub fn second(&mut self, rate: u64, queue_ms: Option<u32>, now: u64) {
         let (bulk, held) = (std::mem::take(&mut self.bulk), std::mem::take(&mut self.held));
         let Some(queue_ms) = queue_ms else { return };
+        let rate_now = self.target.unwrap_or(rate as f64).max(MIN_RATE);
+        let high = QUEUE_HIGH_MS.max((QUEUE_PACKETS * 1500.0 / rate_now * 1000.0) as u32);
+        let (low, deep) = (high * 2 / 5, high * 4);
         let cut_ok = self.last_cut.is_none_or(|at| now >= at + CUT_HOLD_MS);
-        if queue_ms > QUEUE_HIGH_MS && bulk >= BULK_BYTES && cut_ok {
+        if queue_ms > high && bulk >= BULK_BYTES && cut_ok {
             let through = (rate as f64).max(MIN_RATE);
             // What got through is about the link's rate: a little less keeps the queue short.
             let base = self.target.map_or(through, |t| t.min(through.max(t * 0.5)));
             self.good = base * 0.9;
-            self.set_target(base * if queue_ms > QUEUE_DEEP_MS { 0.5 } else { 0.85 }, now);
+            self.set_target(base * if queue_ms > deep { 0.5 } else { 0.85 }, now);
             self.last_cut = Some(now);
         } else if let Some(t) = self.target
-            && queue_ms < QUEUE_LOW_MS
+            && queue_ms < low
         {
             if t < self.good {
                 self.set_target(self.good, now);
@@ -260,9 +264,12 @@ mod tests {
         let secs = run(&mut lane, CAP, Tier::Latar, 40, 0);
         // The first seconds fill the queue (nothing known yet); then it drains and stays short.
         let tail = &secs[20..];
-        let worst = tail.iter().map(|s| s.1).max().unwrap();
+        let mut q: Vec<u32> = tail.iter().map(|s| s.1).collect();
+        q.sort_unstable();
+        let (median, worst) = (q[q.len() / 2], q[q.len() - 1]);
         let mean = tail.iter().map(|s| s.0).sum::<u64>() as f64 / tail.len() as f64;
-        assert!(worst <= QUEUE_HIGH_MS + 50, "queue {worst} ms: {secs:?}");
+        // The high mark at 256 kbit/s is 140 ms (three packets): a probe overshoots it briefly.
+        assert!(median <= 60 && worst <= 250, "queue median {median}, worst {worst} ms: {secs:?}");
         assert!(mean >= CAP * 0.8, "{mean} B/s of {CAP}: {secs:?}");
     }
 

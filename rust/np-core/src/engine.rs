@@ -104,6 +104,8 @@ pub struct Snapshot {
     pub udp_dropped: u64,
     /// The queue as pings saw it in the last second (ms), -1: not probing.
     pub probe_queue_ms: i64,
+    pub probe_rtt_ms: u64,
+    pub probe_base_ms: u64,
 }
 
 /// One app's traffic since the tunnel started.

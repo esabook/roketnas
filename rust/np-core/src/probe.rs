@@ -1,7 +1,7 @@
 //! The queue as a small ping sees it (M5). While the scheduler holds a download back, the
 //! kernel's receiver RTT for that flow stops being about the network (it measures how slowly
 //! we read), and the flows it would sample are the held ones. So while bulk traffic moves the
-//! hooks ping the server of a bulk flow twice a second (64 bytes each way, not a speed test)
+//! hooks ping the server that moved the most bulk in the last second, twice a second (64 bytes each way, not a speed test)
 //! from an unprivileged ICMP socket outside the tunnel: the queue is that RTT over the lowest
 //! seen for the same server.
 //!
@@ -41,6 +41,8 @@ pub struct Prober {
     /// (at, queue ms) since the last second.
     samples: Vec<(u64, u32)>,
     last: Option<(u64, u32)>,
+    /// The last answer's RTT and the lowest for its server, ms (for STATUS).
+    pub last_rtt: (u32, u32),
 }
 
 impl Prober {
@@ -61,6 +63,7 @@ impl Prober {
             next_at: 0,
             samples: Vec::new(),
             last: None,
+            last_rtt: (0, 0),
         }
     }
 
@@ -90,9 +93,10 @@ impl Prober {
         self.read(now);
         self.expire(now);
         let Some(server) = server else { return };
-        // One server is kept while it answers (its lowest RTT is known): any server on the
-        // far side of the link's queue will do.
-        if self.target.is_none_or(|t| !self.usable(&t)) && self.usable(&server) {
+        // The server that moves the most bulk now: its path surely goes through the queue
+        // that bulk fills (another app's server may be on a path that does not). Each
+        // server's lowest RTT is kept, so switching loses nothing but probes in flight.
+        if self.target != Some(server) && self.usable(&server) {
             self.target = Some(server);
             self.sent.clear();
             self.tries = 0;
@@ -103,11 +107,13 @@ impl Prober {
         }
     }
 
-    /// The queue over the last second (ms; the highest fresh sample), if probes say.
+    /// The standing queue over the last second (ms; the lowest fresh sample: on a slow link
+    /// a ping that lands behind a packet or two waits for them, which is no standing queue),
+    /// if probes say.
     pub fn queue_ms(&mut self, now: u64) -> Option<u32> {
         let s = std::mem::take(&mut self.samples);
-        if let Some(&max) = s.iter().max_by_key(|x| x.1) {
-            self.last = Some(max);
+        if let Some(&min) = s.iter().min_by_key(|x| x.1) {
+            self.last = Some(min);
         }
         self.last.filter(|(at, _)| now < at + FRESH_MS).map(|x| x.1)
     }
@@ -185,6 +191,7 @@ impl Prober {
                 self.tries = 0;
                 let base = self.base.entry(t).or_insert(rtt);
                 *base = (*base).min(rtt);
+                self.last_rtt = (rtt, *base);
                 self.samples.push((now, rtt - *base));
             }
         }

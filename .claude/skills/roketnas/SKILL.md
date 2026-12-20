@@ -61,6 +61,11 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
 
 - `adb logcat -d -s NpTunnel | tail -1`: tiap 10 dtk berisi % uid dikenali, `blocked N`, dan
   `uid:flowsf/KB` per aplikasi (aplikasi yang diblokir harus 0K).
+- Tier penjadwal (M5): `adb shell am broadcast -p dev.roketnas -a dev.roketnas.TIER --es pkg <paket> --es tier utama|biasa|latar`.
+  Utama tidak pernah ditahan, Latar mengalah ke Biasa. Sistem dan DNS selalu Utama. Uji dengan uid shell:
+  paketnya `com.android.shell`.
+- STATUS juga berisi penjadwal: `target_down_kbit`/`target_up_kbit` (0 = tidak membatasi), `probe_queue_ms`
+  (-1 = tidak sedang mem-probe), `probe_rtt_ms`, `probe_base_ms`, `udp_dropped_kb`, dan daftar `utama`/`latar`.
 - STATUS juga berisi estimator (M4): `link` (idle/active/congested), `rate_*_kbit`, `cap_*_kbit` dengan
   `conf_*` (0 = hanya batas bawah), `queue_ms`, `base_rtt_ms`.
 - `adb logcat -d -s NpPolicy`: tiap perubahan kebijakan lewat adb.

@@ -86,6 +86,9 @@ pub struct Counters {
     pub udp_dropped: AtomicU64,
     /// The queue as the last second's pings saw it, ms (`u64::MAX`: no ping answered lately).
     pub probe_queue_ms: AtomicU64,
+    /// The last ping's RTT and its server's lowest, ms.
+    pub probe_rtt_ms: AtomicU64,
+    pub probe_base_ms: AtomicU64,
 }
 
 impl Counters {
@@ -125,6 +128,8 @@ struct Entry {
     /// the RTT of its handshake (ms) that sizes it.
     rcvbuf: usize,
     rtt_ms: u32,
+    /// The `SO_SNDBUF` set on its socket.
+    sndbuf: usize,
     /// Waiting for its app before tunnel-core lets it open.
     held: bool,
     /// Already told to tunnel-core as rejected.
@@ -165,8 +170,12 @@ pub struct CountingHooks {
     network: u64,
     sched: Scheduler,
     prober: Prober,
-    /// The server of the last bulk (Biasa or Latar) bytes, and when: what the prober pings.
+    /// The server that moved the most bulk (Biasa or Latar) bytes in the last second, and
+    /// when: what the prober pings. And this second's bytes per server.
     bulk_server: Option<(IpAddr, u64)>,
+    bulk_by_server: HashMap<IpAddr, u64>,
+    /// The estimator's upload rate (EWMA, bytes/s): sizes send buffers.
+    ewma_up: u64,
 }
 
 impl CountingHooks {
@@ -202,6 +211,8 @@ impl CountingHooks {
             sched: Scheduler::default(),
             prober: Prober::new(None),
             bulk_server: None,
+            bulk_by_server: HashMap::new(),
+            ewma_up: 0,
         }
     }
 
@@ -235,8 +246,15 @@ impl CountingHooks {
         if self.rec.take_rolled() {
             let e = self.rec.estimate();
             *crate::engine::lock(&self.counters.estimate) = e;
+            self.ewma_up = e.ewma_up;
+            if let Some((&ip, _)) = self.bulk_by_server.iter().max_by_key(|x| x.1) {
+                self.bulk_server = Some((ip, now));
+            }
+            self.bulk_by_server.clear();
             let probed = self.prober.queue_ms(now);
             self.counters.probe_queue_ms.store(probed.map_or(u64::MAX, u64::from), Ordering::Relaxed);
+            self.counters.probe_rtt_ms.store(self.prober.last_rtt.0.into(), Ordering::Relaxed);
+            self.counters.probe_base_ms.store(self.prober.last_rtt.1.into(), Ordering::Relaxed);
             // Until a first cut the estimator's queue (nothing is held back, so the kernel's
             // RTTs are about the link; the pings' lowest RTT may have a queue in it). After
             // it, the pings' (the queue drained, so their lowest RTT is the link's).
@@ -350,10 +368,37 @@ fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, target: Option<f64>) {
         return;
     }
     e.rcvbuf = want;
-    let v = want as libc::c_int;
+    set_buffer(fd, libc::SO_RCVBUF, want);
+}
+
+/// Every upload starts with this send buffer, not the kernel's (which grows to megabytes): data
+/// in it leaves at the link's pace whatever the write budget says, so a big one fills the
+/// link's queue for many seconds before the scheduler can act.
+const START_SNDBUF: usize = 64 * 1024;
+const MIN_SNDBUF: usize = 8 * 1024;
+const MAX_SNDBUF: usize = 1 << 20;
+
+/// A Biasa or Latar upload's send buffer: about two round trips (its own, plus 100 ms) at the
+/// target, or before one at the upload rate seen (twice that: the rate can still grow, by up
+/// to that much a second). Set again when it moved by a fifth.
+fn hold_back_send_buffer(e: &mut Entry, fd: RawFd, rate: f64) {
+    if rate <= 0.0 {
+        return;
+    }
+    let rtt_s = (e.rtt_ms.max(50) + 100) as f64 / 1000.0;
+    let want = ((rate * rtt_s * 2.0) as usize).clamp(MIN_SNDBUF, MAX_SNDBUF);
+    if want * 4 < e.sndbuf * 5 && want * 5 > e.sndbuf * 4 {
+        return;
+    }
+    e.sndbuf = want;
+    set_buffer(fd, libc::SO_SNDBUF, want);
+}
+
+fn set_buffer(fd: RawFd, opt: libc::c_int, bytes: usize) {
+    let v = bytes as libc::c_int;
     // SAFETY: an int option on a socket tunnel-core keeps open while the flow is ours.
     unsafe {
-        libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_RCVBUF, (&v as *const libc::c_int).cast(), 4);
+        libc::setsockopt(fd, libc::SOL_SOCKET, opt, (&v as *const libc::c_int).cast(), 4);
     }
 }
 
@@ -433,6 +478,7 @@ impl FlowHooks for CountingHooks {
             tier: if exempt(flow) { Tier::Utama } else { Tier::Biasa },
             rcvbuf: 0,
             rtt_ms: 0,
+            sndbuf: 0,
             held,
             rejected: false,
         };
@@ -481,6 +527,8 @@ impl FlowHooks for CountingHooks {
             let t = tcp_info(fd).unwrap_or_default();
             e.acked = t.bytes_acked;
             e.rtt_ms = t.min_rtt_us.max(t.rtt_us) / 1000;
+            set_buffer(fd, libc::SO_SNDBUF, START_SNDBUF);
+            e.sndbuf = START_SNDBUF;
         }
     }
 
@@ -497,8 +545,8 @@ impl FlowHooks for CountingHooks {
         self.rec.bytes(now, uid, down, n, log);
         let lane = if down { &mut self.sched.down } else { &mut self.sched.up };
         lane.spend(e.tier, n, now);
-        if e.tier != Tier::Utama && n >= 1000 && self.prober.usable(&flow.remote.ip()) {
-            self.bulk_server = Some((flow.remote.ip(), now));
+        if e.tier != Tier::Utama && self.prober.usable(&flow.remote.ip()) {
+            *self.bulk_by_server.entry(flow.remote.ip()).or_default() += n;
             self.prober.seed(flow.remote.ip(), e.rtt_ms);
         }
         if let Some(fd) = e.fd {
@@ -547,7 +595,13 @@ impl FlowHooks for CountingHooks {
     }
 
     fn write_budget(&mut self, flow: &Flow, now: u64) -> usize {
-        let Some(e) = self.flows.get(flow) else { return usize::MAX };
+        let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
+        if let Some(fd) = e.fd
+            && e.tier != Tier::Utama
+        {
+            let rate = self.sched.up.target().unwrap_or(self.ewma_up as f64);
+            hold_back_send_buffer(e, fd, rate);
+        }
         self.sched.up.budget(e.tier, now)
     }
 

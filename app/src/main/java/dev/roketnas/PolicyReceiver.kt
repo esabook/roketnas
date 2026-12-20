@@ -75,6 +75,7 @@ class PolicyReceiver : BroadcastReceiver() {
             append(",\"target_up_kbit\":").append(s.targetUp.toLong() * 8 / 1000)
             append(",\"udp_dropped_kb\":").append(s.udpDropped.toLong() / 1000)
             append(",\"probe_queue_ms\":").append(s.probeQueueMs)
+            append(",\"probe_rtt_ms\":").append(s.probeRttMs).append(",\"probe_base_ms\":").append(s.probeBaseMs)
             if (error != null) append(",\"error\":\"").append(error.replace("\"", "'")).append("\"")
             append("}")
         }

@@ -31,7 +31,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M4 selesai: `np-core/estimator.rs` (status diam/aktif/padat, kapasitas + keyakinan per arah, antrean),
   tampil di UI, STATUS adb, log `NpTunnel`, dan kolom CSV lapangan. Testbed: `sudo tools/shape.sh wlo1
   <ip-hp> 256kbit 128kbit 100ms` (pengguna menjalankan, butuh sudo), `off` untuk mencabut. Rincian PLAN §3.
-- **Berikutnya: M5** (penjadwal), atau M2.5 di HP pengguna kalau sudah ada.
+- M5 sebagian (tunnel-core `tunnel-core-v0.4.0`; np-core `scheduler.rs`, `probe.rs`, tier di `policy.rs`;
+  adb `TIER`): di testbed 256/128 kbit, ping saat unduh/unggah oleh aplikasi Latar turun dari 8–14 dtk ke
+  ±300–370 ms dengan laju ≥ 80%. Sisa uji ada di baris M5 PLAN §3.
+- **Berikutnya:** sisa uji M5, lalu M6 (UI tier).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan
@@ -73,4 +76,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - HyperOS mengembalikan appop 10008 ke `ignore` tiap `adb install -r`: set lagi sebelum broadcast START.
 - Byte unggah yang benar-benar keluar = `tcpi_bytes_acked`, bukan byte yang ditulis ke socket (buffer
   kirim menampung megabyte); baca per detik, bukan per tulis.
+- Flow yang ditahan: `tcpi_rcv_rtt` tidak lagi mengukur link. Antrean diukur probe ICMP ke server bulk
+  terbanyak (bukan sembarang server: di testbed server lain tidak lewat netem).
+- Setelah `adb install -r`, HyperOS bisa mengembalikan appop 10008 ke `ignore` beberapa detik kemudian:
+  set lagi tepat sebelum START, dan cek `running:true` di jawabannya.
 - Commit diakhiri baris `Co-Authored-By` sesuai instruksi sesi.
