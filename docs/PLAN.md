@@ -114,7 +114,7 @@ arah unduh.
 `clumsy-core` berlisensi GPL-3.0-only, jadi tunnel-core ikut GPL-3.0. Kalau Network Priority
 didistribusikan dengan tunnel-core, aplikasinya harus GPL-3.0 juga. Lisensi lain hanya mungkin kalau
 seluruh kode tunnel (termasuk asal-usul `ConnectionHandler.kt` yang di-port ke `net.rs`) milik sendiri
-dan boleh dilisensikan ulang. **Putuskan ini sebelum M1.**
+dan boleh dilisensikan ulang. **Diputuskan (2026-12-20): GPL-3.0-only.**
 
 ## 2. Arsitektur np-core
 
@@ -249,9 +249,9 @@ dan scheduler).
 
 ## 6. Keputusan yang masih terbuka
 
-1. Lisensi (bagian 1.5): GPL-3.0, atau relisensi tunnel-core?
-2. Nama paket aplikasi dan apakah "Network Priority" nama final.
-3. `minSdk` 29 (wajib untuk `getConnectionOwnerUid`). Perlu dukungan Android 9 ke bawah? Usulan: tidak.
+1. ~~Lisensi~~: GPL-3.0-only (diputuskan 2026-12-20).
+2. ~~Nama paket~~: `dev.networkpriority` (diputuskan 2026-12-20). "Network Priority" sebagai nama final masih terbuka.
+3. `minSdk` 29 (wajib untuk `getConnectionOwnerUid`); dipakai sejak M1.
 4. tunnel-core pindah ke repo sendiri setelah MVP, atau tetap di clumsy-droid?
 5. Siapa 3–5 pengguna lapangan untuk M2.5, dan di daerah mana?
 6. M7 (dua jalur): seberapa sering pengguna punya Wi-Fi dan data sekaligus? Ukur di M2.5 sebelum memutuskan.

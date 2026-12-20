@@ -1,0 +1,15 @@
+//! Network Priority's engine: clumsy-droid's [`tunnel_core`] with Network Priority's own stage
+//! and flow hooks, and the interface Kotlin talks to.
+//!
+//! M1 (docs/PLAN.md): the tunnel carries everything untouched. The stage passes packets
+//! straight through and the hooks only count flows and bytes; policy, the estimator and the
+//! scheduler come in later steps, in the same two places.
+//!
+//! What crosses JNI is in [`engine::NpEngine`]: control and stats a few times a second, never
+//! a packet. Kotlin hands over the TUN fd and the loop reads and writes it itself.
+
+pub mod engine;
+pub mod hooks;
+pub mod stage;
+
+uniffi::setup_scaffolding!();

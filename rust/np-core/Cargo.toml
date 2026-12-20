@@ -1,0 +1,26 @@
+[package]
+name = "np-core"
+version = "0.1.0"
+description = "Network Priority's engine: tunnel-core with Network Priority's stage and hooks, and the Kotlin interface (UniFFI)"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "np_core"
+
+[[bin]]
+# Generates the Kotlin bindings: cargo run --features bindgen --bin uniffi-bindgen -- generate ...
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+# Pinned exactly: the generated Kotlin and this crate must come from the same UniFFI version.
+uniffi = "=0.33.0"
+libc.workspace = true
+tunnel-core.workspace = true

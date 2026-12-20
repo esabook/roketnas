@@ -1,0 +1,390 @@
+//! The engine Kotlin drives: tunnel-core's loop on its own thread, with Network Priority's
+//! stage ([`crate::stage`]) and hooks ([`crate::hooks`]).
+
+use crate::hooks::{CountingHooks, Counters};
+use crate::stage::PassThrough;
+use std::os::fd::{FromRawFd, OwnedFd};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use tunnel_core::net::Stack;
+use tunnel_core::tunnel::{self, Network, Waker};
+
+/// `VpnService.protect`, from Kotlin: keeps a socket of ours out of the tunnel.
+#[uniffi::export(with_foreign)]
+pub trait SocketProtector: Send + Sync {
+    fn protect(&self, fd: i32) -> bool;
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Error)]
+pub enum NpError {
+    Io { reason: String },
+    AlreadyRunning,
+}
+
+impl std::fmt::Display for NpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NpError::Io { reason } => write!(f, "I/O error: {reason}"),
+            NpError::AlreadyRunning => f.write_str("engine already running"),
+        }
+    }
+}
+
+impl std::error::Error for NpError {}
+
+impl From<std::io::Error> for NpError {
+    fn from(e: std::io::Error) -> Self {
+        NpError::Io { reason: e.to_string() }
+    }
+}
+
+/// Everything the UI shows, in one call; at most 200 ms old while running.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct Snapshot {
+    pub running: bool,
+    /// IP packets and bytes through the TUN: from the network to the apps (in) and back (out).
+    pub packets_in: u64,
+    pub packets_out: u64,
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+    /// Payload read from servers and written to them.
+    pub bytes_down: u64,
+    pub bytes_up: u64,
+    /// Open TCP connections and UDP associations, and flows since the start.
+    pub tcp_open: u64,
+    pub udp_open: u64,
+    pub flows_total: u64,
+    pub tun_write_errors: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct Control {
+    pub(crate) ipv6_upstream: Option<bool>,
+    pub(crate) cut_all: bool,
+    pub(crate) stop: bool,
+}
+
+pub(crate) struct Shared {
+    pub(crate) control: Mutex<Control>,
+    pub(crate) dirty: AtomicBool,
+    pub(crate) waker: Waker,
+    pub(crate) snapshot: Mutex<Snapshot>,
+    pub(crate) counters: Arc<Counters>,
+}
+
+impl Shared {
+    fn change(&self, f: impl FnOnce(&mut Control)) {
+        f(&mut lock(&self.control));
+        self.dirty.store(true, std::sync::atomic::Ordering::Release);
+        self.waker.wake();
+    }
+}
+
+/// A poisoned mutex only means another thread panicked holding it; the data is still usable.
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[derive(uniffi::Object)]
+pub struct NpEngine {
+    shared: Mutex<Option<Arc<Shared>>>,
+    ipv6_upstream: AtomicBool,
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+#[uniffi::export]
+impl NpEngine {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(NpEngine { shared: Mutex::new(None), ipv6_upstream: AtomicBool::new(false), thread: Mutex::new(None) })
+    }
+
+    /// Takes the TUN fd (`ParcelFileDescriptor.detachFd()`; closed when the loop ends) and runs
+    /// the tunnel on its own thread.
+    pub fn start(&self, tun_fd: i32, protector: Arc<dyn SocketProtector>) -> Result<(), NpError> {
+        if tun_fd < 0 {
+            return Err(NpError::Io { reason: format!("bad fd {tun_fd}") });
+        }
+        // SAFETY: Kotlin detached the fd and hands its ownership over.
+        let tun = unsafe { OwnedFd::from_raw_fd(tun_fd) };
+        let counters = Arc::new(Counters::default());
+        let stack = Stack::with_hooks(Box::new(move |fd| protector.protect(fd)), CountingHooks::new(counters.clone()));
+        self.start_with(tun, stack, counters)
+    }
+
+    /// Whether the network under the tunnel has IPv6 (without it, AAAA lookups are answered
+    /// empty and IPv6 is dropped, so apps go straight to IPv4).
+    pub fn set_ipv6_upstream(&self, has: bool) {
+        self.ipv6_upstream.store(has, std::sync::atomic::Ordering::Relaxed);
+        if let Some(s) = lock(&self.shared).as_ref() {
+            s.change(|c| c.ipv6_upstream = Some(has));
+        }
+    }
+
+    /// Resets every open connection, as when the device changes network: TCP apps get an RST
+    /// and reconnect over the new network at once instead of waiting for a timeout.
+    pub fn cut_all(&self) {
+        if let Some(s) = lock(&self.shared).as_ref() {
+            s.change(|c| c.cut_all = true);
+        }
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        lock(&self.shared).as_ref().map(|s| lock(&s.snapshot).clone()).unwrap_or_default()
+    }
+
+    /// False also when the loop ended by itself (the TUN closed): Kotlin then closes the VPN.
+    pub fn is_running(&self) -> bool {
+        lock(&self.thread).as_ref().is_some_and(|t| !t.is_finished())
+    }
+
+    /// Stops the loop and waits for it; the TUN fd is closed. Safe to call twice.
+    pub fn stop(&self) {
+        if let Some(s) = lock(&self.shared).as_ref() {
+            s.change(|c| c.stop = true);
+        }
+        if let Some(t) = lock(&self.thread).take() {
+            let _ = t.join();
+        }
+    }
+}
+
+impl NpEngine {
+    /// [`NpEngine::start`] with any network side (tests use a reflector).
+    pub fn start_with<N: Network>(&self, tun: OwnedFd, net: N, counters: Arc<Counters>) -> Result<(), NpError> {
+        let mut slot = lock(&self.thread);
+        if slot.as_ref().is_some_and(|t| !t.is_finished()) {
+            return Err(NpError::AlreadyRunning);
+        }
+        tunnel::set_nonblocking(&tun)?;
+        let shared = Arc::new(Shared {
+            control: Mutex::new(Control::default()),
+            dirty: AtomicBool::new(false),
+            waker: Waker::new()?,
+            snapshot: Mutex::new(Snapshot { running: true, ..Snapshot::default() }),
+            counters,
+        });
+        *lock(&self.shared) = Some(shared.clone());
+        let v6 = self.ipv6_upstream.load(std::sync::atomic::Ordering::Relaxed);
+        let t = std::thread::Builder::new()
+            .name("np-tunnel".into())
+            .spawn(move || {
+                let stage = PassThrough::new(shared.clone(), v6);
+                tunnel::run(tun, net, stage, &shared.waker)
+            })
+            .map_err(|e| NpError::Io { reason: e.to_string() })?;
+        *slot = Some(t);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The engine end to end on the host: a SOCK_SEQPACKET socketpair stands in for the TUN,
+    //! a reflector or the real stack for the network.
+    use super::*;
+    use std::os::fd::AsRawFd;
+    use std::time::{Duration, Instant};
+    use tunnel_core::net::{ACK, FIN, Out, SYN};
+
+    /// Sends every packet straight back with source and destination swapped; counts cut_all.
+    struct Reflect(Vec<Vec<u8>>, Arc<AtomicBool>);
+
+    impl Network for Reflect {
+        fn send(&mut self, mut p: Vec<u8>) {
+            let (a, b) = p.split_at_mut(16);
+            a[12..16].swap_with_slice(&mut b[..4]);
+            self.0.push(p);
+        }
+        fn recv(&mut self, out: &mut Vec<Vec<u8>>) {
+            out.append(&mut self.0);
+        }
+        fn cut_all(&mut self) {
+            self.1.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    fn tun_pair() -> (OwnedFd, OwnedFd) {
+        let mut sv = [0; 2];
+        // SAFETY: socketpair fills two fresh descriptors on success.
+        let r = unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_SEQPACKET, 0, sv.as_mut_ptr()) };
+        assert_eq!(r, 0);
+        unsafe { (OwnedFd::from_raw_fd(sv[0]), OwnedFd::from_raw_fd(sv[1])) }
+    }
+
+    fn send(fd: &OwnedFd, p: &[u8]) {
+        let n = unsafe { libc::write(fd.as_raw_fd(), p.as_ptr().cast(), p.len()) };
+        assert_eq!(n, p.len() as isize);
+    }
+
+    fn recv_all(fd: &OwnedFd, wait: Duration) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        let end = Instant::now() + wait;
+        let mut buf = [0u8; 2048];
+        while let Some(left) = end.checked_duration_since(Instant::now()) {
+            let mut pfd = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            if unsafe { libc::poll(&mut pfd, 1, left.as_millis() as i32) } <= 0 {
+                break;
+            }
+            let n = unsafe { libc::read(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+            if n <= 0 {
+                break;
+            }
+            out.push(buf[..n as usize].to_vec());
+        }
+        out
+    }
+
+    /// An IPv4 packet from 10.111.222.1:5000 to 93.184.216.34:7777 ending in `tag` (a TCP
+    /// segment: the reflector does not care what is in it).
+    fn packet(tag: u8) -> Vec<u8> {
+        let mut o = Out::default();
+        let from = "10.111.222.1:5000".parse().unwrap();
+        let to = "93.184.216.34:7777".parse().unwrap();
+        o.tcp(from, to, 1, 0, ACK, 100, &[], &[tag]);
+        o.packets.remove(0)
+    }
+
+    #[test]
+    fn passes_everything_in_order_and_takes_control() {
+        let (app, tun) = tun_pair();
+        let cut = Arc::new(AtomicBool::new(false));
+        let e = NpEngine::new();
+        e.start_with(tun, Reflect(Vec::new(), cut.clone()), Arc::new(Counters::default())).unwrap();
+        for i in 1..=100 {
+            send(&app, &packet(i));
+        }
+        let got = recv_all(&app, Duration::from_millis(300));
+        assert_eq!(got.len(), 100);
+        assert_eq!(got.iter().map(|p| p[p.len() - 1]).collect::<Vec<_>>(), (1..=100).collect::<Vec<_>>());
+        assert_eq!(&got[0][12..16], &[93, 184, 216, 34], "swapped by the reflector");
+
+        e.cut_all();
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(cut.load(std::sync::atomic::Ordering::SeqCst), "cut_all reaches the network");
+
+        std::thread::sleep(Duration::from_millis(250));
+        let s = e.snapshot();
+        assert!(s.running);
+        assert_eq!((s.packets_out, s.packets_in), (100, 100));
+        assert_eq!(s.bytes_out, 100 * packet(1).len() as u64);
+        e.stop();
+        assert!(!e.is_running());
+        assert!(!e.snapshot().running, "the last snapshot says stopped");
+    }
+
+    #[test]
+    fn closing_the_tun_ends_the_loop() {
+        let (app, tun) = tun_pair();
+        let e = NpEngine::new();
+        e.start_with(tun, Reflect(Vec::new(), Arc::default()), Arc::default()).unwrap();
+        assert_eq!(
+            e.start_with(tun_pair().1, Reflect(Vec::new(), Arc::default()), Arc::default()),
+            Err(NpError::AlreadyRunning)
+        );
+        drop(app);
+        let end = Instant::now() + Duration::from_secs(2);
+        while e.is_running() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!e.is_running(), "Kotlin sees it and closes the VPN");
+    }
+
+    /// A download from a real server through the real stack: the hooks count the flow and every
+    /// byte, and the flow closes once the server is done. `size` bytes, client window 64 KB.
+    fn download(size: usize) -> (Snapshot, Duration, f64) {
+        use std::io::Write;
+        use std::net::{SocketAddr, TcpListener};
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let to = server.local_addr().unwrap();
+        let srv = std::thread::spawn(move || {
+            let (mut c, _) = server.accept().unwrap();
+            let chunk = vec![7u8; 1 << 20];
+            let mut left = size;
+            while left > 0 {
+                let n = left.min(chunk.len());
+                c.write_all(&chunk[..n]).unwrap();
+                left -= n;
+            }
+        });
+        let (app, tun) = tun_pair();
+        let counters = Arc::new(Counters::default());
+        let e = NpEngine::new();
+        let stack = Stack::with_hooks(Box::new(|_| true), CountingHooks::new(counters.clone()));
+        e.start_with(tun, stack, counters).unwrap();
+        let me: SocketAddr = "10.111.222.1:40100".parse().unwrap();
+        let seg = |seq: u32, ack: u32, flags: u8, opts: &[u8]| {
+            let mut o = Out::default();
+            o.tcp(me, to, seq, ack, flags, 512, opts, &[]); // 512 << 7 = 64 KB
+            o.packets.remove(0)
+        };
+        let (cpu0, t0) = (cpu_ms(), Instant::now());
+        send(&app, &seg(1, 0, SYN, &[2, 4, 0x05, 0xB4, 1, 3, 3, 7]));
+        let synack = recv_all(&app, Duration::from_millis(500));
+        let mut ack = u32::from_be_bytes(synack[0][24..28].try_into().unwrap()).wrapping_add(1);
+        send(&app, &seg(2, ack, ACK, &[]));
+        let (mut got, mut fin) = (0usize, false);
+        let mut buf = [0u8; 2048];
+        while !fin && t0.elapsed() < Duration::from_secs(60) {
+            let mut pfd = libc::pollfd { fd: app.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            if unsafe { libc::poll(&mut pfd, 1, 100) } <= 0 {
+                send(&app, &seg(2, ack, ACK, &[]));
+                continue;
+            }
+            loop {
+                let n = unsafe { libc::recv(app.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), libc::MSG_DONTWAIT) };
+                if n <= 0 {
+                    break;
+                }
+                let p = &buf[..n as usize];
+                let seq = u32::from_be_bytes(p[24..28].try_into().unwrap());
+                let data = p.len() - 20 - (p[32] >> 4) as usize * 4;
+                if seq == ack {
+                    got += data;
+                    ack = ack.wrapping_add(data as u32);
+                    if p[33] & FIN != 0 {
+                        ack = ack.wrapping_add(1);
+                        fin = true;
+                    }
+                }
+            }
+            send(&app, &seg(2, ack, if fin { ACK | FIN } else { ACK }, &[]));
+        }
+        let (cpu, wall) = (cpu_ms() - cpu0, t0.elapsed());
+        assert_eq!(got, size);
+        srv.join().unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let s = e.snapshot();
+        e.stop();
+        (s, wall, cpu)
+    }
+
+    fn cpu_ms() -> f64 {
+        let mut u: libc::rusage = unsafe { std::mem::zeroed() };
+        unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
+        let t = |v: libc::timeval| v.tv_sec as f64 * 1e3 + v.tv_usec as f64 / 1e3;
+        t(u.ru_utime) + t(u.ru_stime)
+    }
+
+    #[test]
+    fn hooks_count_a_real_download_and_its_close() {
+        const SIZE: usize = 3 << 20;
+        let (s, _, _) = download(SIZE);
+        assert_eq!(s.bytes_down, SIZE as u64);
+        assert_eq!(s.flows_total, 1);
+        assert_eq!(s.tcp_open, 0, "closed after both FINs");
+        assert!(s.bytes_in > SIZE as u64, "IP packets carry headers too");
+    }
+
+    /// Host CPU per MB through the whole engine, to compare with clumsy-core's loop_cpu_per_mb
+    /// (same client, same window). `cargo test --release -- --ignored --nocapture cpu_per_mb`
+    #[test]
+    #[ignore]
+    fn cpu_per_mb() {
+        const SIZE: usize = 200 << 20;
+        let (_, wall, cpu) = download(SIZE);
+        let mb = (SIZE >> 20) as f64;
+        println!("np cpu_per_mb: {:.1} ms CPU/MB, {:.0} MB/s", cpu / mb, mb / wall.as_secs_f64());
+    }
+}

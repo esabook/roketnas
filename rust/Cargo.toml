@@ -1,0 +1,23 @@
+# The Rust side of Network Priority: np-core, on clumsy-droid's tunnel-core.
+[workspace]
+resolver = "3"
+members = ["np-core"]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+libc = "0.2"
+# tunnel-core lives in clumsy-droid (rust/tunnel-core), pinned by tag. The local clone for now:
+# the tag is not pushed yet. Once it is, use the remote's URL with the same tag.
+tunnel-core = { git = "file:///work/DEV/Repos/clumsy-droid", tag = "tunnel-core-v0.1.0" }
+
+[profile.release]
+# As clumsy-droid: speed over the last few KB.
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

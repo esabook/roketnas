@@ -1,0 +1,254 @@
+package dev.networkpriority
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.VpnService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import dev.networkpriority.vpn.NpTunnel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.net.Inet4Address
+import java.net.Inet6Address
+
+/**
+ * The local VPN. Every app's IPv4 and IPv6 traffic, except this app's own, goes through the
+ * Rust engine ([NpTunnel]) and out over its own sockets.
+ *
+ * Fail-open: when anything goes wrong (the engine fails to start or stops by itself) the VPN
+ * closes, so the phone falls back to its normal connection instead of losing the internet. The
+ * notification always has a STOP button for the same reason.
+ *
+ * When the network under the tunnel changes (Wi-Fi to mobile and back), every connection is
+ * reset: TCP apps get an RST and reconnect over the new network at once, instead of waiting
+ * minutes for a timeout on sockets bound to a network that is gone.
+ */
+class PriorityVpnService : VpnService() {
+
+    companion object {
+        private const val TAG = "PriorityVpn"
+        private const val ACTION_START = "dev.networkpriority.START"
+        private const val ACTION_STOP = "dev.networkpriority.STOP"
+        private const val CHANNEL = "status"
+        private const val NOTIFICATION_ID = 1
+
+        private val _running = MutableStateFlow(false)
+        val running: StateFlow<Boolean> = _running
+
+        private val _lastError = MutableStateFlow<String?>(null)
+        /** Why the tunnel last closed by itself, for the screen; null after a clean start. */
+        val lastError: StateFlow<String?> = _lastError
+
+        /** Call after VpnService.prepare() has been granted. */
+        fun start(context: Context) {
+            context.startForegroundService(Intent(context, PriorityVpnService::class.java).setAction(ACTION_START))
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, PriorityVpnService::class.java).setAction(ACTION_STOP))
+        }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var tunnel: NpTunnel? = null
+    private var network: Network? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                // startForegroundService needs startForeground soon, even if starting fails.
+                goForeground()
+                if (!startTunnel()) exit()
+            }
+            ACTION_STOP -> exit()
+            // Restarted by the system (always-on VPN): bring the tunnel back.
+            null -> { goForeground(); if (!startTunnel()) exit() }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startTunnel(): Boolean {
+        stopTunnel()
+        val ipv6 = underlyingHasIpv6()
+        val builder = Builder()
+            .setSession(getString(R.string.app_name))
+            .setMtu(NpTunnel.MTU)
+            .setBlocking(true)
+            .addAddress("10.111.222.1", 32)
+            .addRoute("0.0.0.0", 0)
+            .addDisallowedApplication(packageName)
+            .setMetered(false)
+        // IPv6 always comes in, so it cannot bypass the tunnel; without IPv6 under the tunnel the
+        // engine drops it and answers AAAA lookups empty, which needs a DNS server over IPv4.
+        val dns = underlyingDns().filter { ipv6 || it is Inet4Address }
+        if (dns.isNotEmpty() || ipv6) {
+            dns.forEach { builder.addDnsServer(it) }
+            builder.addAddress("fd00:111:222::1", 128).addRoute("::", 0)
+        }
+        val fd = try {
+            builder.establish()
+        } catch (e: Exception) {
+            Log.e(TAG, "establish failed", e)
+            null
+        } ?: run {
+            _lastError.value = "Izin VPN belum diberikan"
+            return false
+        }
+        tunnel = try {
+            NpTunnel(this) { main.post { died() } }.also { it.start(fd, ipv6) }
+        } catch (e: Throwable) { // also the native library failing to load
+            Log.e(TAG, "engine failed to start", e)
+            runCatching { fd.close() }
+            _lastError.value = "Mesin gagal berjalan: ${e.message}"
+            return false
+        }
+        Log.i(TAG, "tunnel up, network IPv6: $ipv6")
+        _lastError.value = null
+        _running.value = true
+        watchNetwork()
+        return true
+    }
+
+    private fun died() {
+        if (tunnel == null) return
+        _lastError.value = "Mesin berhenti sendiri; VPN dimatikan agar internet tetap jalan"
+        exit()
+    }
+
+    private fun stopTunnel() {
+        unwatchNetwork()
+        tunnel?.shutdown()
+        tunnel = null
+        _running.value = false
+    }
+
+    private fun exit() {
+        stopTunnel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onRevoke() = exit()
+
+    override fun onDestroy() {
+        stopTunnel()
+        super.onDestroy()
+    }
+
+    // ---- notification ----
+
+    private fun goForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Status", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Tampil selama Network Priority mengatur lalu lintas, dengan tombol matikan."
+                setShowBadge(false)
+            })
+        val open = PendingIntent.getActivity(this, 1,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 2,
+            Intent(this, PriorityVpnService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE)
+        val n = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle("Network Priority aktif")
+            .setContentText("Internet bermasalah? Tekan Matikan.")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Matikan", stop).build())
+            .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, n)
+        }
+    }
+
+    // ---- the network under the tunnel ----
+
+    private fun cm() = getSystemService(ConnectivityManager::class.java)
+
+    private fun underlyingDns(): List<java.net.InetAddress> = try {
+        cm()?.let { cm -> underlyingNetwork(cm)?.let { cm.getLinkProperties(it) } }?.dnsServers.orEmpty()
+    } catch (e: Exception) {
+        Log.w(TAG, "cannot read the network's DNS servers", e)
+        emptyList()
+    }
+
+    private fun underlyingHasIpv6(): Boolean = try {
+        cm()?.let { cm -> underlyingNetwork(cm)?.let { cm.getLinkProperties(it) } }?.let(::hasIpv6) ?: false
+    } catch (e: Exception) {
+        Log.w(TAG, "cannot read the network; treating it as IPv4 only", e)
+        false
+    }
+
+    private fun hasIpv6(lp: LinkProperties): Boolean =
+        lp.routes.any { it.isDefaultRoute && it.destination.address is Inet6Address } &&
+            lp.linkAddresses.any {
+                val a = it.address
+                // a global address: not link-local, site-local, loopback or unique local (fc00::/7)
+                a is Inet6Address && !a.isLinkLocalAddress && !a.isSiteLocalAddress && !a.isLoopbackAddress &&
+                    (a.address[0].toInt() and 0xFE) != 0xFC
+            }
+
+    /** This app is outside the tunnel, so its default network is the one underneath. */
+    private fun underlyingNetwork(cm: ConnectivityManager): Network? = cm.activeNetwork?.takeUnless {
+        cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != false
+    }
+
+    /**
+     * Follows this app's default network, which is the one under the tunnel. A new one means
+     * the engine's sockets sit on a network that is gone: reset them all.
+     */
+    private fun watchNetwork() {
+        unwatchNetwork()
+        val cm = cm() ?: return
+        network = underlyingNetwork(cm)
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Network) {
+                main.post {
+                    val t = tunnel ?: return@post
+                    if (network != null && n != network) {
+                        Log.i(TAG, "network changed: resetting connections")
+                        t.cutAll()
+                    }
+                    network = n
+                    t.setIpv6Upstream(underlyingHasIpv6())
+                }
+            }
+
+            override fun onLinkPropertiesChanged(n: Network, lp: LinkProperties) {
+                main.post { tunnel?.setIpv6Upstream(hasIpv6(lp)) }
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot watch the network", e)
+        }
+    }
+
+    private fun unwatchNetwork() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        runCatching { cm()?.unregisterNetworkCallback(cb) }
+    }
+}

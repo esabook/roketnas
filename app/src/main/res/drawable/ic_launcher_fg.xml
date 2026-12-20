@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher foreground: the status icon's three bars inside the 66dp safe zone of the 108dp canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FF7FD4A0" android:strokeWidth="8" android:strokeLineCap="round"
+        android:pathData="M34 38h40M34 54h28M34 70h16" />
+</vector>

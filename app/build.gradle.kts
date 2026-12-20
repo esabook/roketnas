@@ -1,0 +1,164 @@
+import java.util.Properties
+import javax.inject.Inject
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+/** Phones (64- and 32-bit ARM) and the x86_64 emulator. */
+val rustAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+
+android {
+    namespace = "dev.networkpriority"
+    compileSdk = 37
+    // For the Rust engine (rust/np-core), built by cargo-ndk below.
+    ndkVersion = "28.2.13676358"
+
+    defaultConfig {
+        applicationId = "dev.networkpriority"
+        // 29: ConnectivityManager.getConnectionOwnerUid, which M2 needs to tell apps apart.
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        // The ABIs the Rust engine is built for; JNA's own library comes for these only.
+        ndk { abiFilters += rustAbis }
+    }
+
+    // Release signing comes from keystore.properties at the repo root (not committed:
+    // storeFile, storePassword, keyAlias, keyPassword). Without it the release build is unsigned.
+    val keystore = rootProject.file("keystore.properties").takeIf { it.exists() }
+        ?.let { f -> Properties().apply { f.inputStream().use(::load) } }
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = rootProject.file(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("storePassword")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("keyPassword")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    androidResources {
+        localeFilters += listOf("en", "in")
+    }
+
+    packaging {
+        resources.excludes += listOf(
+            "META-INF/**/LICENSE*", "META-INF/*.version", "META-INF/*.kotlin_module",
+            "kotlin/**", "DebugProbesKt.bin", "**/*.properties",
+        )
+    }
+
+    // No Google-encrypted dependency block: F-Droid and IzzyOnDroid cannot read it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+// ---- The Rust engine (rust/: np-core on clumsy-droid's tunnel-core) ----
+// Needs cargo, cargo-ndk and the Rust targets for rustAbis (rustup target add ...).
+
+val rustWorkspace = rootProject.file("rust")
+val rustCrate = File(rustWorkspace, "np-core")
+
+/** Builds libnp_core.so for each ABI into outDir/<abi>/ (release: the loop must be fast in debug builds too). */
+abstract class CargoNdk @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
+    @get:Input abstract val abis: ListProperty<String>
+    @get:Internal abstract val crate: DirectoryProperty
+    @get:Internal abstract val ndk: DirectoryProperty
+    /** The NDK in use (its directory is named after the version): a new one rebuilds. */
+    @get:Input val ndkName: String get() = ndk.get().asFile.name
+    @get:OutputDirectory abstract val outDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        outDir.get().asFile.deleteRecursively()
+        exec.exec {
+            workingDir = crate.get().asFile
+            environment("ANDROID_NDK_HOME", ndk.get().asFile.absolutePath)
+            commandLine(listOf("cargo", "ndk") + abis.get().flatMap { listOf("-t", it) } +
+                listOf("-o", outDir.get().asFile.absolutePath, "build", "--release", "--lib"))
+        }
+    }
+}
+
+/** Generates the Kotlin side of the UniFFI interface from a host build of the crate. */
+abstract class UniffiBindings @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
+    @get:Internal abstract val crate: DirectoryProperty
+    /** The workspace's target directory, where the host build lands. */
+    @get:Internal abstract val targetDir: DirectoryProperty
+    @get:OutputDirectory abstract val outDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val dir = crate.get().asFile
+        outDir.get().asFile.deleteRecursively()
+        exec.exec { workingDir = dir; commandLine("cargo", "build", "--lib") }
+        val lib = File(targetDir.get().asFile, "debug/" + System.mapLibraryName("np_core"))
+        exec.exec {
+            workingDir = dir
+            commandLine("cargo", "run", "--features", "bindgen", "--bin", "uniffi-bindgen", "--",
+                "generate", "--library", lib.absolutePath, "--language", "kotlin", "--no-format",
+                "--out-dir", outDir.get().asFile.absolutePath)
+        }
+    }
+}
+
+// tunnel-core comes from git (a tag), so Cargo.lock pins it: no need to watch its sources.
+fun rustSources() = files(
+    File(rustWorkspace, "Cargo.toml"), File(rustWorkspace, "Cargo.lock"),
+    File(rustCrate, "src"), File(rustCrate, "Cargo.toml"), File(rustCrate, "uniffi-bindgen.rs"),
+)
+
+val cargoNdk = tasks.register<CargoNdk>("cargoNdk") {
+    sources.from(rustSources())
+    abis.set(rustAbis)
+    crate.set(rustCrate)
+    ndk.set(androidComponents.sdkComponents.ndkDirectory)
+    outDir.set(layout.buildDirectory.dir("rust/jniLibs"))
+}
+
+val uniffiBindings = tasks.register<UniffiBindings>("uniffiBindings") {
+    sources.from(rustSources())
+    crate.set(rustCrate)
+    targetDir.set(File(rustWorkspace, "target"))
+    outDir.set(layout.buildDirectory.dir("generated/uniffi/kotlin"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoNdk, CargoNdk::outDir)
+        variant.sources.kotlin?.addGeneratedSourceDirectory(uniffiBindings, UniffiBindings::outDir)
+    }
+}
+
+dependencies {
+    // UniFFI's Kotlin bindings call the Rust library through JNA (Apache-2.0 / LGPL-2.1).
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+}

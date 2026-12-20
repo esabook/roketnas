@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+.cxx/
+
+# Release signing: never commit
+*.jks
+*.keystore
+keystore.properties
