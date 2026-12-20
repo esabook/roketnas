@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tunnel_core::net::{Flow, Verdict};
 
 use crate::hooks::UNKNOWN_UID;
+use crate::scheduler::Tier;
 
 /// Uids never blocked: the kernel and root (0), the system server (1000), the system DNS
 /// resolver (1051). Without them a blocked list could cut the phone off.
@@ -19,12 +20,27 @@ pub struct Rules {
     pub blocked: HashSet<i32>,
     /// Block flows whose app is not known as well.
     pub strict: bool,
+    /// Tiers for the scheduler (M5): every other app is Biasa.
+    pub utama: HashSet<i32>,
+    pub latar: HashSet<i32>,
 }
 
 impl Rules {
     /// Whether any flow could be blocked: only then do new flows wait for their app.
     pub fn active(&self) -> bool {
         self.strict || !self.blocked.is_empty()
+    }
+
+    /// The system's own traffic is Utama, as is what the owner put there; Latar only if put
+    /// there; everything else (an unknown app too) Biasa.
+    pub fn tier(&self, uid: i32) -> Tier {
+        if ALWAYS_ALLOWED.contains(&uid) || self.utama.contains(&uid) {
+            Tier::Utama
+        } else if self.latar.contains(&uid) {
+            Tier::Latar
+        } else {
+            Tier::Biasa
+        }
     }
 
     pub fn verdict(&self, uid: i32) -> Verdict {
@@ -84,5 +100,19 @@ mod tests {
         r.strict = true;
         assert_eq!(r.verdict(UNKNOWN_UID), Verdict::Reject);
         assert_eq!(r.verdict(1051), Verdict::Allow);
+    }
+
+    #[test]
+    fn tiers() {
+        let mut r = Rules::default();
+        r.utama.insert(10100);
+        r.latar.insert(10200);
+        r.latar.insert(1000);
+        assert_eq!(r.tier(10100), Tier::Utama);
+        assert_eq!(r.tier(10200), Tier::Latar);
+        assert_eq!(r.tier(10300), Tier::Biasa);
+        assert_eq!(r.tier(UNKNOWN_UID), Tier::Biasa);
+        assert_eq!(r.tier(1000), Tier::Utama, "the system is never held back");
+        assert!(!r.active(), "tiers alone hold no new flow");
     }
 }

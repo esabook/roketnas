@@ -16,6 +16,7 @@ import dev.roketnas.vpn.NpTunnel
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.BLOCK --es pkg com.android.chrome
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.UNBLOCK --es pkg com.android.chrome
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STRICT --ez on true
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.TIER --es pkg com.android.chrome --es tier latar
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STATUS
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.START
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STOP
@@ -33,6 +34,15 @@ class PolicyReceiver : BroadcastReceiver() {
                 else -> Policy.setBlocked(ctx, pkg, intent.action == "dev.roketnas.BLOCK")
             }
             "dev.roketnas.STRICT" -> Policy.setStrict(ctx, intent.getBooleanExtra("on", false))
+            "dev.roketnas.TIER" -> {
+                val tier = Tier.entries.find { it.name.equals(intent.getStringExtra("tier"), ignoreCase = true) }
+                when {
+                    pkg.isNullOrBlank() -> error = "pkg kosong"
+                    runCatching { ctx.packageManager.getPackageUid(pkg, 0) }.isFailure -> error = "paket tidak ditemukan: $pkg"
+                    tier == null -> error = "tier harus utama, biasa, atau latar"
+                    else -> Policy.setTier(ctx, pkg, tier)
+                }
+            }
             "dev.roketnas.STATUS" -> {}
             "dev.roketnas.START" -> error = when {
                 VpnService.prepare(ctx) != null -> "izin VPN belum diberikan"
@@ -48,6 +58,8 @@ class PolicyReceiver : BroadcastReceiver() {
         val json = buildString {
             append("{\"blocked\":[").append(p.blocked.sorted().joinToString(",") { "\"$it\"" }).append("]")
             append(",\"strict\":").append(p.strict)
+            append(",\"utama\":[").append(p.utama.sorted().joinToString(",") { "\"$it\"" }).append("]")
+            append(",\"latar\":[").append(p.latar.sorted().joinToString(",") { "\"$it\"" }).append("]")
             append(",\"running\":").append(PriorityVpnService.running.value)
             append(",\"flows_blocked\":").append(s.flowsBlocked)
             append(",\"link\":\"").append(s.link.name.lowercase()).append("\"")
@@ -59,6 +71,10 @@ class PolicyReceiver : BroadcastReceiver() {
             append(",\"conf_up\":").append(s.confUp)
             append(",\"queue_ms\":").append(s.queueMs)
             append(",\"base_rtt_ms\":").append(s.baseRttMs)
+            append(",\"target_down_kbit\":").append(s.targetDown.toLong() * 8 / 1000)
+            append(",\"target_up_kbit\":").append(s.targetUp.toLong() * 8 / 1000)
+            append(",\"udp_dropped_kb\":").append(s.udpDropped.toLong() / 1000)
+            append(",\"probe_queue_ms\":").append(s.probeQueueMs)
             if (error != null) append(",\"error\":\"").append(error.replace("\"", "'")).append("\"")
             append("}")
         }

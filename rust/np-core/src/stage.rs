@@ -59,6 +59,13 @@ impl PassThrough {
         let e = *crate::engine::lock(&c.estimate);
         (s.link, s.rate_down, s.rate_up, s.cap_down, s.cap_up) = (e.state, e.ewma_down, e.ewma_up, e.cap_down, e.cap_up);
         (s.conf_down, s.conf_up, s.queue_ms, s.base_rtt_ms) = (e.conf_down, e.conf_up, e.queue_ms, e.base_rtt_ms);
+        s.target_down = c.target_down.load(Ordering::Relaxed);
+        s.target_up = c.target_up.load(Ordering::Relaxed);
+        s.udp_dropped = c.udp_dropped.load(Ordering::Relaxed);
+        s.probe_queue_ms = match c.probe_queue_ms.load(Ordering::Relaxed) {
+            u64::MAX => -1,
+            ms => ms as i64,
+        };
         *crate::engine::lock(&self.shared.snapshot) = s;
     }
 }

@@ -83,9 +83,11 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     /** Gives the engine the policy as it is now (blocked apps, strict); at once while running. */
     fun applyPolicy() = withEngine {
         val p = Policy.load(vpn)
-        val uids = Policy.blockedUids(vpn)
-        it.setPolicy(uids, p.strict)
-        Log.i(TAG, "policy: ${uids.size} apps blocked, strict ${p.strict}")
+        val uids = Policy.uids(vpn, p.blocked)
+        val utama = Policy.uids(vpn, p.utama)
+        val latar = Policy.uids(vpn, p.latar)
+        it.setPolicy(uids, p.strict, utama, latar)
+        Log.i(TAG, "policy: ${uids.size} apps blocked, strict ${p.strict}, utama $utama, latar $latar")
     }
 
     /** Hands the TUN over to the engine (it closes it when it stops) and starts. */

@@ -10,9 +10,11 @@
 
 pub mod engine;
 pub mod estimator;
+pub mod scheduler;
 pub mod field;
 pub mod hooks;
 pub mod policy;
+pub mod probe;
 pub mod stage;
 
 uniffi::setup_scaffolding!();

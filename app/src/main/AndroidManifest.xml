@@ -63,6 +63,7 @@
                 <action android:name="dev.roketnas.UNBLOCK" />
                 <action android:name="dev.roketnas.STRICT" />
                 <action android:name="dev.roketnas.STATUS" />
+                <action android:name="dev.roketnas.TIER" />
                 <action android:name="dev.roketnas.START" />
                 <action android:name="dev.roketnas.STOP" />
             </intent-filter>

@@ -18,6 +18,9 @@
 //! Kotlin's reads).
 
 use crate::policy::{Policy, Rules, exempt};
+use crate::probe::{Protect, Prober};
+use crate::scheduler::{Lane, Scheduler, Tier};
+use std::net::IpAddr;
 use crate::estimator::Estimate;
 use crate::field::{ASKING_UID, Recorder, SAMPLE_EVERY_MS, SecondLog, tcp_info};
 use std::collections::HashMap;
@@ -76,6 +79,13 @@ pub struct Counters {
     pub estimate: Mutex<Estimate>,
     /// Bumped when the network under the tunnel changes: the estimator starts over.
     pub network: AtomicU64,
+    /// The scheduler's target rates (bytes/s, 0: not limiting), updated once a second, and
+    /// bytes of datagrams from servers it dropped.
+    pub target_down: AtomicU64,
+    pub target_up: AtomicU64,
+    pub udp_dropped: AtomicU64,
+    /// The queue as the last second's pings saw it, ms (`u64::MAX`: no ping answered lately).
+    pub probe_queue_ms: AtomicU64,
 }
 
 impl Counters {
@@ -109,6 +119,12 @@ struct Entry {
     /// the server may still acknowledge.
     acked: u64,
     uploading: bool,
+    /// Its app's tier (Biasa until the app is known).
+    tier: Tier,
+    /// The `SO_RCVBUF` set on its socket to hold a download back (0: the kernel's own), and
+    /// the RTT of its handshake (ms) that sizes it.
+    rcvbuf: usize,
+    rtt_ms: u32,
     /// Waiting for its app before tunnel-core lets it open.
     held: bool,
     /// Already told to tunnel-core as rejected.
@@ -147,6 +163,10 @@ pub struct CountingHooks {
     verdicts: Vec<(Flow, Verdict)>,
     /// [`Counters::network`] as last seen.
     network: u64,
+    sched: Scheduler,
+    prober: Prober,
+    /// The server of the last bulk (Biasa or Latar) bytes, and when: what the prober pings.
+    bulk_server: Option<(IpAddr, u64)>,
 }
 
 impl CountingHooks {
@@ -179,7 +199,16 @@ impl CountingHooks {
             seen: 0,
             verdicts: Vec::new(),
             network: 0,
+            sched: Scheduler::default(),
+            prober: Prober::new(None),
+            bulk_server: None,
         }
+    }
+
+    /// Pings go out through `protect`ed sockets to measure the queue (without, none).
+    pub fn with_prober(mut self, protect: Protect) -> Self {
+        self.prober = Prober::new(Some(protect));
+        self
     }
 
     /// Once a second, before the recorder moves on: what servers acknowledged since, for every
@@ -201,9 +230,26 @@ impl CountingHooks {
     }
 
     /// Hands a new estimate to [`Counters::estimate`] when a second was finished.
-    fn publish(&mut self) {
+    /// The scheduler hears of the second too.
+    fn publish(&mut self, now: u64) {
         if self.rec.take_rolled() {
-            *crate::engine::lock(&self.counters.estimate) = self.rec.estimate();
+            let e = self.rec.estimate();
+            *crate::engine::lock(&self.counters.estimate) = e;
+            let probed = self.prober.queue_ms(now);
+            self.counters.probe_queue_ms.store(probed.map_or(u64::MAX, u64::from), Ordering::Relaxed);
+            // Until a first cut the estimator's queue (nothing is held back, so the kernel's
+            // RTTs are about the link; the pings' lowest RTT may have a queue in it). After
+            // it, the pings' (the queue drained, so their lowest RTT is the link's).
+            let queue = |lane: &Lane| match lane.target() {
+                None => Some(e.queue_ms.max(probed.unwrap_or(0))),
+                Some(_) => probed,
+            };
+            let (down, up) = (queue(&self.sched.down), queue(&self.sched.up));
+            self.sched.down.second(e.rate_down, down, now);
+            self.sched.up.second(e.rate_up, up, now);
+            let rate = |t: Option<f64>| t.map_or(0, |t| t as u64);
+            self.counters.target_down.store(rate(self.sched.down.target()), Ordering::Relaxed);
+            self.counters.target_up.store(rate(self.sched.up.target()), Ordering::Relaxed);
         }
     }
 
@@ -222,6 +268,9 @@ impl CountingHooks {
     /// tunnel-core if it is not the default (an allowed open flow needs none).
     fn judge(&mut self, flow: &Flow, uid: i32) {
         let Some(e) = self.flows.get_mut(flow) else { return };
+        if !exempt(flow) {
+            e.tier = self.rules.tier(uid);
+        }
         let v = if exempt(flow) { Verdict::Allow } else { self.rules.verdict(uid) };
         if v == Verdict::Reject {
             if !e.rejected {
@@ -274,6 +323,37 @@ impl CountingHooks {
     #[cfg(test)]
     fn wait_for_answers(&mut self) {
         self.take_answers(true);
+    }
+}
+
+/// Smallest and largest receive buffer set on a held-back download.
+const MIN_RCVBUF: usize = 8 * 1024;
+const MAX_RCVBUF: usize = 512 * 1024;
+/// Given back to a download no longer held back (the kernel caps it at `rmem_max`).
+const FREE_RCVBUF: usize = 4 << 20;
+
+/// A download held back by its read budget still fills the link's queue if the kernel keeps
+/// taking (and acknowledging) the server's data into a buffer of megabytes. So its receive
+/// buffer is set to about two round trips (of its own handshake, plus 100 ms) at the target
+/// rate: the window the server sees
+/// then closes when we read slowly. Set again when the target moved by a fifth.
+fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, target: Option<f64>) {
+    let want = match target {
+        Some(t) => {
+            let rtt_s = (e.rtt_ms.max(50) + 100) as f64 / 1000.0;
+            ((t * rtt_s * 2.0) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF)
+        }
+        None if e.rcvbuf != 0 && e.rcvbuf != FREE_RCVBUF => FREE_RCVBUF,
+        None => return,
+    };
+    if e.rcvbuf != 0 && want * 4 < e.rcvbuf * 5 && want * 5 > e.rcvbuf * 4 {
+        return;
+    }
+    e.rcvbuf = want;
+    let v = want as libc::c_int;
+    // SAFETY: an int option on a socket tunnel-core keeps open while the flow is ours.
+    unsafe {
+        libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_RCVBUF, (&v as *const libc::c_int).cast(), 4);
     }
 }
 
@@ -350,6 +430,9 @@ impl FlowHooks for CountingHooks {
             next_rcv: 0,
             acked: 0,
             uploading: false,
+            tier: if exempt(flow) { Tier::Utama } else { Tier::Biasa },
+            rcvbuf: 0,
+            rtt_ms: 0,
             held,
             rejected: false,
         };
@@ -366,10 +449,15 @@ impl FlowHooks for CountingHooks {
         if network != self.network {
             self.network = network;
             self.rec.reset_estimator();
+            self.sched.reset();
+            self.prober.reset();
+            self.bulk_server = None;
         }
+        let server = self.bulk_server.filter(|&(_, at)| now < at + 2000).map(|s| s.0);
+        self.prober.turn(server, now);
         self.sweep_acked(now);
         self.rec.tick(now, &self.counters.seconds);
-        self.publish();
+        self.publish(now);
         if self.refresh_rules() {
             // Open flows of an app blocked now are reset; held ones wait for their answer.
             let known: Vec<(Flow, i32)> = self
@@ -390,7 +478,9 @@ impl FlowHooks for CountingHooks {
     fn on_connected(&mut self, flow: &Flow, fd: RawFd, _now: u64) {
         if let Some(e) = self.flows.get_mut(flow) {
             e.fd = Some(fd);
-            e.acked = tcp_info(fd).map_or(0, |t| t.bytes_acked);
+            let t = tcp_info(fd).unwrap_or_default();
+            e.acked = t.bytes_acked;
+            e.rtt_ms = t.min_rtt_us.max(t.rtt_us) / 1000;
         }
     }
 
@@ -405,6 +495,12 @@ impl FlowHooks for CountingHooks {
         let Some(e) = self.flows.get_mut(flow) else { return };
         let uid = e.uid();
         self.rec.bytes(now, uid, down, n, log);
+        let lane = if down { &mut self.sched.down } else { &mut self.sched.up };
+        lane.spend(e.tier, n, now);
+        if e.tier != Tier::Utama && n >= 1000 && self.prober.usable(&flow.remote.ip()) {
+            self.bulk_server = Some((flow.remote.ip(), now));
+            self.prober.seed(flow.remote.ip(), e.rtt_ms);
+        }
         if let Some(fd) = e.fd {
             if e.sent && now >= e.next_sample {
                 // It wrote since the last sample: its RTT is fresh, and what the server
@@ -438,7 +534,29 @@ impl FlowHooks for CountingHooks {
             }
             Owner::Asking { down: d, up: u } => *(if down { d } else { u }) += n,
         }
-        self.publish();
+        self.publish(now);
+    }
+
+    fn read_budget(&mut self, flow: &Flow, now: u64) -> usize {
+        let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
+        let budget = self.sched.down.budget(e.tier, now);
+        if let Some(fd) = e.fd {
+            hold_back_receive_buffer(e, fd, self.sched.down.target().filter(|_| e.tier != Tier::Utama));
+        }
+        budget
+    }
+
+    fn write_budget(&mut self, flow: &Flow, now: u64) -> usize {
+        let Some(e) = self.flows.get(flow) else { return usize::MAX };
+        self.sched.up.budget(e.tier, now)
+    }
+
+    fn on_dropped(&mut self, _flow: &Flow, n: usize, _now: u64) {
+        self.counters.udp_dropped.fetch_add(n as u64, Ordering::Relaxed);
+    }
+
+    fn wake_in_ms(&self, now: u64) -> Option<u64> {
+        self.sched.wake_in_ms(now)
     }
 
     fn on_close(&mut self, flow: &Flow) {
@@ -582,7 +700,7 @@ mod tests {
 
     fn policy(blocked: &[i32], strict: bool) -> Arc<Policy> {
         let p = Arc::new(Policy::default());
-        p.set(Rules { blocked: blocked.iter().copied().collect(), strict });
+        p.set(Rules { blocked: blocked.iter().copied().collect(), strict, ..Rules::default() });
         p
     }
 
@@ -628,10 +746,10 @@ mod tests {
         assert_eq!(h.on_open(&f, 0), Verdict::Allow, "nothing blocked: no waiting");
         h.wait_for_answers();
         assert!(verdicts(&mut h).is_empty());
-        p.set(Rules { blocked: [10100].into(), strict: false });
+        p.set(Rules { blocked: [10100].into(), ..Rules::default() });
         assert_eq!(verdicts(&mut h), [(f, Verdict::Reject)]);
         assert!(verdicts(&mut h).is_empty());
-        p.set(Rules { blocked: [10100, 10200].into(), strict: false });
+        p.set(Rules { blocked: [10100, 10200].into(), ..Rules::default() });
         assert!(verdicts(&mut h).is_empty(), "not twice");
         assert_eq!(c.flows_blocked.load(Ordering::Relaxed), 1);
     }

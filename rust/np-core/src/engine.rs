@@ -97,6 +97,13 @@ pub struct Snapshot {
     pub conf_up: u8,
     pub queue_ms: u32,
     pub base_rtt_ms: u32,
+    /// The scheduler (M5): target rates in bytes/s (0: not limiting), and bytes of datagrams
+    /// from servers it dropped.
+    pub target_down: u64,
+    pub target_up: u64,
+    pub udp_dropped: u64,
+    /// The queue as pings saw it in the last second (ms), -1: not probing.
+    pub probe_queue_ms: i64,
 }
 
 /// One app's traffic since the tunnel started.
@@ -180,16 +187,24 @@ impl NpEngine {
         let waker = Arc::new(Waker::new()?);
         let w = waker.clone();
         let wake: Wake = Box::new(move || w.wake());
-        let hooks = CountingHooks::with_policy(counters.clone(), Some(resolve), self.policy.clone(), Some(wake));
+        let p = protector.clone();
+        let hooks = CountingHooks::with_policy(counters.clone(), Some(resolve), self.policy.clone(), Some(wake))
+            .with_prober(Box::new(move |fd| p.protect(fd)));
         let stack = Stack::with_hooks(Box::new(move |fd| protector.protect(fd)), hooks);
         self.start_with(tun, stack, counters, waker)
     }
 
-    /// Which apps may use the network: `blocked` uids are refused (TCP gets an RST, UDP is
-    /// dropped), and with `strict` flows whose app is unknown too. DNS and the system (uids 0,
-    /// 1000, 1051) always pass. Applies at once, to open flows as well; kept across starts.
-    pub fn set_policy(&self, blocked: Vec<i32>, strict: bool) {
-        self.policy.set(Rules { blocked: blocked.into_iter().collect(), strict });
+    /// Which apps may use the network: `blocked` uids are refused (TCP gets an RST, UDP an
+    /// ICMP unreachable), and with `strict` flows whose app is unknown too. DNS and the system
+    /// (uids 0, 1000, 1051) always pass. `utama` and `latar` are the scheduler's tiers (M5);
+    /// every other app is Biasa. Applies at once, to open flows as well; kept across starts.
+    pub fn set_policy(&self, blocked: Vec<i32>, strict: bool, utama: Vec<i32>, latar: Vec<i32>) {
+        self.policy.set(Rules {
+            blocked: blocked.into_iter().collect(),
+            strict,
+            utama: utama.into_iter().collect(),
+            latar: latar.into_iter().collect(),
+        });
         if let Some(s) = lock(&self.shared).as_ref() {
             s.waker.wake();
         }
@@ -439,7 +454,7 @@ mod tests {
         let resolve: Resolve = Box::new(move |f: &Flow| {
             if f.app.to_string() == "10.111.222.1:40100" && f.remote == to { 10123 } else { -1 }
         });
-        e.set_policy(blocked.to_vec(), false);
+        e.set_policy(blocked.to_vec(), false, vec![], vec![]);
         let w = waker();
         let w2 = w.clone();
         let wake: Wake = Box::new(move || w2.wake());
@@ -524,7 +539,7 @@ mod tests {
         let (app, tun) = tun_pair();
         let counters = Arc::new(Counters::default());
         let e = NpEngine::new();
-        e.set_policy(vec![10123], false);
+        e.set_policy(vec![10123], false, vec![], vec![]);
         let w = waker();
         let w2 = w.clone();
         let resolve: Resolve = Box::new(|_| {

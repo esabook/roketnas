@@ -5,16 +5,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Which apps may use the network (M3), kept by package name (uids are looked up when the policy
- * is applied). Blocked apps get their connections refused at once; strict also refuses flows
- * whose app is unknown. DNS and the system always pass (np-core `policy.rs`).
+ * Which apps may use the network (M3) and in which tier (M5), kept by package name (uids are
+ * looked up when the policy is applied). Blocked apps get their connections refused at once;
+ * strict also refuses flows whose app is unknown. DNS and the system always pass and are
+ * always Utama (np-core `policy.rs`). Apps in neither tier set are Biasa.
  */
-data class PolicyState(val blocked: Set<String> = emptySet(), val strict: Boolean = false)
+data class PolicyState(
+    val blocked: Set<String> = emptySet(),
+    val strict: Boolean = false,
+    val utama: Set<String> = emptySet(),
+    val latar: Set<String> = emptySet(),
+)
+
+enum class Tier { UTAMA, BIASA, LATAR }
 
 object Policy {
     private const val PREFS = "kebijakan"
     private const val BLOCKED = "diblokir"
     private const val STRICT = "ketat"
+    private const val UTAMA = "utama"
+    private const val LATAR = "latar"
 
     private val _state = MutableStateFlow(PolicyState())
     val state: StateFlow<PolicyState> = _state
@@ -28,7 +38,8 @@ object Policy {
     fun load(ctx: Context): PolicyState {
         if (!loaded) {
             val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            _state.value = PolicyState(p.getStringSet(BLOCKED, emptySet())!!.toSet(), p.getBoolean(STRICT, false))
+            fun set(key: String) = p.getStringSet(key, emptySet())!!.toSet()
+            _state.value = PolicyState(set(BLOCKED), p.getBoolean(STRICT, false), set(UTAMA), set(LATAR))
             loaded = true
         }
         return _state.value
@@ -40,18 +51,32 @@ object Policy {
 
     fun setStrict(ctx: Context, strict: Boolean) = update(ctx) { it.copy(strict = strict) }
 
+    fun setTier(ctx: Context, pkg: String, tier: Tier) = update(ctx) {
+        it.copy(
+            utama = if (tier == Tier.UTAMA) it.utama + pkg else it.utama - pkg,
+            latar = if (tier == Tier.LATAR) it.latar + pkg else it.latar - pkg,
+        )
+    }
+
+    fun tierOf(s: PolicyState, pkg: String) = when (pkg) {
+        in s.utama -> Tier.UTAMA
+        in s.latar -> Tier.LATAR
+        else -> Tier.BIASA
+    }
+
     private fun update(ctx: Context, change: (PolicyState) -> PolicyState) {
         synchronized(this) {
             val s = change(load(ctx))
             _state.value = s
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putStringSet(BLOCKED, s.blocked).putBoolean(STRICT, s.strict).apply()
+                .putStringSet(BLOCKED, s.blocked).putBoolean(STRICT, s.strict)
+                .putStringSet(UTAMA, s.utama).putStringSet(LATAR, s.latar).apply()
         }
         onChange?.invoke()
     }
 
-    /** The blocked apps' uids; packages no longer installed are left out. */
-    fun blockedUids(ctx: Context): List<Int> = load(ctx).blocked.mapNotNull { pkg ->
+    /** The packages' uids; packages no longer installed are left out. */
+    fun uids(ctx: Context, pkgs: Set<String>): List<Int> = pkgs.mapNotNull { pkg ->
         runCatching { ctx.packageManager.getPackageUid(pkg, 0) }.getOrNull()
     }.distinct()
 }
