@@ -37,9 +37,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   2,1 dtk → 210 ms (81%). Sisa (p90 ledakan awal, profil lain, QUIC) di baris M5 PLAN §3.
 - Android lama siap tapi belum dipakai: `procnet.rs` (`/proc/net`, `NpEngine::set_proc_net` otomatis
   < Android 10), `TCP_INFO` kernel < 4.6. `minSdk` masih 29 (keputusan terbuka no. 8).
-- M6 sebagian: chip tier + saran tier, jeda saat panggilan, watchdog, panduan baterai per merek, halaman
+- M6 sebagian: kartu Mode Komunikasi (satu tombol, saran tier saat nyala pertama), chip tier, jeda saat panggilan, watchdog, panduan baterai per merek, halaman
   Bantuan; adb `CALLPAUSE`, `WATCHDOG`. Diuji di emulator saja. Rincian baris M6 PLAN §3.
-- **Berikutnya:** sisa M6 (Mode Komunikasi, tier otomatis, meter ping), uji fitur M6 di HP.
+- **Berikutnya:** sisa M6 (tier otomatis menurut aplikasi di layar, meter ping, onboarding), uji fitur M6 di HP.
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan

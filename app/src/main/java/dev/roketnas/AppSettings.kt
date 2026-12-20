@@ -9,6 +9,7 @@ object AppSettings {
     private const val PREFS = "pengaturan"
     private const val PAUSE_ON_CALL = "jeda_saat_panggilan"
     private const val WANT_ON = "ingin_menyala"
+    private const val SUGGESTED = "saran_diterapkan"
 
     private val _pauseOnCall = MutableStateFlow(false)
     /**
@@ -39,6 +40,17 @@ object AppSettings {
         _pauseOnCall.value = on
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(PAUSE_ON_CALL, on).apply()
         if (PriorityVpnService.active.value) PriorityVpnService.settingsChanged(ctx)
+    }
+
+    /**
+     * The first time Mode Komunikasi is turned on, the suggested tiers are applied ([Policy.applySuggestions]):
+     * a new user gets them without setting anything. Once only, so a user's later changes stay.
+     */
+    fun takeFirstStart(ctx: Context): Boolean {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (p.getBoolean(SUGGESTED, false)) return false
+        p.edit().putBoolean(SUGGESTED, true).apply()
+        return true
     }
 
     fun setWantOn(ctx: Context, on: Boolean) {

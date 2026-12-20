@@ -139,36 +139,23 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, onHelp: () -> Unit) {
                 )
                 androidx.compose.material3.TextButton(onClick = onHelp) { Text("Bantuan") }
             }
-            Spacer(Modifier.size(4.dp))
-            Text(
-                "Tahap uji: saat jaringan penuh, aplikasi diatur menurut tier-nya (Utama, Biasa, Latar). Aplikasi juga bisa diblokir.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        }
+        item {
+            ModeCard(running, active, paused, error, stats, policy, onStart = {
+                if (AppSettings.takeFirstStart(ctx)) Policy.applySuggestions(ctx)
+                onStart()
+            }, onStop = onStop)
         }
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        when {
-                            paused -> "Dijeda selama panggilan telepon"
-                            running -> "Aktif"
-                            else -> "Mati"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    if (running || active) {
-                        OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Matikan") }
-                    } else {
-                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Nyalakan") }
-                    }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    Text("Pengaturan", style = MaterialTheme.typography.titleMedium)
                     CallPauseRow(active)
                     KeepAliveRow()
-                    if (stats.packetsIn > 0uL || running) StatsTable(stats)
                 }
             }
         }
+        if (stats.packetsIn > 0uL || running) item { DetailsCard(stats) }
         item { FieldCard(running) }
         item {
             Text("Aplikasi", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
@@ -316,6 +303,72 @@ private fun CallPauseRow(active: Boolean) {
                 ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED
             if (needAsk) ask.launch(Manifest.permission.READ_PHONE_STATE) else AppSettings.setPauseOnCall(ctx, want)
         })
+    }
+}
+
+/**
+ * Mode Komunikasi: the one switch (RISET §4 Usable). The first start also applies the suggested
+ * tiers, so a new user sets nothing. While on, it says in plain words what is going on.
+ */
+@Composable
+private fun ModeCard(
+    running: Boolean, active: Boolean, paused: Boolean, error: String?, stats: Snapshot, policy: PolicyState,
+    onStart: () -> Unit, onStop: () -> Unit,
+) {
+    val on = running || active
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = if (on) androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+        ) else androidx.compose.material3.CardDefaults.cardColors(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Mode Komunikasi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                when {
+                    paused -> "Dijeda selama panggilan telepon. Menyala lagi setelah selesai."
+                    running -> modeSummary(stats, policy)
+                    else -> "Saat jaringan lambat, chat, telepon, dan game didahulukan; unduhan dan pembaruan " +
+                        "di latar menunggu giliran."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (on) {
+                OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Matikan") }
+            } else {
+                Button(onClick = onStart, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text("Nyalakan Mode Komunikasi", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** What the mode is doing now, in a sentence or two. */
+private fun modeSummary(s: Snapshot, p: PolicyState): String {
+    val tiers = "${p.utama.size} aplikasi didahulukan, ${p.latar.size} di Latar."
+    val link = when (s.link) {
+        LinkState.IDLE -> "Jaringan sedang sepi."
+        LinkState.ACTIVE -> "Jaringan lancar."
+        LinkState.CONGESTED -> "Jaringan padat: aplikasi Latar dan Biasa sedang ditahan."
+    }
+    val limit = if (s.targetDown > 0uL) " Batas unduh sekarang ${kbit(s.targetDown)}." else ""
+    return "Aktif. $tiers $link$limit"
+}
+
+/** The numbers behind the mode, folded until asked for. */
+@Composable
+private fun DetailsCard(stats: Snapshot) {
+    var open by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Rincian", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { open = !open }) { Text(if (open) "Tutup" else "Lihat") }
+            }
+            if (open) StatsTable(stats)
+        }
     }
 }
 
