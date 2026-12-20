@@ -75,6 +75,10 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
   `policy: ... lifted <paket> to <TIER>` tiap kali berganti.
 - Ping saat sibuk (M6): STATUS `busy_ping_ms` (median ping probe detik terakhir; -1 = tidak ada unduhan Biasa/Latar),
   `meter_busy_ms`/`meter_idle_ms` (median semenit terakhir dan ping saat sepi, seperti di layar).
+- Tetap menyala (M6): STATUS `kills`/`killed_at` (dibunuh sistem, dicatat saat proses baru menemukan penanda
+  tunnel hidup), `kill_unseen` (kartu tampil), `keepalive_shown`, `autostart` (appop 10008 Xiaomi; null = tidak
+  terbaca). Tiru pembunuhan: tunggu > 1 mnt setelah START (detak), `adb shell am force-stop dev.roketnas`,
+  set appop 10008 lagi, buka aplikasi. Log `KeepAlive`.
 - Watchdog (M6): `adb shell am broadcast -p dev.roketnas -a dev.roketnas.WATCHDOG` memeriksa sekarang dan
   menyalakan lagi bila perlu. STATUS: `want_on` (pengguna ingin menyala), `watchdog` (hasil pemeriksaan
   terakhir: jalan, dinyalakan, tidak diminta, izin VPN hilang, dilarang sistem), `battery_exempt`.

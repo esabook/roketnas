@@ -95,6 +95,8 @@ class PriorityVpnService : VpnService() {
             // a call the tunnel stays closed: it comes back when the call ends.
             // null: restarted by the system (always-on VPN), bring the tunnel back.
             ACTION_START, null -> {
+                // Restarted by the system after it killed us: tell, once a day.
+                if (intent == null && KeepAlive.noticeKill(this, "dimulai ulang sistem")) KeepAlive.notifyKilled(this)
                 goForeground()
                 _active.value = true
                 if (!_pausedForCall.value && !startTunnel()) {
@@ -148,6 +150,7 @@ class PriorityVpnService : VpnService() {
         Log.i(TAG, "tunnel up, network IPv6: $ipv6")
         _lastError.value = null
         _running.value = true
+        KeepAlive.up(this)
         watchNetwork()
         return true
     }
@@ -166,6 +169,7 @@ class PriorityVpnService : VpnService() {
     }
 
     private fun exit() {
+        KeepAlive.down(this)
         calls?.stop()
         calls = null
         _callWatch.value = false

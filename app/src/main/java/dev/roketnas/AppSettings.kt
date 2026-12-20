@@ -75,6 +75,10 @@ object AppSettings {
         return true
     }
 
+    /** Mode Komunikasi was turned on at least once (the keep-alive steps are shown from then). */
+    fun startedOnce(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(SUGGESTED, false)
+
     fun setWantOn(ctx: Context, on: Boolean) {
         load(ctx)
         if (_wantOn.value == on) return

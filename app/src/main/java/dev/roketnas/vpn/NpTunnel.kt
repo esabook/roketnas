@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import dev.roketnas.AppSettings
+import dev.roketnas.KeepAlive
 import dev.roketnas.Policy
 import dev.roketnas.PolicyState
 import dev.roketnas.Tier
@@ -211,6 +212,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
                 }
                 field.write(seconds)
                 BusyPing.follow(this, _stats.value)
+                KeepAlive.up(vpn)
                 val now = System.currentTimeMillis()
                 if (now - lastLog >= LOG_EVERY_MS) {
                     lastLog = now

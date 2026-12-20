@@ -106,6 +106,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // A kill since the last look is noticed here too, and the tunnel comes back.
+        AppSettings.load(this)
+        if (AppSettings.wantOn.value) Watchdog.check(this, "buka", quiet = true)
+        KeepAlive.load(this)
+    }
+
     private fun startVpn() {
         val ask = VpnService.prepare(this)
         if (ask == null) PriorityVpnService.start(this) else askVpn.launch(ask)
@@ -149,6 +157,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, onHelp: () -> Unit) {
                 onStart()
             }, onStop = onStop)
         }
+        item { KeepAliveCard(on = running || active) }
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,23 +237,110 @@ private fun KeepAliveRow() {
 /** The steps for this phone's maker, folded until asked for. */
 @Composable
 private fun BatteryGuideBox() {
-    val ctx = LocalContext.current
     val guide = remember { BatteryGuide.forThisPhone() }
     var open by remember { mutableStateOf(false) }
     androidx.compose.material3.TextButton(onClick = { open = !open }) {
         Text(if (open) "Tutup panduan ${guide.brand}" else "Panduan untuk ${guide.brand}")
     }
-    if (!open) return
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    if (open) KeepAliveSteps(guide)
+}
+
+/**
+ * Onboarding against phones that kill background apps (RISET §4 Usable no. 5): after the first
+ * start until the user is done or puts it aside, and again each time the system killed Roketnas
+ * ([KeepAlive]).
+ */
+@Composable
+private fun KeepAliveCard(on: Boolean) {
+    val ctx = LocalContext.current
+    val guide = remember { BatteryGuide.forThisPhone() }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { KeepAlive.load(ctx) } }
+    val st by KeepAlive.state.collectAsStateWithLifecycle()
+    var started by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(on) {
+        started = AppSettings.startedOnce(ctx)
+        onPauseOrDispose { }
+    }
+    if (!st.killUnseen && (st.shown || !started)) return
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = if (st.killUnseen) androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+        ) else androidx.compose.material3.CardDefaults.cardColors(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Agar Roketnas tetap menyala", style = MaterialTheme.typography.titleMedium)
+            if (st.killUnseen) {
+                val at = java.text.SimpleDateFormat("d MMM, HH.mm", java.util.Locale.forLanguageTag("id"))
+                    .format(java.util.Date(st.killedAt))
+                Text(
+                    "Sistem HP mematikan Roketnas sekitar $at" +
+                        (if (st.kills > 1) " (sudah ${st.kills} kali)" else "") +
+                        (if (on) ". Roketnas sudah menyala lagi." else ".") +
+                        " Langkah di bawah mencegahnya terulang.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                Text(
+                    "HP ${guide.brand.substringBefore(" (")} bisa mematikan aplikasi di latar untuk menghemat " +
+                        "baterai, dan Mode Komunikasi ikut mati. Lakukan langkah ini sekali:",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            KeepAliveSteps(guide)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { KeepAlive.putAside(ctx) }) { Text("Selesai") }
+                androidx.compose.material3.TextButton(onClick = { KeepAlive.putAside(ctx) }) { Text("Nanti") }
+            }
+        }
+    }
+}
+
+/**
+ * The guide's steps with what is done: read from the system where it tells (the battery
+ * exemption; autostart on Xiaomi), else a tick box. Each step opens the right screen.
+ */
+@Composable
+private fun KeepAliveSteps(guide: BatteryGuide) {
+    val ctx = LocalContext.current
+    val st by KeepAlive.state.collectAsStateWithLifecycle()
+    // Read again when the user comes back from the settings.
+    var turn by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        turn++
+        onPauseOrDispose { }
+    }
+    val small = MaterialTheme.typography.bodySmall
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            "Nama menu bisa sedikit berbeda menurut versi sistem. Biasanya:",
-            style = MaterialTheme.typography.bodySmall,
+            "Nama menu bisa sedikit berbeda menurut versi sistem.",
+            style = small,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         guide.steps.forEachIndexed { i, step ->
-            Text("${i + 1}. $step", style = MaterialTheme.typography.bodySmall)
+            val (done, readable) = remember(turn, st.ticked) { KeepAlive.done(ctx, guide, i) to KeepAlive.readable(ctx, guide, i) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (readable) {
+                    Text(
+                        if (done == true) "✓" else "${i + 1}",
+                        modifier = Modifier.width(48.dp).padding(start = 14.dp),
+                        color = if (done == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    androidx.compose.material3.Checkbox(checked = done == true, onCheckedChange = { KeepAlive.tick(ctx, i, it) })
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(step.text, style = small)
+                    if (readable && done != true) Text("Belum", style = small, color = MaterialTheme.colorScheme.error)
+                }
+                if (done != true && step.kind != BatteryGuide.Kind.RECENTS) {
+                    androidx.compose.material3.TextButton(onClick = {
+                        if (step.kind == BatteryGuide.Kind.BATTERY) askBatteryExemption(ctx) else guide.open(ctx)
+                    }) { Text("Buka") }
+                }
+            }
         }
-        OutlinedButton(onClick = { guide.open(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("Buka pengaturan") }
         if (guide.site.isNotEmpty()) {
             androidx.compose.material3.TextButton(onClick = {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guide.url))) }

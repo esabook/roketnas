@@ -19,13 +19,23 @@ data class BatteryGuide(
     /** The maker's name as shown, and its page on dontkillmyapp.com. */
     val brand: String,
     val site: String,
-    val steps: List<String>,
+    val steps: List<Step>,
     val screens: List<ComponentName> = emptyList(),
 ) {
+    /**
+     * What a step does decides whether its state can be read ([KeepAlive.done]): Android's
+     * battery exemption (not MIUI's own saver), the maker's autostart on Xiaomi; the rest the
+     * user ticks. A BATTERY step opens Android's request, which HyperOS turns into its own
+     * battery saver page for the app.
+     */
+    enum class Kind { AUTOSTART, BATTERY, RECENTS, OTHER }
+
+    data class Step(val text: String, val kind: Kind)
+
     val url get() = "https://dontkillmyapp.com/$site"
 
     companion object {
-        private val LOCK_RECENT = "Di daftar aplikasi terbaru, kunci Roketnas (tekan lama atau geser ke bawah, lalu ikon gembok)."
+        private val LOCK_RECENT = Step("Di daftar aplikasi terbaru, kunci Roketnas (tekan lama atau geser ke bawah, lalu ikon gembok).", Kind.RECENTS)
 
         /** The guide for this phone's maker. */
         fun forThisPhone(): BatteryGuide = forMaker(Build.MANUFACTURER.orEmpty())
@@ -35,8 +45,8 @@ data class BatteryGuide(
             "xiaomi", "redmi", "poco" -> BatteryGuide(
                 "Xiaomi / Redmi / POCO (MIUI, HyperOS)", "xiaomi",
                 listOf(
-                    "Nyalakan Mulai otomatis (Autostart) untuk Roketnas.",
-                    "Info aplikasi › Penghemat baterai: pilih Tanpa batasan.",
+                    Step("Nyalakan Mulai otomatis (Autostart) untuk Roketnas.", Kind.AUTOSTART),
+                    Step("Info aplikasi › Penghemat baterai: pilih Tanpa batasan.", Kind.BATTERY),
                     LOCK_RECENT,
                 ),
                 listOf(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
@@ -44,16 +54,16 @@ data class BatteryGuide(
             "samsung" -> BatteryGuide(
                 "Samsung (One UI)", "samsung",
                 listOf(
-                    "Info aplikasi › Baterai: pilih Tidak dibatasi.",
-                    "Pengaturan › Baterai › Batas penggunaan latar belakang: pastikan Roketnas tidak ada di " +
-                        "Aplikasi tidur atau Aplikasi tidur nyenyak, dan tambahkan ke Aplikasi yang tidak pernah tidur.",
+                    Step("Info aplikasi › Baterai: pilih Tidak dibatasi.", Kind.BATTERY),
+                    Step("Pengaturan › Baterai › Batas penggunaan latar belakang: pastikan Roketnas tidak ada di " +
+                        "Aplikasi tidur atau Aplikasi tidur nyenyak, dan tambahkan ke Aplikasi yang tidak pernah tidur.", Kind.OTHER),
                 ),
             )
             "oppo", "realme", "oneplus" -> BatteryGuide(
                 "Oppo / Realme / OnePlus (ColorOS)", "oppo",
                 listOf(
-                    "Izinkan Mulai otomatis (Auto launch) untuk Roketnas.",
-                    "Info aplikasi › Penggunaan baterai: izinkan aktivitas latar belakang dan nonaktifkan optimasi.",
+                    Step("Izinkan Mulai otomatis (Auto launch) untuk Roketnas.", Kind.AUTOSTART),
+                    Step("Info aplikasi › Penggunaan baterai: izinkan aktivitas latar belakang dan nonaktifkan optimasi.", Kind.BATTERY),
                     LOCK_RECENT,
                 ),
                 listOf(
@@ -65,8 +75,8 @@ data class BatteryGuide(
             "vivo", "iqoo" -> BatteryGuide(
                 "Vivo / iQOO (Funtouch, OriginOS)", "vivo",
                 listOf(
-                    "Izinkan Mulai otomatis untuk Roketnas.",
-                    "Baterai › Konsumsi daya latar belakang tinggi: izinkan Roketnas.",
+                    Step("Izinkan Mulai otomatis untuk Roketnas.", Kind.AUTOSTART),
+                    Step("Baterai › Konsumsi daya latar belakang tinggi: izinkan Roketnas.", Kind.OTHER),
                     LOCK_RECENT,
                 ),
                 listOf(
@@ -77,8 +87,8 @@ data class BatteryGuide(
             "huawei", "honor" -> BatteryGuide(
                 "Huawei / Honor (EMUI, MagicOS)", "huawei",
                 listOf(
-                    "Baterai › Peluncuran aplikasi: matikan Kelola otomatis untuk Roketnas, lalu nyalakan " +
-                        "ketiganya (mulai otomatis, mulai sekunder, jalan di latar).",
+                    Step("Baterai › Peluncuran aplikasi: matikan Kelola otomatis untuk Roketnas, lalu nyalakan " +
+                        "ketiganya (mulai otomatis, mulai sekunder, jalan di latar).", Kind.AUTOSTART),
                     LOCK_RECENT,
                 ),
                 listOf(
@@ -89,8 +99,8 @@ data class BatteryGuide(
             "infinix", "tecno", "itel", "transsion" -> BatteryGuide(
                 "Infinix / Tecno / itel (XOS, HiOS)", "tecno",
                 listOf(
-                    "Phone Master › Kelola mulai otomatis (Auto-start): izinkan Roketnas.",
-                    "Info aplikasi › Baterai: jangan batasi atau optimalkan Roketnas.",
+                    Step("Phone Master › Kelola mulai otomatis (Auto-start): izinkan Roketnas.", Kind.AUTOSTART),
+                    Step("Info aplikasi › Baterai: jangan batasi atau optimalkan Roketnas.", Kind.BATTERY),
                     LOCK_RECENT,
                 ),
                 listOf(ComponentName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity")),
@@ -98,16 +108,16 @@ data class BatteryGuide(
             "asus" -> BatteryGuide(
                 "Asus", "asus",
                 listOf(
-                    "Mobile Manager › Pengelola mulai otomatis: izinkan Roketnas.",
-                    "Info aplikasi › Baterai: jangan optimalkan.",
+                    Step("Mobile Manager › Pengelola mulai otomatis: izinkan Roketnas.", Kind.AUTOSTART),
+                    Step("Info aplikasi › Baterai: jangan optimalkan.", Kind.BATTERY),
                 ),
                 listOf(ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity")),
             )
             else -> BatteryGuide(
                 maker.replaceFirstChar { it.uppercase() }.ifBlank { "HP ini" }, "",
                 listOf(
-                    "Info aplikasi › Baterai: pilih Tidak dibatasi atau jangan optimalkan.",
-                    "Bila ada menu Mulai otomatis atau Peluncuran aplikasi, izinkan Roketnas.",
+                    Step("Info aplikasi › Baterai: pilih Tidak dibatasi atau jangan optimalkan.", Kind.BATTERY),
+                    Step("Bila ada menu Mulai otomatis atau Peluncuran aplikasi, izinkan Roketnas.", Kind.AUTOSTART),
                 ),
             )
         }

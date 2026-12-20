@@ -58,9 +58,13 @@ object Watchdog {
     var lastCheck: String = "belum"
         private set
 
-    /** Starts the service again if it should run and does not. */
-    fun check(ctx: Context, why: String) {
+    /**
+     * Starts the service again if it should run and does not. A kill found on the way is
+     * recorded ([KeepAlive]), and told in a notification unless the app is on screen ([quiet]).
+     */
+    fun check(ctx: Context, why: String, quiet: Boolean = false) {
         AppSettings.load(ctx)
+        if (KeepAlive.noticeKill(ctx, why) && !quiet) KeepAlive.notifyKilled(ctx)
         lastCheck = when {
             !AppSettings.wantOn.value -> { cancel(ctx); "tidak diminta" }
             PriorityVpnService.active.value -> "jalan"

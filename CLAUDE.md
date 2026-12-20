@@ -44,7 +44,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M6 meter "ping saat sibuk" (`vpn/BusyPing.kt`, Snapshot `busy_ping_ms`), diuji di HP 256 kbit. Uji A/B
   "tanpa Roketnas" di HP dibuang (antrean tanpa Roketnas menumpuk ±0,3 dtk/dtk, terlalu lama untuk uji);
   angkanya di Bantuan.
-- **Berikutnya:** onboarding HyperOS/MIUI, uji fitur M6 lain di HP.
+- M6 onboarding "Agar Roketnas tetap menyala" (`KeepAlive.kt`): langkah per merek bercentang, deteksi
+  dibunuh sistem (kartu + notifikasi muncul lagi). Diuji di HP dengan `am force-stop`.
+- **Berikutnya:** uji pembunuhan sungguhan (layar mati 30+ mnt, pembersih memori HyperOS), aplikasi yang sedang
+  ditahan di layar, sisa M5.
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan
@@ -96,6 +99,11 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - Setelah `adb install -r`, HyperOS bisa mengembalikan appop 10008 ke `ignore` beberapa detik kemudian:
   set lagi tepat sebelum START, dan cek `running:true` di jawabannya.
 - Commit diakhiri baris `Co-Authored-By` sesuai instruksi sesi.
+- HyperOS: "Tanpa batasan" di penghemat baterai bukan pengecualian baterai Android
+  (`isIgnoringBatteryOptimizations` tetap false); `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` membuka halaman
+  penghemat baterai MIUI. Mulai otomatis terbaca lewat `checkOpNoThrow(10008, ...)` (reflection).
+- HyperOS mengirim `BOOT_COMPLETED` ke aplikasi yang di-force-stop saat dijalankan lagi, tanpa reboot:
+  bandingkan dengan `elapsedRealtime`, jangan percaya aksinya.
 - Emulator: `-netspeed` tidak berlaku (emulator 37) dan slirp memutus TCP, jadi pembatas di host tidak
   terlihat oleh guest. Kernel guest tanpa netem/ifb: pakai namespace BTS di dalam emulator. netd kadang
   membangun ulang tabel `wlan0` dan rute BTS hilang: cek `ip route get 10.0.2.2` (harus `vd0` atau `tun0`).
