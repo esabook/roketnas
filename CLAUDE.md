@@ -55,11 +55,14 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   toggle iOS, segmen Utama|Biasa|Latar|Blokir per aplikasi. Diuji di HP (terang dan gelap).
 - M5 ledakan awal: unduhan Latar sebelum ada target mulai dengan jendela 16 KB yang tumbuh selama antrean
   rendah. Emulator 256 kbit: p90 1,6 dtk → 153 ms. Uji A/B: `tools/bench.py` (rincian PLAN M5).
-- **Berikutnya:** (1) ukur ulang M5 dengan `tools/bench.py` setelah perbaikan `SO_RCVBUF` (`c54cd0f`; angka
-  di PLAN M5 dari sebelum perbaikan), (2) unggah EDGE (ping 2,5 dtk dengan Roketnas), (3) uji pembunuhan
-  sungguhan (layar mati 30+ mnt, pembersih memori HyperOS), (4) label "ditahan" kini menandai semua flow
-  Biasa/Latar saat ada target, bukan hanya yang anggarannya habis (temuan review), (5) testbed: laju unggah
-  BTS terbaca ±1,5× profil.
+- M5/M6 (2026-12-21): matriks bench diukur ulang (angka di PLAN M5). Unggah di-pace kernel
+  (`SO_MAX_PACING_RATE`: target × 1,25; sebelum target satu ramp Latar 8 KB/dtk × 1,5): EDGE unggah
+  median 2,5 → 0,9 dtk. Label "ditahan" kini hanya bila anggaran flow habis. "1,5×" testbed = salah ukur
+  `bench.py`, sudah diperbaiki. Ide QoS yang bisa disetel (HTB/PCQ/fq_codel...) di PLAN §7.1.
+- **Berikutnya:** (1) ledakan awal unduhan mundur (256 p90 153 → 759 ms) sejak `SO_RCVBUF` tidak lagi
+  sebelum `connect()`, (2) unggah EDGE/256 p90 masih 2–3 dtk: tulisan pertama sebelum aplikasi dikenal
+  tidak di-pace, dan potongan pertama terlambat, (3) uji pembunuhan sungguhan di HP (dilewati), (4) uji
+  pacing di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan

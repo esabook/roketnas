@@ -77,6 +77,20 @@ def load_cmd():
     sys.exit("load: down | up | down4")
 
 
+def drain():
+    """Waits until the BTS carries nothing more: a stopped upload without Roketnas leaves
+    megabytes in its send buffer that still go out after it, and a ping behind them waits
+    for seconds (the path check would fail, the next run would start with a full queue)."""
+    last = None
+    for _ in range(120):
+        now = bts_bytes()
+        if now == last:
+            return
+        last = now
+        time.sleep(1)
+    sys.exit("the BTS keeps carrying traffic after the load stopped")
+
+
 def path_ok():
     """The BTS still carries traffic (netd sometimes empties its routing table, see CLAUDE.md)."""
     return " 0% packet loss" in adb(f"su 2000 ping -c 2 -W 2 {HOST}")
@@ -91,14 +105,21 @@ def run_once():
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     count = SECS * 5
     out = adb(f"su 2000 ping -i 0.2 -W 10 -c {count} {HOST}")
+    # Read the BTS before stopping the load: after it, the BTS queue (5 s) and the send buffer
+    # still drain, bytes that came after the time measured (an upload without Roketnas read
+    # about 1.5 times its profile so).
+    b1 = bts_bytes()
     elapsed = time.time() - t0
     adb("pkill -f /data/local/tmp/fetch; pkill -f /data/local/tmp/upload")
+    # Roketnas still sends what its tunnel took of a closed upload (up to 1 MB a flow, PLAN
+    # open decision 7): over a minute on EDGE. The next run starts the engine anew anyway.
+    vpn(False)
     try:
         load.wait(timeout=10)
     except subprocess.TimeoutExpired:  # adb keeps the upload's shell open
         load.kill()
         load.wait()
-    b1 = bts_bytes()
+    drain()
     rtts = [float(x) for x in re.findall(r"time=([\d.]+) ms", out)]
     lost = count - len(rtts)
     # A lost ping counts as the 10 s it waited for at least.

@@ -147,6 +147,8 @@ struct Entry {
     /// Started before the scheduler had a target, with a small receive buffer that doubles
     /// each second the queue stays low (see [`RAMP_RCVBUF`]).
     ramp: bool,
+    /// The kernel's pacing cap on its uploads (`SO_MAX_PACING_RATE`, bytes/s; 0: none).
+    pace: u64,
     /// Bytes each way in the current second (to count the bulk flows sharing the link).
     down_sec: u64,
     up_sec: u64,
@@ -174,9 +176,11 @@ impl Entry {
         Some(t)
     }
 
-    /// A flow asking to move: its app is held back if this way is limited and it is not Utama.
-    fn note_held(&self, limited: bool, now: u64) {
-        if let (true, Owner::Known(_, app)) = (limited && self.tier != Tier::Utama, &self.owner) {
+    /// A flow asked to move and its budget was 0: its app is held back. Only a flow that was
+    /// refused counts, not every Biasa or Latar flow while its way is limited (one that never
+    /// uses its share is not held back).
+    fn note_held(&self, budget: usize, now: u64) {
+        if let (0, Owner::Known(_, app)) = (budget, &self.owner) {
             app.held_at.store(now + 1, Ordering::Relaxed);
         }
     }
@@ -224,6 +228,9 @@ pub struct CountingHooks {
     /// target, and so the window it allows.
     bulk_down: usize,
     bulk_up: usize,
+    /// The pace shared by Latar uploads before a target (bytes/s; 0: not started, see
+    /// [`RAMP_PACE`]).
+    up_ramp: u64,
     /// The lowest RTT on this network (ms), from the estimator: a new flow's RTT until its
     /// handshake tells.
     base_rtt_ms: u32,
@@ -266,6 +273,7 @@ impl CountingHooks {
             ewma_up: 0,
             bulk_down: 1,
             bulk_up: 1,
+            up_ramp: 0,
             base_rtt_ms: 0,
         }
     }
@@ -308,6 +316,7 @@ impl CountingHooks {
             // low; with a target, the target sizes them.
             let calm = self.sched.down.calm(e.queue_ms.max(probed.unwrap_or(0)), e.rate_down);
             let limited = self.sched.down.target().is_some();
+            let calm_up = self.sched.up.calm(e.queue_ms.max(probed.unwrap_or(0)), e.rate_up);
             let (mut down, mut up) = (0, 0);
             for f in self.flows.values_mut() {
                 if f.tier != Tier::Utama {
@@ -320,6 +329,12 @@ impl CountingHooks {
                 (f.down_sec, f.up_sec) = (0, 0);
             }
             (self.bulk_down, self.bulk_up) = (down.max(1), up.max(1));
+            // The upload ramp grows while uploads leave the queue low and the pace is what held
+            // them (see RAMP_PACE).
+            let ramping = self.up_ramp != 0 && self.up_ramp != RAMP_DONE;
+            if ramping && self.sched.up.target().is_none() && calm_up && e.rate_up * 5 >= self.up_ramp * 4 {
+                self.up_ramp = if self.up_ramp >= MAX_PACE { RAMP_DONE } else { (self.up_ramp * 3 / 2).min(MAX_PACE) };
+            }
             if let Some((&ip, _)) = self.bulk_by_server.iter().max_by_key(|x| x.1) {
                 self.bulk_server = Some((ip, now));
             }
@@ -500,6 +515,61 @@ fn hold_back_send_buffer(e: &mut Entry, fd: RawFd, rate: f64) {
     set_buffer(fd, libc::SO_SNDBUF, want);
 }
 
+/// Latar uploads before the scheduler has a target are paced by the kernel from their first
+/// packet: all of them together at the upload ramp, which starts here and grows by half each
+/// second uploads leave the queue low and moved at least 4/5 of it (the pace held them, not the
+/// link), until [`MAX_PACE`] (then [`RAMP_DONE`]: the link is not slow). Doubling, or growing
+/// whatever the rate, overshot slow links before the queue showed it (EDGE: 8 → 16 KB/s on a
+/// 12.5 KB/s link, median ping 1.2 s).
+/// Without it, the first window and slow start put seconds into a slow link's queue before
+/// the first cut (EDGE, 100 kbit: 14.6 KB of initial window alone is 1.2 s), and what sits in
+/// the send buffer by then cannot be taken back. 8 KB/s is 64 kbit. One ramp for the network,
+/// not one per flow: a flow that pauses, or the next flow of the same upload, goes on from
+/// where the link was found to have room.
+const RAMP_PACE: u64 = 8 * 1024;
+const MAX_PACE: u64 = 1 << 20;
+const RAMP_DONE: u64 = u64::MAX;
+
+/// With a target the pace sits this far above it: the write budget must stay what holds a
+/// flow back, or the scheduler never sees it held and never tries a higher target (paced at the
+/// target itself, uploads at 256 kbit got stuck at 74% of the link).
+const PACE_OVER_TARGET: f64 = 1.25;
+
+/// No flow is paced below this (bytes/s): two full packets a second.
+const MIN_PACE: u64 = 3000;
+
+/// The pace of a flow's uploads, at each write: a Biasa or Latar upload is held near the upload
+/// target (each flow near the whole target: the write budget shares it among tiers; the pace
+/// only keeps the send buffer from going out faster than the link), a Latar one before any
+/// target to its share of the ramp, any other is not paced. Set again when it moved by a tenth.
+fn pace_upload(e: &mut Entry, fd: RawFd, target: Option<f64>, ramp: u64, bulk: usize) {
+    let want = match (e.tier, target) {
+        (Tier::Utama, _) => 0,
+        (_, Some(t)) => (t * PACE_OVER_TARGET) as u64,
+        (Tier::Latar, None) if ramp != 0 && ramp != RAMP_DONE => (ramp / bulk as u64).max(MIN_PACE),
+        _ => 0,
+    };
+    if want == e.pace || (want != 0 && e.pace != 0 && want * 10 < e.pace * 11 && want * 11 > e.pace * 10) {
+        return;
+    }
+    e.pace = want;
+    set_pace(fd, want);
+}
+
+/// `SO_MAX_PACING_RATE` (asm-generic, as on arm, arm64 and x86; the libc crate lacks it for
+/// Android).
+const SO_MAX_PACING_RATE: libc::c_int = 47;
+
+/// `SO_MAX_PACING_RATE` in bytes/s, 0: none. Since Linux 4.13 TCP paces itself once it is set
+/// (no `fq` qdisc needed).
+fn set_pace(fd: RawFd, rate: u64) {
+    let v: u32 = if rate == 0 { u32::MAX } else { rate.min(u32::MAX as u64 - 1) as u32 };
+    // SAFETY: an int option on a socket tunnel-core keeps open while the flow is ours.
+    unsafe {
+        libc::setsockopt(fd, libc::SOL_SOCKET, SO_MAX_PACING_RATE, (&v as *const u32).cast(), 4);
+    }
+}
+
 fn set_buffer(fd: RawFd, opt: libc::c_int, bytes: usize) {
     let v = bytes as libc::c_int;
     // SAFETY: an int option on a socket tunnel-core keeps open while the flow is ours.
@@ -588,6 +658,7 @@ impl FlowHooks for CountingHooks {
             rtt_ms: 0,
             sndbuf: 0,
             ramp: false,
+            pace: 0,
             down_sec: 0,
             up_sec: 0,
             held,
@@ -609,6 +680,7 @@ impl FlowHooks for CountingHooks {
             self.rec.reset_estimator();
             self.sched.reset();
             self.prober.reset();
+            self.up_ramp = 0;
             self.bulk_server = None;
         }
         let server = self.bulk_server.filter(|&(_, at)| now < at + 2000).map(|s| s.0);
@@ -719,8 +791,8 @@ impl FlowHooks for CountingHooks {
 
     fn read_budget(&mut self, flow: &Flow, now: u64) -> usize {
         let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
-        e.note_held(self.sched.down.target().is_some(), now);
         let budget = self.sched.down.budget(e.tier, now);
+        e.note_held(budget, now);
         if let Some(fd) = e.fd {
             let share = self.sched.down.target().filter(|_| e.tier != Tier::Utama).map(|t| t / self.bulk_down as f64);
             if share.is_none() && e.tier == Tier::Latar && e.rcvbuf == 0 {
@@ -736,7 +808,6 @@ impl FlowHooks for CountingHooks {
 
     fn write_budget(&mut self, flow: &Flow, now: u64) -> usize {
         let Some(e) = self.flows.get_mut(flow) else { return usize::MAX };
-        e.note_held(self.sched.up.target().is_some(), now);
         if let Some(fd) = e.fd
             && e.tier == Tier::Utama
             && e.sndbuf < START_SNDBUF
@@ -754,7 +825,15 @@ impl FlowHooks for CountingHooks {
             };
             hold_back_send_buffer(e, fd, rate * room / self.bulk_up as f64);
         }
-        self.sched.up.budget(e.tier, now)
+        if let Some(fd) = e.fd {
+            if self.up_ramp == 0 && e.tier == Tier::Latar && self.sched.up.target().is_none() {
+                self.up_ramp = RAMP_PACE; // the first Latar upload before a target
+            }
+            pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up);
+        }
+        let budget = self.sched.up.budget(e.tier, now);
+        e.note_held(budget, now);
+        budget
     }
 
     fn on_dropped(&mut self, _flow: &Flow, n: usize, _now: u64) {
@@ -936,7 +1015,7 @@ mod tests {
     }
 
     #[test]
-    fn an_app_is_held_while_its_way_is_limited_and_it_is_not_utama() {
+    fn an_app_is_held_only_when_its_budget_ran_out() {
         let c = Arc::new(Counters::default());
         let p = Arc::new(Policy::default());
         p.set(Rules { utama: [10100].into(), latar: [10200].into(), ..Rules::default() });
@@ -952,11 +1031,13 @@ mod tests {
         assert_eq!(held(10200), 0, "nothing limited: nothing held");
         h.sched.down.limit(10_000.0, 100);
         h.read_budget(&utama, 200);
-        h.read_budget(&latar, 200);
         assert_eq!(held(10100), 0, "Utama is never held");
-        assert_eq!(held(10200), 201);
+        h.read_budget(&latar, 200);
+        assert_eq!(held(10200), 201, "limited, and the bucket starts empty");
         h.write_budget(&latar, 300);
         assert_eq!(held(10200), 201, "uploads are not limited");
+        h.read_budget(&latar, 2000);
+        assert_eq!(held(10200), 201, "a second later the bucket has room: not held again");
     }
 
     fn policy(blocked: &[i32], strict: bool) -> Arc<Policy> {

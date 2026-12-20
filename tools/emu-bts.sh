@@ -34,7 +34,8 @@ sleep 1
 
 shape() { # <dev> <kbit>
   limit=$(( $2 * 1000 / 8 * BUF_S )); [ $limit -lt 65536 ] && limit=65536
-  echo "tc qdisc replace dev $1 root handle 1: htb default 10
+  # A root htb cannot be replaced by itself ("Invalid argument"): add it only if missing.
+  echo "tc qdisc show dev $1 | grep -q 'htb 1:' || tc qdisc add dev $1 root handle 1: htb default 10
 tc class replace dev $1 parent 1: classid 1:10 htb rate ${2}kbit ceil ${2}kbit
 tc qdisc replace dev $1 parent 1:10 handle 10: bfifo limit $limit"
 }
