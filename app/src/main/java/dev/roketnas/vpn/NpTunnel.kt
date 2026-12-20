@@ -221,7 +221,8 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         if (lastAt > 0 && dt > 0) {
             val old = _rates.value
             _rates.value = bytes.mapValues { (uid, b) ->
-                val now = (b - (lastBytes[uid] ?: b)).toLong() * 1000 / dt
+                val before = lastBytes[uid] ?: b
+                val now = (if (b >= before) b - before else 0uL).toLong() * 1000 / dt
                 (now + (old[uid] ?: now)) / 2
             }
         }

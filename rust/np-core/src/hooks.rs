@@ -432,16 +432,10 @@ const FREE_RCVBUF: usize = 4 << 20;
 /// (the target over the bulk downloads) for one round trip of its own handshake plus 100 ms.
 /// Set again when the share moved by a fifth.
 fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, share: Option<f64>) {
-    if e.ramp && share.is_none() {
-        match (e.tier, &e.owner) {
-            // Growing by itself (ramp): only Latar, which waits for no one, starts slow; a
-            // flow is Biasa until its app is known.
-            (Tier::Latar, _) | (_, Owner::Asking { .. }) => return,
-            _ => e.ramp = false, // Biasa or Utama: the kernel's buffer, below
-        }
-    } else if e.tier == Tier::Utama {
-        e.ramp = false;
+    if e.ramp && share.is_none() && e.tier == Tier::Latar {
+        return; // growing by itself (ramp)
     }
+    e.ramp = false;
     let want = match share {
         Some(t) => {
             let rtt_s = (e.rtt_ms + 100) as f64 / 1000.0;
@@ -457,10 +451,11 @@ fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, share: Option<f64>) {
     set_buffer(fd, libc::SO_RCVBUF, want);
 }
 
-/// A download that starts before the scheduler has a target: its receive buffer (shared among
-/// the bulk downloads). A Latar one keeps it, doubled each second the queue stays low until
-/// [`MAX_RCVBUF`], then the kernel's again; any other gets the kernel's at its first read once
-/// its app is known. At 256 kbit 16 KB is half a second of queue.
+/// A Latar download that starts before the scheduler has a target: its receive buffer (shared
+/// among the bulk downloads), set at its first read once its app is known, doubled each second
+/// the queue stays low until [`MAX_RCVBUF`], then [`FREE_RCVBUF`]. Other flows keep the
+/// kernel's own (autotuned) buffer until a target: a `SO_RCVBUF` turns autotuning off for good.
+/// At 256 kbit 16 KB is half a second of queue.
 const RAMP_RCVBUF: usize = 16 * 1024;
 
 /// Once a second for a flow in its ramp: a target took over, or a calm queue lets it double.
@@ -704,29 +699,17 @@ impl FlowHooks for CountingHooks {
         self.publish(now);
     }
 
-    /// Before the handshake: the window the SYN advertises cannot be taken back later, and a
-    /// default one (about 64 KB) lets each new flow put a second or more into a slow link's
-    /// queue before it can be held back. So while a direction is limited, a new flow starts
-    /// with its share of the target for 100 ms over the network's lowest RTT (its app may not
-    /// be known yet; a Utama flow gets the kernel's own buffer back at its first read).
-    /// Uploads always start with [`START_SNDBUF`] at most.
+    /// Before the handshake: uploads start with [`START_SNDBUF`] at most, or their share of
+    /// the upload target (a send buffer set now can still grow later). Never the receive
+    /// buffer: a `SO_RCVBUF` set before `connect()` locks the window scale at 0 and the window
+    /// clamp at that size for the flow's whole life (a flow that turns out Utama, or a link that
+    /// turns out fast, could never move more than 64 KB a round trip); it is set at a read.
     fn before_connect(&mut self, flow: &Flow, fd: RawFd, _now: u64) {
         let Some(e) = self.flows.get_mut(flow) else { return };
         if e.tier == Tier::Utama {
             return;
         }
         let rtt_s = (self.base_rtt_ms + 100) as f64 / 1000.0;
-        let want = match self.sched.down.target() {
-            Some(t) => ((t / (self.bulk_down + 1) as f64 * rtt_s) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF),
-            None => {
-                // No target yet: the kernel's window (about 64 KB, seconds of a slow link's
-                // queue per flow) would fill the queue before the first cut.
-                e.ramp = true;
-                (RAMP_RCVBUF / (self.bulk_down + 1)).max(MIN_RCVBUF)
-            }
-        };
-        set_buffer(fd, libc::SO_RCVBUF, want);
-        e.rcvbuf = want;
         let snd = self.sched.up.target().map_or(START_SNDBUF, |t| {
             ((t / (self.bulk_up + 1) as f64 * rtt_s) as usize).clamp(MIN_SNDBUF, START_SNDBUF)
         });
@@ -740,6 +723,12 @@ impl FlowHooks for CountingHooks {
         let budget = self.sched.down.budget(e.tier, now);
         if let Some(fd) = e.fd {
             let share = self.sched.down.target().filter(|_| e.tier != Tier::Utama).map(|t| t / self.bulk_down as f64);
+            if share.is_none() && e.tier == Tier::Latar && e.rcvbuf == 0 {
+                // A Latar download before any target: its first reads, once its app is known.
+                e.ramp = true;
+                e.rcvbuf = (RAMP_RCVBUF / (self.bulk_down + 1)).max(MIN_RCVBUF);
+                set_buffer(fd, libc::SO_RCVBUF, e.rcvbuf);
+            }
             hold_back_receive_buffer(e, fd, share);
         }
         budget

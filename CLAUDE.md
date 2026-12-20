@@ -114,5 +114,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - Dengan `adb root`, `adb shell` = uid 0 (selalu Utama): jalankan alat uji dengan `su 2000`.
 - Emulator: netd juga bisa mengosongkan tabel 1077 (BTS → internet): semua ping hilang. `bench.py` memeriksa
   jalur tiap ulangan; pasang lagi dengan `tools/emu-bts.sh up <profil>`.
+- `SO_RCVBUF` sebelum `connect()` mengunci skala jendela TCP ke 0 seumur flow (maks 64 KB per RTT), dan
+  `SO_RCVBUF` kapan pun mematikan autotuning kernel. Sentuh hanya flow yang aplikasinya sudah dikenal dan
+  memang perlu ditahan.
 - Uji penjadwal di simulasi tidak menangkap semuanya (ramp, ledakan awal): lacak STATUS per 2 dtk di
   emulator. Laju jauh di bawah target dengan antrean 0 = link menganggur: cari pembatas di sisi kita.
