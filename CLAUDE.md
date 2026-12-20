@@ -48,7 +48,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   dibunuh sistem (kartu + notifikasi muncul lagi). Diuji di HP dengan `am force-stop`.
 - M6 aplikasi yang sedang ditahan (np-core `AppTraffic::held`, Kotlin `NpTunnel.heldNow`, STATUS `held`),
   diuji di HP 256 kbit.
-- **Berikutnya:** uji pembunuhan sungguhan (layar mati 30+ mnt, pembersih memori HyperOS), sisa M5.
+- M5 ledakan awal: unduhan Latar sebelum ada target mulai dengan jendela 16 KB yang tumbuh selama antrean
+  rendah. Emulator 256 kbit: p90 1,6 dtk → 153 ms. Uji A/B: `tools/bench.py` (rincian PLAN M5).
+- **Berikutnya:** matriks lengkap `tools/bench.py` untuk build baru, unggah EDGE, uji pembunuhan sungguhan
+  (layar mati 30+ mnt, pembersih memori HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan
@@ -109,5 +112,7 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   terlihat oleh guest. Kernel guest tanpa netem/ifb: pakai namespace BTS di dalam emulator. netd kadang
   membangun ulang tabel `wlan0` dan rute BTS hilang: cek `ip route get 10.0.2.2` (harus `vd0` atau `tun0`).
 - Dengan `adb root`, `adb shell` = uid 0 (selalu Utama): jalankan alat uji dengan `su 2000`.
+- Emulator: netd juga bisa mengosongkan tabel 1077 (BTS → internet): semua ping hilang. `bench.py` memeriksa
+  jalur tiap ulangan; pasang lagi dengan `tools/emu-bts.sh up <profil>`.
 - Uji penjadwal di simulasi tidak menangkap semuanya (ramp, ledakan awal): lacak STATUS per 2 dtk di
   emulator. Laju jauh di bawah target dengan antrean 0 = link menganggur: cari pembatas di sisi kita.

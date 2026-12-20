@@ -129,6 +129,12 @@ impl Lane {
         self.target
     }
 
+    /// Whether a queue of `queue_ms` is low enough at `rate` (bytes/s) for flows to grow.
+    pub fn calm(&self, queue_ms: u32, rate: u64) -> bool {
+        let rate = self.target.unwrap_or(rate as f64).max(MIN_RATE);
+        queue_ms < QUEUE_HIGH_MS.max((QUEUE_PACKETS * 1500.0 / rate * 1000.0) as u32) * 2 / 5
+    }
+
     #[cfg(test)]
     pub fn limit(&mut self, t: f64, now: u64) {
         self.set_target(t, now);
@@ -309,6 +315,17 @@ mod tests {
             out.push((through, queue_ms));
         }
         out
+    }
+
+    #[test]
+    fn a_queue_under_two_fifths_of_the_threshold_is_calm() {
+        let lane = Lane::default();
+        // 256 kbit/s: three packets take 141 ms, so the threshold is 141 ms and calm < 56 ms.
+        assert!(lane.calm(50, 32_000));
+        assert!(!lane.calm(60, 32_000));
+        // Fast: the threshold is 100 ms.
+        assert!(lane.calm(39, 2_000_000));
+        assert!(!lane.calm(40, 2_000_000));
     }
 
     #[test]

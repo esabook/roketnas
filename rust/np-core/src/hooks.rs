@@ -144,6 +144,9 @@ struct Entry {
     rtt_ms: u32,
     /// The `SO_SNDBUF` set on its socket.
     sndbuf: usize,
+    /// Started before the scheduler had a target, with a small receive buffer that doubles
+    /// each second the queue stays low (see [`RAMP_RCVBUF`]).
+    ramp: bool,
     /// Bytes each way in the current second (to count the bulk flows sharing the link).
     down_sec: u64,
     up_sec: u64,
@@ -300,11 +303,19 @@ impl CountingHooks {
             *crate::engine::lock(&self.counters.estimate) = e;
             self.ewma_up = e.ewma_up;
             self.base_rtt_ms = e.base_rtt_ms;
+            let probed = self.prober.queue_ms(now);
+            // Downloads that started before a target grow their window while the queue stays
+            // low; with a target, the target sizes them.
+            let calm = self.sched.down.calm(e.queue_ms.max(probed.unwrap_or(0)), e.rate_down);
+            let limited = self.sched.down.target().is_some();
             let (mut down, mut up) = (0, 0);
             for f in self.flows.values_mut() {
                 if f.tier != Tier::Utama {
                     down += usize::from(f.down_sec > 0);
                     up += usize::from(f.up_sec > 0);
+                }
+                if f.ramp {
+                    ramp(f, limited, calm);
                 }
                 (f.down_sec, f.up_sec) = (0, 0);
             }
@@ -313,7 +324,6 @@ impl CountingHooks {
                 self.bulk_server = Some((ip, now));
             }
             self.bulk_by_server.clear();
-            let probed = self.prober.queue_ms(now);
             self.counters.probe_queue_ms.store(probed.map_or(u64::MAX, u64::from), Ordering::Relaxed);
             self.counters.probe_rtt_ms.store(self.prober.last_rtt.0.into(), Ordering::Relaxed);
             self.counters.probe_base_ms.store(self.prober.last_rtt.1.into(), Ordering::Relaxed);
@@ -422,6 +432,16 @@ const FREE_RCVBUF: usize = 4 << 20;
 /// (the target over the bulk downloads) for one round trip of its own handshake plus 100 ms.
 /// Set again when the share moved by a fifth.
 fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, share: Option<f64>) {
+    if e.ramp && share.is_none() {
+        match (e.tier, &e.owner) {
+            // Growing by itself (ramp): only Latar, which waits for no one, starts slow; a
+            // flow is Biasa until its app is known.
+            (Tier::Latar, _) | (_, Owner::Asking { .. }) => return,
+            _ => e.ramp = false, // Biasa or Utama: the kernel's buffer, below
+        }
+    } else if e.tier == Tier::Utama {
+        e.ramp = false;
+    }
     let want = match share {
         Some(t) => {
             let rtt_s = (e.rtt_ms + 100) as f64 / 1000.0;
@@ -435,6 +455,31 @@ fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, share: Option<f64>) {
     }
     e.rcvbuf = want;
     set_buffer(fd, libc::SO_RCVBUF, want);
+}
+
+/// A download that starts before the scheduler has a target: its receive buffer (shared among
+/// the bulk downloads). A Latar one keeps it, doubled each second the queue stays low until
+/// [`MAX_RCVBUF`], then the kernel's again; any other gets the kernel's at its first read once
+/// its app is known. At 256 kbit 16 KB is half a second of queue.
+const RAMP_RCVBUF: usize = 16 * 1024;
+
+/// Once a second for a flow in its ramp: a target took over, or a calm queue lets it double.
+fn ramp(e: &mut Entry, limited: bool, calm: bool) {
+    if limited || e.tier != Tier::Latar {
+        e.ramp = false;
+        return;
+    }
+    let Some(fd) = e.fd else { return };
+    if !calm || e.down_sec == 0 {
+        return; // only a window that was used and left the queue low proves the link has room
+    }
+    if e.rcvbuf >= MAX_RCVBUF {
+        e.ramp = false;
+        e.rcvbuf = FREE_RCVBUF;
+    } else {
+        e.rcvbuf = (e.rcvbuf * 2).min(MAX_RCVBUF);
+    }
+    set_buffer(fd, libc::SO_RCVBUF, e.rcvbuf);
 }
 
 /// Every upload starts with this send buffer, not the kernel's (which grows to megabytes): data
@@ -547,6 +592,7 @@ impl FlowHooks for CountingHooks {
             rcvbuf: 0,
             rtt_ms: 0,
             sndbuf: 0,
+            ramp: false,
             down_sec: 0,
             up_sec: 0,
             held,
@@ -670,11 +716,17 @@ impl FlowHooks for CountingHooks {
             return;
         }
         let rtt_s = (self.base_rtt_ms + 100) as f64 / 1000.0;
-        if let Some(t) = self.sched.down.target() {
-            let want = ((t / (self.bulk_down + 1) as f64 * rtt_s) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF);
-            set_buffer(fd, libc::SO_RCVBUF, want);
-            e.rcvbuf = want;
-        }
+        let want = match self.sched.down.target() {
+            Some(t) => ((t / (self.bulk_down + 1) as f64 * rtt_s) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF),
+            None => {
+                // No target yet: the kernel's window (about 64 KB, seconds of a slow link's
+                // queue per flow) would fill the queue before the first cut.
+                e.ramp = true;
+                (RAMP_RCVBUF / (self.bulk_down + 1)).max(MIN_RCVBUF)
+            }
+        };
+        set_buffer(fd, libc::SO_RCVBUF, want);
+        e.rcvbuf = want;
         let snd = self.sched.up.target().map_or(START_SNDBUF, |t| {
             ((t / (self.bulk_up + 1) as f64 * rtt_s) as usize).clamp(MIN_SNDBUF, START_SNDBUF)
         });
