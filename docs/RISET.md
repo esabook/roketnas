@@ -130,6 +130,30 @@ bekerja, sesuatu yang tidak dimiliki game booster.
 - **Mode Lite lewat Shizuku** (setelah MVP): blokir aplikasi Latar dengan chain-3 [14] tanpa slot VPN, untuk
   pengguna yang sudah memakai VPN lain. Tanpa pembatasan laju, jadi efeknya lebih kecil, tapi tidak bentrok.
 
+## 4b. Teknik dari Mister Download Manager (MDM)
+
+[MDM](https://github.com/anefzaoui/misterdownloadmanager) adalah download manager dari Rust, GPL-3.0, dan
+juga ada versi Android-nya. Dicek pada 2026-12-20.
+
+**Angka "1 detik vs 5,5 detik" tidak berlaku untuk jaringan pedalaman.** Benchmark-nya berjalan di
+loopback, dengan server uji di komputer yang sama. Yang diukur adalah overhead program, terutama jeda
+mulai sekitar 3 detik di IDM, bukan kecepatan internet [18].
+
+**Teknik intinya justru berlawanan dengan Network Priority.** MDM mempercepat *satu* unduhan dengan
+memecahnya ke banyak koneksi (8 secara default). Di bottleneck bersama, cara ini merebut jatah lebih besar.
+Unduhan banyak koneksi seperti itulah yang harus ditahan Network Priority (§1.4). Teknik ini juga tidak bisa
+diterapkan ke trafik aplikasi lain: isinya HTTPS terenkripsi, dan permintaan `Range` tidak bisa dipecah dari
+luar aplikasi.
+
+**Yang layak diambil:**
+
+| Dari MDM | Dipakai untuk | Catatan |
+|---|---|---|
+| `limiter.rs`: satu token bucket dipakai bersama semua koneksi satu unduhan; limit bisa diubah saat berjalan dan langsung berlaku ke antrean tunggu; burst maksimal 1 detik budget; token boleh negatif (utang) [19] | Bucket **per aplikasi** dipakai bersama semua flow aplikasi itu, inti dari `read_budget` dan batas tulis upstream di M5 | MDM menyatakan "membatasi pembacaan socket membuat TCP memperlambat server", mekanisme yang sama dengan rencana kita. Yang diambil idenya saja (sekitar 100 baris), karena MDM memakai tokio + Mutex, sedangkan engine kita satu thread `poll`. `SO_RCVBUF` tetap ditambahkan, karena di HP antrean BTS lebih penting daripada di desktop |
+| `planner.rs`: koneksi yang macet diambil alih, segmen dipecah ulang, lanjut setelah terputus [20] | Tidak langsung | Konsep "deteksi flow macet" berguna untuk statistik dan estimator: flow yang tidak menerima apa-apa sementara RTT naik adalah tanda congestion |
+| Metode benchmark: server uji (`labserver`) dengan skenario gangguan (laju per koneksi, latensi 150 ms, satu koneksi merayap 128 KB/s, koneksi diputus, server membatasi koneksi), 7 kali per skenario, median + IQR, uji Mann-Whitney, CPU per fase [18] | **Testbed M4–M5** | Skenario kita dijadikan skrip yang bisa diulang (tc netem + unduhan/unggahan pengganggu + probe RTT), dijalankan 7 kali, dilaporkan median/IQR dengan uji signifikansi |
+| Penjadwal antrean "unduh nanti/malam", lanjut setelah terputus | Saran ke pengguna, bukan fitur | Untuk file besar milik pengguna, arahkan ke download manager yang sudah ada (MDM Android bisa) lewat share intent. Jangan dibangun ulang |
+
 ## 5. Sumber
 
 1. Indonesia 3G shutdown dan cakupan 4G: [developingtelecoms](https://developingtelecoms.com/telecom-technology/data-centres-networks/12632-indonesia-pushes-operators-to-begin-shutting-down-3g-services.html.md), [detik](https://inet.detik.com/telecommunication/d-6178630/sinyal-3g-xl-dan-indosat-dimatikan-selamanya-di-jabodetabek), [Opensignal 2025](https://insights.opensignal.com/2025/06/indonesia-path-to-network-excellence/dt), [GSMA](https://www.gsma.com/newsroom/all-documents/indonesia-must-accelerate-targeted-digital-investment-to-move-into-apacs-leading-tier-of-digital-nations-says-gsma)
@@ -149,3 +173,6 @@ bekerja, sesuatu yang tidak dimiliki game booster.
 15. [Android Central forum: game booster](https://forums.androidcentral.com/threads/game-boosters-effective.788113)
 16. [AdGuard: background work](https://adguard.com/kb/adguard-for-android/solving-problems/background-work/), [Proton VPN: Android killing VPN](https://protonvpn.com/support/android-killing-proton-vpn)
 17. [Google Play: kebijakan VpnService](https://support.google.com/googleplay/android-developer/answer/12564964?hl=en)
+18. [MDM: benchmark run5 REPORT.md](https://github.com/anefzaoui/misterdownloadmanager/blob/HEAD/docs/bench/run5/REPORT.md) dan README "The benchmark in detail"
+19. [MDM: crates/engine/src/limiter.rs](https://github.com/anefzaoui/misterdownloadmanager/blob/HEAD/crates/engine/src/limiter.rs)
+20. [MDM: crates/engine/src/planner.rs](https://github.com/anefzaoui/misterdownloadmanager/blob/HEAD/crates/engine/src/planner.rs)

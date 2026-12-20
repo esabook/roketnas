@@ -152,6 +152,8 @@ Keputusan desain:
   memperbesar buffer terima otomatis sampai berukuran MB. `SO_RCVBUF` mematikan autotuning dan membatasi
   window yang diumumkan ke server. Ukurannya ≈ BDP dari laju jatah × RTT, diatur ulang saat jatah berubah.
 - **Batas per aplikasi, bukan per koneksi**, supaya unduhan banyak koneksi (Play Store, Chrome) tetap terkendali.
+  Bentuknya satu token bucket per aplikasi, dipakai bersama semua flow-nya: limit bisa diubah saat berjalan,
+  burst ≤ 1 dtk, token boleh negatif. Polanya dari `limiter.rs` MDM (RISET.md §4b), dibuat ulang untuk loop satu thread.
 - **Tiga tier untuk pengguna: Utama / Biasa / Latar.** Di dalamnya tetap DRR berbobot, tapi P1–P6 tidak
   ditampilkan. Preset untuk aplikasi umum. Aplikasi yang tidak di depan layar turun ke Latar, dan aplikasi
   yang sedang dibuka naik satu tier (`UsageStatsManager`, izin Usage Access).
@@ -214,6 +216,10 @@ loss 0–10%. Uji juga skenario **unggahan** (backup foto) dan **unduhan banyak 
    kapasitas, dan pesan WhatsApp terkirim < 2 dtk saat Chrome mengunduh. Yang terakhir diuji manual,
    dengan stopwatch, 10 kali.
 4. Ulangi untuk TikTok (video) + PUBG (game). Lulus kalau ping game tidak naik lebih dari 100 ms.
+
+**Metode statistik** (diambil dari benchmark MDM): setiap skenario dijadikan skrip yang bisa diulang
+(netem + pengganggu + probe RTT), dijalankan 7 kali, dilaporkan median dan IQR, lalu dibandingkan
+dengan/tanpa Network Priority memakai uji Mann-Whitney. Satu kali uji manual tidak cukup.
 
 **CPU:** metode yang sama dengan clumsy-droid (`rust/clumsy-core/README.md`): CPU per MB untuk unduhan LAN
 200 MB, `/proc` per tid. Batas: ≤ 60 ms/MB (engine clumsy sekarang 41–44 ms/MB, ditambah lookup kebijakan
