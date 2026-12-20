@@ -1,8 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher foreground: the status icon's three bars inside the 66dp safe zone of the 108dp canvas. -->
+<!-- Launcher foreground: the pineapple rocket in colour on a night sky (ic_launcher_bg), inside
+     the 66dp safe zone of the 108dp canvas. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FF7FD4A0" android:strokeWidth="8" android:strokeLineCap="round"
-        android:pathData="M34 38h40M34 54h28M34 70h16" />
+    <path android:fillColor="#8CFFFFFF"
+        android:pathData="M22.4 30a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0Z M78.8 22a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z M84.4 70a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0Z M28.8 82a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z" />
+    <group android:rotation="45" android:pivotX="54" android:pivotY="54">
+        <!-- flame -->
+        <path android:fillColor="#FFFF6B35" android:pathData="M54 70 C46 78 48 88 54 97 C60 88 62 78 54 70Z" />
+        <path android:fillColor="#FFFFD23F" android:pathData="M54 74 C50.5 80 51.5 86 54 91 C56.5 86 57.5 80 54 74Z" />
+        <!-- fins -->
+        <path android:fillColor="#FFE04F2C" android:pathData="M42 62 L34 76 L45 73Z M66 62 L74 76 L63 73Z" />
+        <!-- crown -->
+        <path android:fillColor="#FF3FA34D" android:pathData="M54 40 C52 32 52 26 54 18 C56 26 56 32 54 40Z" />
+        <path android:fillColor="#FF2E8B3E" android:pathData="M54 41 C48 36 44 32 40 24 C47 27 51 32 54 41Z M54 41 C60 36 64 32 68 24 C61 27 57 32 54 41Z" />
+        <!-- body and its skin -->
+        <path android:fillColor="#FFF7B731" android:pathData="M39.5 56 a14.5 19 0 1 0 29 0 a14.5 19 0 1 0 -29 0Z" />
+        <group>
+            <clip-path android:pathData="M39.5 56 a14.5 19 0 1 0 29 0 a14.5 19 0 1 0 -29 0Z" />
+            <path android:strokeColor="#FFC47F12" android:strokeWidth="2.4"
+                android:pathData="M28 46 L80 84 M36 34 L84 68 M28 62 L64 90 M80 46 L28 84 M72 34 L24 68 M80 62 L44 90" />
+        </group>
+        <!-- porthole -->
+        <path android:fillColor="#FF16233A" android:strokeColor="#FFFFF4D6" android:strokeWidth="2.4"
+            android:pathData="M48.5 52 a5.5 5.5 0 1 0 11 0 a5.5 5.5 0 1 0 -11 0Z" />
+    </group>
 </vector>
