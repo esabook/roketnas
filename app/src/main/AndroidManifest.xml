@@ -8,6 +8,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only for the "pause during calls" option: Android 12+ wants it for the call state.
+         Asked when the option is turned on; no phone numbers are read. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- The watchdog: back after a reboot, and the battery-optimisation exemption that lets a
+         background app restart its service on Android 12+. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Field log (M2.5): which app is on screen. The user grants it in Settings (Usage Access). -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
@@ -66,6 +73,18 @@
                 <action android:name="dev.roketnas.TIER" />
                 <action android:name="dev.roketnas.START" />
                 <action android:name="dev.roketnas.STOP" />
+                <action android:name="dev.roketnas.CALLPAUSE" />
+                <action android:name="dev.roketnas.WATCHDOG" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The watchdog (Watchdog.kt): its alarm, boot, and app updates. -->
+        <receiver
+            android:name=".WatchdogReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

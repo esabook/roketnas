@@ -64,6 +64,13 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
 - Tier penjadwal (M5): `adb shell am broadcast -p dev.roketnas -a dev.roketnas.TIER --es pkg <paket> --es tier utama|biasa|latar`.
   Utama tidak pernah ditahan, Latar mengalah ke Biasa. Sistem dan DNS selalu Utama. Uji dengan uid shell:
   paketnya `com.android.shell`.
+- Jeda saat panggilan (M6): `adb shell am broadcast -p dev.roketnas -a dev.roketnas.CALLPAUSE --ez on true|false`.
+  STATUS: `pause_on_call`, `call_watch` (status panggilan terbaca), `paused_for_call`. Di emulator:
+  `adb emu gsm call <no>`, `gsm accept <no>`, `gsm cancel <no>`.
+- Watchdog (M6): `adb shell am broadcast -p dev.roketnas -a dev.roketnas.WATCHDOG` memeriksa sekarang dan
+  menyalakan lagi bila perlu. STATUS: `want_on` (pengguna ingin menyala), `watchdog` (hasil pemeriksaan
+  terakhir: jalan, dinyalakan, tidak diminta, izin VPN hilang, dilarang sistem), `battery_exempt`.
+  STOP lewat adb membuat `want_on` false.
 - STATUS juga berisi penjadwal: `target_down_kbit`/`target_up_kbit` (0 = tidak membatasi), `probe_queue_ms`
   (-1 = tidak sedang mem-probe), `probe_rtt_ms`, `probe_base_ms`, `udp_dropped_kb`, dan daftar `utama`/`latar`.
 - STATUS juga berisi estimator (M4): `link` (idle/active/congested), `rate_*_kbit`, `cap_*_kbit` dengan

@@ -1,0 +1,51 @@
+package dev.roketnas
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** App settings that are not about apps (those are in [Policy]). */
+object AppSettings {
+    private const val PREFS = "pengaturan"
+    private const val PAUSE_ON_CALL = "jeda_saat_panggilan"
+    private const val WANT_ON = "ingin_menyala"
+
+    private val _pauseOnCall = MutableStateFlow(false)
+    /**
+     * Close the tunnel while a phone call rings or goes on (off by default): calls over Wi-Fi
+     * that use IPsec can fail through a VPN.
+     */
+    val pauseOnCall: StateFlow<Boolean> = _pauseOnCall
+    private val _wantOn = MutableStateFlow(false)
+    /**
+     * The user turned Roketnas on and not off again: the [Watchdog] brings it back if the system
+     * killed it. Cleared by the user's stop and when another VPN takes over.
+     */
+    val wantOn: StateFlow<Boolean> = _wantOn
+    private var loaded = false
+
+    @Synchronized
+    fun load(ctx: Context) {
+        if (loaded) return
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        _pauseOnCall.value = p.getBoolean(PAUSE_ON_CALL, false)
+        _wantOn.value = p.getBoolean(WANT_ON, false)
+        loaded = true
+    }
+
+    /** Saved, and handed to a running service at once. */
+    fun setPauseOnCall(ctx: Context, on: Boolean) {
+        load(ctx)
+        _pauseOnCall.value = on
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(PAUSE_ON_CALL, on).apply()
+        if (PriorityVpnService.active.value) PriorityVpnService.settingsChanged(ctx)
+    }
+
+    fun setWantOn(ctx: Context, on: Boolean) {
+        load(ctx)
+        if (_wantOn.value == on) return
+        _wantOn.value = on
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(WANT_ON, on).commit()
+        if (on) Watchdog.schedule(ctx) else Watchdog.cancel(ctx)
+    }
+}

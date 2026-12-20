@@ -17,6 +17,8 @@ import dev.roketnas.vpn.NpTunnel
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.UNBLOCK --es pkg com.android.chrome
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STRICT --ez on true
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.TIER --es pkg com.android.chrome --es tier latar
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.CALLPAUSE --ez on true
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.WATCHDOG
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STATUS
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.START
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STOP
@@ -43,6 +45,8 @@ class PolicyReceiver : BroadcastReceiver() {
                     else -> Policy.setTier(ctx, pkg, tier)
                 }
             }
+            "dev.roketnas.CALLPAUSE" -> AppSettings.setPauseOnCall(ctx, intent.getBooleanExtra("on", false))
+            "dev.roketnas.WATCHDOG" -> Watchdog.check(ctx, "adb")
             "dev.roketnas.STATUS" -> {}
             "dev.roketnas.START" -> error = when {
                 VpnService.prepare(ctx) != null -> "izin VPN belum diberikan"
@@ -54,6 +58,7 @@ class PolicyReceiver : BroadcastReceiver() {
             else -> error = "aksi tidak dikenal: ${intent.action}"
         }
         val p = Policy.load(ctx)
+        AppSettings.load(ctx)
         val s = NpTunnel.stats.value
         val json = buildString {
             append("{\"blocked\":[").append(p.blocked.sorted().joinToString(",") { "\"$it\"" }).append("]")
@@ -61,6 +66,12 @@ class PolicyReceiver : BroadcastReceiver() {
             append(",\"utama\":[").append(p.utama.sorted().joinToString(",") { "\"$it\"" }).append("]")
             append(",\"latar\":[").append(p.latar.sorted().joinToString(",") { "\"$it\"" }).append("]")
             append(",\"running\":").append(PriorityVpnService.running.value)
+            append(",\"want_on\":").append(AppSettings.wantOn.value)
+            append(",\"watchdog\":\"").append(Watchdog.lastCheck).append("\"")
+            append(",\"battery_exempt\":").append(Watchdog.batteryExempt(ctx))
+            append(",\"pause_on_call\":").append(AppSettings.pauseOnCall.value)
+            append(",\"call_watch\":").append(PriorityVpnService.callWatch.value)
+            append(",\"paused_for_call\":").append(PriorityVpnService.pausedForCall.value)
             append(",\"flows_blocked\":").append(s.flowsBlocked)
             append(",\"link\":\"").append(s.link.name.lowercase()).append("\"")
             append(",\"rate_down_kbit\":").append(s.rateDown.toLong() * 8 / 1000)

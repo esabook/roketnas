@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import dev.roketnas.vpn.CallWatcher
 import dev.roketnas.vpn.NpTunnel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,9 @@ import java.net.Inet6Address
  * When the network under the tunnel changes (Wi-Fi to mobile and back), every connection is
  * reset: TCP apps get an RST and reconnect over the new network at once, instead of waiting
  * minutes for a timeout on sockets bound to a network that is gone.
+ *
+ * With [AppSettings.pauseOnCall] the tunnel closes while a phone call rings or goes on and comes
+ * back after it; the service (and its notification) stays meanwhile.
  */
 class PriorityVpnService : VpnService() {
 
@@ -41,6 +45,7 @@ class PriorityVpnService : VpnService() {
         private const val TAG = "PriorityVpn"
         private const val ACTION_START = "dev.roketnas.START"
         private const val ACTION_STOP = "dev.roketnas.STOP"
+        private const val ACTION_SETTINGS = "dev.roketnas.internal.SETTINGS"
         private const val CHANNEL = "status"
         private const val NOTIFICATION_ID = 1
 
@@ -51,6 +56,18 @@ class PriorityVpnService : VpnService() {
         /** Why the tunnel last closed by itself, for the screen; null after a clean start. */
         val lastError: StateFlow<String?> = _lastError
 
+        private val _active = MutableStateFlow(false)
+        /** The service is on: the tunnel runs, or waits for a call to end. */
+        val active: StateFlow<Boolean> = _active
+
+        private val _pausedForCall = MutableStateFlow(false)
+        /** The tunnel is closed for a phone call ([AppSettings.pauseOnCall]). */
+        val pausedForCall: StateFlow<Boolean> = _pausedForCall
+
+        private val _callWatch = MutableStateFlow(false)
+        /** Calls are being followed (the option is on and the call state can be read). */
+        val callWatch: StateFlow<Boolean> = _callWatch
+
         /** Call after VpnService.prepare() has been granted. */
         fun start(context: Context) {
             context.startForegroundService(Intent(context, PriorityVpnService::class.java).setAction(ACTION_START))
@@ -59,23 +76,36 @@ class PriorityVpnService : VpnService() {
         fun stop(context: Context) {
             context.startService(Intent(context, PriorityVpnService::class.java).setAction(ACTION_STOP))
         }
+
+        /** The running service picks up changed [AppSettings]. */
+        fun settingsChanged(context: Context) {
+            context.startService(Intent(context, PriorityVpnService::class.java).setAction(ACTION_SETTINGS))
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
     private var tunnel: NpTunnel? = null
     private var network: Network? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var calls: CallWatcher? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> {
-                // startForegroundService needs startForeground soon, even if starting fails.
+            // startForegroundService needs startForeground soon, even if starting fails. During
+            // a call the tunnel stays closed: it comes back when the call ends.
+            // null: restarted by the system (always-on VPN), bring the tunnel back.
+            ACTION_START, null -> {
                 goForeground()
-                if (!startTunnel()) exit()
+                _active.value = true
+                if (!_pausedForCall.value && !startTunnel()) {
+                    exit()
+                } else {
+                    AppSettings.setWantOn(this, true)
+                    followCalls()
+                }
             }
-            ACTION_STOP -> exit()
-            // Restarted by the system (always-on VPN): bring the tunnel back.
-            null -> { goForeground(); if (!startTunnel()) exit() }
+            ACTION_STOP -> { AppSettings.setWantOn(this, false); exit() }
+            ACTION_SETTINGS -> if (_active.value) followCalls()
         }
         return START_NOT_STICKY
     }
@@ -136,16 +166,63 @@ class PriorityVpnService : VpnService() {
     }
 
     private fun exit() {
+        calls?.stop()
+        calls = null
+        _callWatch.value = false
+        _pausedForCall.value = false
+        _active.value = false
         stopTunnel()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    override fun onRevoke() = exit()
+    /** Another VPN took over, or the user turned it off in the system's settings. */
+    override fun onRevoke() {
+        AppSettings.setWantOn(this, false)
+        exit()
+    }
 
     override fun onDestroy() {
+        calls?.stop()
+        _active.value = false
+        _pausedForCall.value = false
+        _callWatch.value = false
         stopTunnel()
         super.onDestroy()
+    }
+
+    // ---- phone calls ----
+
+    /** Follows calls while the option is on; turned off during a pause, the tunnel comes back. */
+    private fun followCalls() {
+        AppSettings.load(this)
+        if (AppSettings.pauseOnCall.value) {
+            if (calls == null) {
+                val w = CallWatcher(this) { inCall -> main.post { onCall(inCall) } }
+                _callWatch.value = w.start()
+                calls = w.takeIf { _callWatch.value }
+            }
+        } else {
+            calls?.stop()
+            calls = null
+            _callWatch.value = false
+            if (_pausedForCall.value) onCall(false)
+        }
+    }
+
+    private fun onCall(inCall: Boolean) {
+        if (!_active.value) return
+        if (inCall && !_pausedForCall.value) {
+            Log.i(TAG, "phone call: tunnel paused")
+            _pausedForCall.value = true
+            stopTunnel()
+            goForeground()
+        } else if (!inCall && _pausedForCall.value) {
+            Log.i(TAG, "call ended: tunnel back")
+            _pausedForCall.value = false
+            goForeground()
+            if (!startTunnel()) exit()
+        }
     }
 
     // ---- notification ----
@@ -165,8 +242,10 @@ class PriorityVpnService : VpnService() {
             PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(getString(R.string.app_name) + " aktif")
-            .setContentText("Internet bermasalah? Tekan Matikan.")
+            .setContentTitle(getString(R.string.app_name) + if (_pausedForCall.value) " dijeda" else " aktif")
+            .setContentText(
+                if (_pausedForCall.value) "Sedang ada panggilan telepon; menyala lagi setelah selesai."
+                else "Internet bermasalah? Tekan Matikan.")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)

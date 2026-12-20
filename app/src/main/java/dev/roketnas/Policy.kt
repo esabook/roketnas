@@ -58,6 +58,24 @@ object Policy {
         )
     }
 
+    /**
+     * The suggested tiers ([TierSuggestions]) for installed apps still Biasa; how many changed.
+     * A user's own choice is never overwritten.
+     */
+    fun applySuggestions(ctx: Context): Int {
+        var changed = 0
+        update(ctx) { s ->
+            val installed = (TierSuggestions.utama + TierSuggestions.latar).filter { pkg ->
+                tierOf(s, pkg) == Tier.BIASA && runCatching { ctx.packageManager.getPackageUid(pkg, 0) }.isSuccess
+            }
+            val utama = installed.filter { TierSuggestions.of(it) == Tier.UTAMA }
+            val latar = installed.filter { TierSuggestions.of(it) == Tier.LATAR }
+            changed = utama.size + latar.size
+            s.copy(utama = s.utama + utama, latar = s.latar + latar)
+        }
+        return changed
+    }
+
     fun tierOf(s: PolicyState, pkg: String) = when (pkg) {
         in s.utama -> Tier.UTAMA
         in s.latar -> Tier.LATAR

@@ -10,6 +10,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -92,7 +93,12 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = colors) {
                 Surface(Modifier.fillMaxSize()) {
-                    Home(onStart = ::startVpn, onStop = { PriorityVpnService.stop(this) })
+                    var help by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    if (help) {
+                        HelpScreen(onBack = { help = false })
+                    } else {
+                        Home(onStart = ::startVpn, onStop = { PriorityVpnService.stop(this) }, onHelp = { help = true })
+                    }
                 }
             }
         }
@@ -105,8 +111,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
+private fun Home(onStart: () -> Unit, onStop: () -> Unit, onHelp: () -> Unit) {
     val running by PriorityVpnService.running.collectAsStateWithLifecycle()
+    val active by PriorityVpnService.active.collectAsStateWithLifecycle()
+    val paused by PriorityVpnService.pausedForCall.collectAsStateWithLifecycle()
     val error by PriorityVpnService.lastError.collectAsStateWithLifecycle()
     val stats by NpTunnel.stats.collectAsStateWithLifecycle()
     val traffic by NpTunnel.apps.collectAsStateWithLifecycle()
@@ -122,10 +130,18 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                androidx.compose.material3.TextButton(onClick = onHelp) { Text("Bantuan") }
+            }
             Spacer(Modifier.size(4.dp))
             Text(
-                "Tahap uji: lalu lintas dihitung dan dicatat per aplikasi, dan aplikasi bisa diblokir. Prioritas menyusul.",
+                "Tahap uji: saat jaringan penuh, aplikasi diatur menurut tier-nya (Utama, Biasa, Latar). Aplikasi juga bisa diblokir.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -133,13 +149,22 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (running) "Aktif" else "Mati", style = MaterialTheme.typography.titleMedium)
-                    if (running) {
+                    Text(
+                        when {
+                            paused -> "Dijeda selama panggilan telepon"
+                            running -> "Aktif"
+                            else -> "Mati"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (running || active) {
                         OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Matikan") }
                     } else {
                         Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Nyalakan") }
                     }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    CallPauseRow(active)
+                    KeepAliveRow()
                     if (stats.packetsIn > 0uL || running) StatsTable(stats)
                 }
             }
@@ -163,10 +188,134 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
         if (list == null) {
             item { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() } }
         } else {
+            item { TierCard() }
             items(rows(ctx, list, traffic), key = { it.key }) { row ->
-                AppRow(row, blocked = row.pkg?.let { it in policy.blocked }) { Policy.setBlocked(ctx, row.pkg!!, it) }
+                AppRow(
+                    row,
+                    blocked = row.pkg?.let { it in policy.blocked },
+                    tier = row.pkg?.let { Policy.tierOf(policy, it) },
+                    onTier = { Policy.setTier(ctx, row.pkg!!, it) },
+                ) { Policy.setBlocked(ctx, row.pkg!!, it) }
             }
         }
+    }
+}
+
+/**
+ * Keeping Roketnas alive on phones that kill background services: the battery-optimisation
+ * exemption (the system then also lets the [Watchdog] restart it), and always-on VPN, with which
+ * the system itself restarts it.
+ */
+@Composable
+private fun KeepAliveRow() {
+    val ctx = LocalContext.current
+    var exempt by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        exempt = Watchdog.batteryExempt(ctx)
+        onPauseOrDispose { }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Tetap menyala", style = MaterialTheme.typography.bodyLarge)
+        Text(
+            "Sebagian HP mematikan aplikasi di latar untuk menghemat baterai. Roketnas memeriksa tiap " +
+                "15 menit dan menyala lagi bila dimatikan, asalkan dikecualikan dari penghematan baterai.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!exempt) {
+            OutlinedButton(onClick = { askBatteryExemption(ctx) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Kecualikan dari penghematan baterai")
+            }
+        }
+        OutlinedButton(onClick = { openVpnSettings(ctx) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Atur VPN selalu aktif")
+        }
+        BatteryGuideBox()
+    }
+}
+
+/** The steps for this phone's maker, folded until asked for. */
+@Composable
+private fun BatteryGuideBox() {
+    val ctx = LocalContext.current
+    val guide = remember { BatteryGuide.forThisPhone() }
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.material3.TextButton(onClick = { open = !open }) {
+        Text(if (open) "Tutup panduan ${guide.brand}" else "Panduan untuk ${guide.brand}")
+    }
+    if (!open) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "Nama menu bisa sedikit berbeda menurut versi sistem. Biasanya:",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        guide.steps.forEachIndexed { i, step ->
+            Text("${i + 1}. $step", style = MaterialTheme.typography.bodySmall)
+        }
+        OutlinedButton(onClick = { guide.open(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("Buka pengaturan") }
+        if (guide.site.isNotEmpty()) {
+            androidx.compose.material3.TextButton(onClick = {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guide.url))) }
+            }) { Text("Panduan lengkap: dontkillmyapp.com/${guide.site}") }
+        }
+    }
+}
+
+@android.annotation.SuppressLint("BatteryLife") // a VPN that the system kills stops doing its job
+private fun askBatteryExemption(ctx: Context) {
+    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))
+    runCatching { ctx.startActivity(direct) }.onFailure {
+        runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+    }
+}
+
+private fun openVpnSettings(ctx: Context) {
+    runCatching { ctx.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
+}
+
+/**
+ * "Pause during calls": off by default. Android 12+ needs READ_PHONE_STATE for the call state,
+ * asked when the option is turned on.
+ */
+@Composable
+private fun CallPauseRow(active: Boolean) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AppSettings.load(ctx) } }
+    val on by AppSettings.pauseOnCall.collectAsStateWithLifecycle()
+    val watching by PriorityVpnService.callWatch.collectAsStateWithLifecycle()
+    var denied by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        denied = !granted
+        if (granted) AppSettings.setPauseOnCall(ctx, true)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Jeda saat panggilan telepon", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Matikan sementara selama ada panggilan, lalu nyalakan lagi. Untuk panggilan lewat Wi-Fi " +
+                    "(VoWiFi) yang gagal saat Roketnas aktif.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            when {
+                denied -> Text(
+                    "Izin status telepon ditolak, jadi panggilan tidak bisa dipantau.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                on && active && !watching -> Text(
+                    "Status panggilan tidak bisa dibaca di HP ini.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        Switch(checked = on, onCheckedChange = { want ->
+            val needAsk = want && Build.VERSION.SDK_INT >= 31 &&
+                ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED
+            if (needAsk) ask.launch(Manifest.permission.READ_PHONE_STATE) else AppSettings.setPauseOnCall(ctx, want)
+        })
     }
 }
 
@@ -297,14 +446,63 @@ private fun uidName(ctx: Context, uid: Int): String = when (uid) {
     else -> runCatching { ctx.packageManager.getNameForUid(uid) }.getOrNull() ?: "Aplikasi lain"
 }
 
+/** Utama / Biasa / Latar for one app. */
 @Composable
-private fun AppRow(row: AppLine, blocked: Boolean?, onBlocked: (Boolean) -> Unit) {
+private fun TierChips(tier: Tier, onTier: (Tier) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (t in Tier.entries) {
+            androidx.compose.material3.FilterChip(
+                selected = t == tier,
+                onClick = { if (t != tier) onTier(t) },
+                label = { Text(tierName(t), style = MaterialTheme.typography.labelSmall) },
+            )
+        }
+    }
+}
+
+private fun tierName(t: Tier) = when (t) {
+    Tier.UTAMA -> "Utama"
+    Tier.BIASA -> "Biasa"
+    Tier.LATAR -> "Latar"
+}
+
+/** What the tiers mean, and the suggested tiers in one tap. */
+@Composable
+private fun TierCard() {
+    val ctx = LocalContext.current
+    var done by remember { mutableStateOf<Int?>(null) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Tier aplikasi", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Utama: tidak pernah ditahan (telepon, chat, game). Biasa: bawaan. Latar: hanya memakai sisa " +
+                    "kapasitas (unduhan, pembaruan, cadangan). Saat jaringan penuh, Latar ditahan lebih dulu.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { done = Policy.applySuggestions(ctx) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Terapkan saran tier")
+            }
+            done?.let {
+                Text(
+                    if (it == 0) "Tidak ada yang diubah: aplikasi yang dikenal sudah diatur atau tidak terpasang."
+                    else "$it aplikasi diatur. Pilihan Anda sendiri tidak diubah.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, onTier: (Tier) -> Unit, onBlocked: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         row.icon?.let { Image(it, null, Modifier.size(36.dp)) } ?: Spacer(Modifier.size(36.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(row.label, style = MaterialTheme.typography.bodyLarge)
             Text(row.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (tier != null && blocked != true) TierChips(tier, onTier)
         }
         row.traffic?.let { t ->
             Column(horizontalAlignment = Alignment.End) {

@@ -31,10 +31,15 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M4 selesai: `np-core/estimator.rs` (status diam/aktif/padat, kapasitas + keyakinan per arah, antrean),
   tampil di UI, STATUS adb, log `NpTunnel`, dan kolom CSV lapangan. Testbed: `sudo tools/shape.sh wlo1
   <ip-hp> 256kbit 128kbit 100ms` (pengguna menjalankan, butuh sudo), `off` untuk mencabut. Rincian PLAN §3.
-- M5 sebagian (tunnel-core `tunnel-core-v0.4.0`; np-core `scheduler.rs`, `probe.rs`, tier di `policy.rs`;
-  adb `TIER`): di testbed 256/128 kbit, ping saat unduh/unggah oleh aplikasi Latar turun dari 8–14 dtk ke
-  ±300–370 ms dengan laju ≥ 80%. Sisa uji ada di baris M5 PLAN §3.
-- **Berikutnya:** sisa uji M5, lalu M6 (UI tier).
+- M5 sebagian (tunnel-core `tunnel-core-v0.5.0`: `before_connect`; np-core `scheduler.rs`, `probe.rs`,
+  tier di `policy.rs`; adb `TIER`): HP 256/128 kbit: ping saat unduh/unggah Latar 8–14 dtk → ±300–370 ms;
+  emulator (5 vs 5, p ≤ 0,03): unduh 2,1 dtk → 98 ms (88% laju), unggah 4,2 dtk → 221 ms (98%), 4 koneksi
+  2,1 dtk → 210 ms (81%). Sisa (p90 ledakan awal, profil lain, QUIC) di baris M5 PLAN §3.
+- Android lama siap tapi belum dipakai: `procnet.rs` (`/proc/net`, `NpEngine::set_proc_net` otomatis
+  < Android 10), `TCP_INFO` kernel < 4.6. `minSdk` masih 29 (keputusan terbuka no. 8).
+- M6 sebagian: chip tier + saran tier, jeda saat panggilan, watchdog, panduan baterai per merek, halaman
+  Bantuan; adb `CALLPAUSE`, `WATCHDOG`. Diuji di emulator saja. Rincian baris M6 PLAN §3.
+- **Berikutnya:** sisa M6 (Mode Komunikasi, tier otomatis, meter ping), uji fitur M6 di HP.
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan
@@ -59,7 +64,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   sekitar 1,6–1,7 ms/MB). `cargo clippy --all-targets` harus bersih.
 - APK: `./gradlew assembleDebug` (engine Rust tetap dibangun release; butuh cargo-ndk dan NDK 28.2).
   Pasang: `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-- HP uji: Xiaomi Android 16 (`FYVSEABU958TVGHA`), PIN-lock. Emulator lokal x86 32-bit tidak bisa dipakai.
+- HP uji: Xiaomi Android 16 (`FYVSEABU958TVGHA`), PIN-lock.
+- Emulator uji: AVD `Proxy_API30_x64` (google_apis x86_64, API 30), `-port 5560`, `adb root`. Link lambat:
+  `tools/emu-bts.sh up 256|edge|3g|lte-lemah` (`rate`, `stats`, `down`). Panggilan: `adb emu gsm call|accept|cancel <no>`.
 
 ## Pelajaran
 
@@ -81,3 +88,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - Setelah `adb install -r`, HyperOS bisa mengembalikan appop 10008 ke `ignore` beberapa detik kemudian:
   set lagi tepat sebelum START, dan cek `running:true` di jawabannya.
 - Commit diakhiri baris `Co-Authored-By` sesuai instruksi sesi.
+- Emulator: `-netspeed` tidak berlaku (emulator 37) dan slirp memutus TCP, jadi pembatas di host tidak
+  terlihat oleh guest. Kernel guest tanpa netem/ifb: pakai namespace BTS di dalam emulator. netd kadang
+  membangun ulang tabel `wlan0` dan rute BTS hilang: cek `ip route get 10.0.2.2` (harus `vd0` atau `tun0`).
+- Dengan `adb root`, `adb shell` = uid 0 (selalu Utama): jalankan alat uji dengan `su 2000`.
+- Uji penjadwal di simulasi tidak menangkap semuanya (ramp, ledakan awal): lacak STATUS per 2 dtk di
+  emulator. Laju jauh di bawah target dengan antrean 0 = link menganggur: cari pembatas di sisi kita.

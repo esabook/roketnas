@@ -2,6 +2,7 @@ package dev.roketnas.vpn
 
 import android.net.ConnectivityManager
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import dev.roketnas.Policy
@@ -93,6 +94,8 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     /** Hands the TUN over to the engine (it closes it when it stops) and starts. */
     fun start(tun: ParcelFileDescriptor, ipv6Upstream: Boolean) {
         engine.setIpv6Upstream(ipv6Upstream)
+        // Before Android 10 there is no getConnectionOwnerUid: the engine reads /proc/net.
+        engine.setProcNet(Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
         applyPolicy()
         try {
             engine.start(tun.detachFd(), protector, resolver)
