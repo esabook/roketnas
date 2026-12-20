@@ -154,6 +154,41 @@ luar aplikasi.
 | Metode benchmark: server uji (`labserver`) dengan skenario gangguan (laju per koneksi, latensi 150 ms, satu koneksi merayap 128 KB/s, koneksi diputus, server membatasi koneksi), 7 kali per skenario, median + IQR, uji Mann-Whitney, CPU per fase [18] | **Testbed M4–M5** | Skenario kita dijadikan skrip yang bisa diulang (tc netem + unduhan/unggahan pengganggu + probe RTT), dijalankan 7 kali, dilaporkan median/IQR dengan uji signifikansi |
 | Penjadwal antrean "unduh nanti/malam", lanjut setelah terputus | Saran ke pengguna, bukan fitur | Untuk file besar milik pengguna, arahkan ke download manager yang sudah ada (MDM Android bisa) lewat share intent. Jangan dibangun ulang |
 
+## 4c. Strategi routing dari OmniRoute → "Mode Dua Jalur"
+
+[OmniRoute](https://github.com/cheaper-inference/OmniRoute#routing-strategies) (MIT) adalah gateway LLM yang
+memilih **target** (provider/akun) untuk setiap permintaan dengan 22 strategi, ditambah tiga lapis
+ketahanan [21]. Padanannya di Network Priority bukan antrean, melainkan **memilih jalur untuk setiap
+koneksi baru: Wi-Fi atau data seluler**. Rancangan ChatGPT memang meminta "jaringan keduanya".
+
+**Secara teknis bisa tanpa root.** `ConnectivityManager.requestNetwork(TRANSPORT_CELLULAR + INTERNET)`
+membuat data seluler tetap hidup saat Wi-Fi tersambung, lalu socket diikat ke `Network` itu sebelum
+connect [22]. Engine membuka socket di Rust, jadi padanan native-nya `android_setsocknetwork(handle, fd)`
+dari NDK (API 23), dengan handle dari `Network.getNetworkHandle()` di Kotlin *(dari dokumentasi NDK, belum
+dicoba)*. Hanya koneksi **baru** yang bisa dipindah. Koneksi TCP yang sedang berjalan tetap di jalurnya,
+karena alamat sumbernya ikut jalur.
+
+**Strategi yang cocok:**
+
+| OmniRoute | Padanan di Network Priority | Nilai |
+|---|---|---|
+| Circuit breaker per provider (buka setelah N gagal, *half-open probe* setelah 30–60 dtk) | **Per jalur:** Wi-Fi tersambung tapi internetnya mati (voucher RT/RW net habis, backhaul putus) terdeteksi dari SYN yang timeout dan UDP tanpa balasan. Koneksi baru dipindah ke seluler, lalu satu probe sesekali menentukan kapan kembali | **Tertinggi.** Validasi bawaan Android lambat dan hanya mengecek satu URL |
+| `priority` / `fill-first` | Jalur pilihan per tier: Latar = Wi-Fi saja (hemat kuota), Utama = Wi-Fi dengan cadangan seluler | Sederhana dan mudah dijelaskan ke pengguna |
+| `p2c` (ambil dua kandidat, pilih berdasarkan sukses + latensi) dan `lkgp` (pakai jalur terakhir yang berhasil) | Untuk koneksi baru tier Utama: pilih jalur dengan RTT/loss terbaik dari estimator, dan tetap di jalur itu selama masih sehat | Komunikasi otomatis lewat jalur yang lebih responsif |
+| Eksplorasi 5% (`auto/smart`) | Sebagian kecil koneksi sengaja dilewatkan jalur lain, supaya estimator pasif punya data untuk kedua jalur | Tanpa ini, jalur yang tidak dipakai tidak pernah terukur |
+| `cost-optimized`, `quota-weighted`, `headroom` | **Kuota data.** Wi-Fi dianggap gratis dan seluler mahal. Batas harian kuota untuk tier Biasa/Latar di seluler, diisi pengguna dan dihitung dari counter kita sendiri | Cocok dengan paket prabayar Indonesia. Kuota operator tidak bisa dibaca otomatis |
+| `expiry-first` / `reset-window` | Jam "kuota malam" yang diisi pengguna: batas tier Latar dilonggarkan pada jam itu | Niche, opsional |
+| Cooldown per koneksi dengan backoff eksponensial | Per tujuan: server yang terus menolak tidak dicoba ulang lewat jalur cadangan berkali-kali | Mencegah pemborosan kuota seluler |
+
+**Tidak cocok:** `fusion`/`chaos` (kirim paralel ke banyak target). Padanannya adalah menduplikasi paket di
+dua jalur. Untuk TCP tidak mungkin tanpa MPTCP di server. Untuk UDP, server akan melihat dua alamat sumber
+dan banyak protokol akan bingung. Cache/context/pipeline/jev juga tidak relevan.
+
+**Biaya dan risiko:** menjaga radio seluler tetap hidup saat ada Wi-Fi memakan baterai dan kuota. Jadi
+mode ini **opt-in**, seluler hanya untuk tier Utama dan sebagai cadangan, dan `requestNetwork` dilepas saat
+tidak diperlukan. Sebagian ROM mungkin menolak dua jaringan aktif sekaligus. Ini perlu dites di HyperOS.
+Seberapa sering pengguna punya Wi-Fi dan data sekaligus juga perlu dicek di M2.5.
+
 ## 5. Sumber
 
 1. Indonesia 3G shutdown dan cakupan 4G: [developingtelecoms](https://developingtelecoms.com/telecom-technology/data-centres-networks/12632-indonesia-pushes-operators-to-begin-shutting-down-3g-services.html.md), [detik](https://inet.detik.com/telecommunication/d-6178630/sinyal-3g-xl-dan-indosat-dimatikan-selamanya-di-jabodetabek), [Opensignal 2025](https://insights.opensignal.com/2025/06/indonesia-path-to-network-excellence/dt), [GSMA](https://www.gsma.com/newsroom/all-documents/indonesia-must-accelerate-targeted-digital-investment-to-move-into-apacs-leading-tier-of-digital-nations-says-gsma)
@@ -176,3 +211,5 @@ luar aplikasi.
 18. [MDM: benchmark run5 REPORT.md](https://github.com/anefzaoui/misterdownloadmanager/blob/HEAD/docs/bench/run5/REPORT.md) dan README "The benchmark in detail"
 19. [MDM: crates/engine/src/limiter.rs](https://github.com/anefzaoui/misterdownloadmanager/blob/HEAD/crates/engine/src/limiter.rs)
 20. [MDM: crates/engine/src/planner.rs](https://github.com/anefzaoui/misterdownloadmanager/blob/HEAD/crates/engine/src/planner.rs)
+21. [OmniRoute: routing strategies dan resilience](https://github.com/cheaper-inference/OmniRoute#routing-strategies)
+22. [mojoauth: memaksa permintaan lewat seluler (requestNetwork + bindSocket)](https://mojoauth.com/blog/forcing-requests-over-cellular-android-transport-cellular-ios), [Android VpnService](https://developer.android.com/reference/android/net/VpnService)

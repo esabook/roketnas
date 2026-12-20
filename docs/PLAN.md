@@ -177,6 +177,14 @@ Setiap tahap bisa diuji sendiri. Tes Rust memakai jam virtual (pola `pipeline.rs
 | **M5** | Scheduler: token bucket total dari estimator; arah unggah dulu (laju tulis + `SO_SNDBUF`), lalu arah unduh (`SO_RCVBUF` + `read_budget`); DRR per aplikasi dengan bobot tier; antrean UDP sebagai `Stage` dengan batas delay | Lihat bagian 4: komunikasi tetap responsif saat ada unduhan atau unggahan besar, termasuk unduhan banyak koneksi |
 | **M6** | UI yang usable: satu tombol "Mode Komunikasi", tiga tier + preset, naik/turun tier otomatis berdasarkan aplikasi di depan layar, meter "ping saat sibuk" sebelum/sesudah, onboarding baterai HyperOS/MIUI; jenis jaringan dari `NetworkCallback` | Pengguna baru bisa mengaktifkan mode tanpa mengatur apa pun; ganti tier berlaku < 1 dtk; pindah jaringan memicu reset estimator; VPN yang dimatikan sistem terdeteksi dan panduannya muncul lagi |
 
+**M7 (setelah MVP, opt-in): Mode Dua Jalur** (RISET.md §4c, strategi gaya OmniRoute). Kotlin menjaga data seluler tetap
+hidup (`requestNetwork`) dan memberi `net_handle` tiap jalur ke np-core. `SocketProtector` diperluas jadi
+`protect(fd, path)`, yang di Rust memanggil `android_setsocknetwork`. `FlowHooks::on_open` mengembalikan
+`Allow { path }`. Urutan pengerjaan: (a) circuit breaker per jalur, untuk Wi-Fi tanpa internet → seluler,
+dengan half-open probe; (b) jalur pilihan per tier; (c) p2c + lkgp + eksplorasi 5% untuk tier Utama;
+(d) anggaran kuota seluler. Syarat selesai: saat voucher Wi-Fi habis, koneksi WA baru jalan lewat seluler
+dalam < 5 dtk dan kembali ke Wi-Fi setelah pulih; tanpa mode ini aktif, radio seluler tidak ditahan hidup.
+
 **Setelah MVP:** pembelajaran profil per jaringan/lokasi, uji IPv6 di jaringan sungguhan, profil manual
 (Komunikasi / Gaming / Hemat), dan **mode Lite lewat Shizuku** (blokir aplikasi Latar dengan chain-3 tanpa slot
 VPN, untuk pengguna yang sudah memakai VPN lain). Klasifikasi isi dalam satu aplikasi (chat vs media)
@@ -246,3 +254,4 @@ dan scheduler).
 3. `minSdk` 29 (wajib untuk `getConnectionOwnerUid`). Perlu dukungan Android 9 ke bawah? Usulan: tidak.
 4. tunnel-core pindah ke repo sendiri setelah MVP, atau tetap di clumsy-droid?
 5. Siapa 3–5 pengguna lapangan untuk M2.5, dan di daerah mana?
+6. M7 (dua jalur): seberapa sering pengguna punya Wi-Fi dan data sekaligus? Ukur di M2.5 sebelum memutuskan.
