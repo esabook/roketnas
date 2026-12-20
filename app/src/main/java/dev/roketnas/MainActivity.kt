@@ -429,9 +429,9 @@ private fun PingBox() {
             }
             is BusyPing.Test.Done -> Text(
                 "Tanpa Roketnas ${ms(t.withoutMs)}, dengan Roketnas ${ms(t.withMs)}" + when {
+                    // Under this nobody feels a difference, whatever the ratio.
+                    t.withoutMs < 150 -> ". Jaringan cukup cepat untuk unduhan ini, jadi tidak banyak bedanya."
                     t.withoutMs >= t.withMs * 2 -> ": ${t.withoutMs / t.withMs.coerceAtLeast(1)}× lebih cepat."
-                    t.withoutMs < t.withMs * 3 / 2 && t.withoutMs < 300 ->
-                        ". Jaringan cukup cepat untuk unduhan ini, jadi tidak banyak bedanya."
                     else -> "."
                 } + " Diukur dari unduhan yang sedang berjalan di HP ini.",
                 style = small,
