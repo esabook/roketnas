@@ -1,4 +1,6 @@
-# Network Priority
+# Roketnas
+
+(Nama kerja sebelumnya: Network Priority; repo dan dokumen lama masih memakai nama itu.)
 
 Aplikasi Android yang mengatur giliran trafik per aplikasi lewat VPN lokal, agar komunikasi tetap jalan di
 jaringan pedalaman yang lambat (sinyal LTE lemah, sel atau Wi-Fi bersama yang padat). Tanpa root.

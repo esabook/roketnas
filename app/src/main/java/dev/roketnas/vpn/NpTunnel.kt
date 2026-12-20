@@ -1,4 +1,4 @@
-package dev.networkpriority.vpn
+package dev.roketnas.vpn
 
 import android.net.VpnService
 import android.os.ParcelFileDescriptor

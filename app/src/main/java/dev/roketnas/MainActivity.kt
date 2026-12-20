@@ -1,4 +1,4 @@
-package dev.networkpriority
+package dev.roketnas
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -46,10 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.networkpriority.vpn.NpTunnel
+import dev.roketnas.vpn.NpTunnel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.np_core.Snapshot
@@ -108,7 +109,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Text("Network Priority", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.size(4.dp))
             Text(
                 "Tahap awal: semua lalu lintas lewat tanpa diatur. Prioritas per aplikasi menyusul.",

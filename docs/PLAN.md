@@ -250,7 +250,7 @@ dan scheduler).
 ## 6. Keputusan yang masih terbuka
 
 1. ~~Lisensi~~: GPL-3.0-only (diputuskan 2026-12-20).
-2. ~~Nama paket~~: `dev.networkpriority` (diputuskan 2026-12-20). "Network Priority" sebagai nama final masih terbuka.
+2. ~~Nama~~: **Roketnas**, paket `dev.roketnas` (diputuskan 2026-12-20; sebelumnya `dev.networkpriority`). Belum dicek bentrok di Play Store atau merek.
 3. `minSdk` 29 (wajib untuk `getConnectionOwnerUid`); dipakai sejak M1.
 4. tunnel-core pindah ke repo sendiri setelah MVP, atau tetap di clumsy-droid?
 5. Siapa 3–5 pengguna lapangan untuk M2.5, dan di daerah mana?

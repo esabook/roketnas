@@ -10,13 +10,13 @@ plugins {
 val rustAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
 android {
-    namespace = "dev.networkpriority"
+    namespace = "dev.roketnas"
     compileSdk = 37
     // For the Rust engine (rust/np-core), built by cargo-ndk below.
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "dev.networkpriority"
+        applicationId = "dev.roketnas"
         // 29: ConnectivityManager.getConnectionOwnerUid, which M2 needs to tell apps apart.
         minSdk = 29
         targetSdk = 36

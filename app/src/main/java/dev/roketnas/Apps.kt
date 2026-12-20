@@ -1,4 +1,4 @@
-package dev.networkpriority
+package dev.roketnas
 
 import android.content.Context
 import android.content.Intent

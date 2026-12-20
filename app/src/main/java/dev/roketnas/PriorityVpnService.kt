@@ -1,4 +1,4 @@
-package dev.networkpriority
+package dev.roketnas
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -17,7 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import dev.networkpriority.vpn.NpTunnel
+import dev.roketnas.vpn.NpTunnel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.net.Inet4Address
@@ -39,8 +39,8 @@ class PriorityVpnService : VpnService() {
 
     companion object {
         private const val TAG = "PriorityVpn"
-        private const val ACTION_START = "dev.networkpriority.START"
-        private const val ACTION_STOP = "dev.networkpriority.STOP"
+        private const val ACTION_START = "dev.roketnas.START"
+        private const val ACTION_STOP = "dev.roketnas.STOP"
         private const val CHANNEL = "status"
         private const val NOTIFICATION_ID = 1
 
@@ -154,7 +154,7 @@ class PriorityVpnService : VpnService() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Status", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Tampil selama Network Priority mengatur lalu lintas, dengan tombol matikan."
+                description = "Tampil selama Roketnas mengatur lalu lintas, dengan tombol matikan."
                 setShowBadge(false)
             })
         val open = PendingIntent.getActivity(this, 1,
@@ -165,7 +165,7 @@ class PriorityVpnService : VpnService() {
             PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("Network Priority aktif")
+            .setContentTitle(getString(R.string.app_name) + " aktif")
             .setContentText("Internet bermasalah? Tekan Matikan.")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
