@@ -1,4 +1,4 @@
-//! Network Priority's stage in tunnel-core's loop. M1: packets go straight through, in order,
+//! Roketnas's stage in tunnel-core's loop. M1: packets go straight through, in order,
 //! in the same turn they arrive; the stage only applies control changes and publishes stats.
 //! The scheduler (M5) replaces the pass-through with queues.
 
@@ -48,6 +48,11 @@ impl PassThrough {
             udp_open: c.udp_open.load(Ordering::Relaxed),
             flows_total: c.flows_total.load(Ordering::Relaxed),
             tun_write_errors: stats.tun_write_errors,
+            uid_known: c.uid_known.load(Ordering::Relaxed),
+            uid_unknown: c.uid_unknown.load(Ordering::Relaxed),
+            uid_unknown_udp: c.uid_unknown_udp.load(Ordering::Relaxed),
+            uid_us_total: c.uid_us_total.load(Ordering::Relaxed),
+            uid_us_max: c.uid_us_max.load(Ordering::Relaxed),
         };
         *crate::engine::lock(&self.shared.snapshot) = s;
     }

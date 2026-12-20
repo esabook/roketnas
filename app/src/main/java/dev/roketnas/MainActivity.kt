@@ -1,6 +1,7 @@
 package dev.roketnas
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
@@ -45,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roketnas.vpn.NpTunnel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import uniffi.np_core.AppTraffic
 import uniffi.np_core.Snapshot
 
 class MainActivity : ComponentActivity() {
@@ -99,6 +102,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
     val running by PriorityVpnService.running.collectAsStateWithLifecycle()
     val error by PriorityVpnService.lastError.collectAsStateWithLifecycle()
     val stats by NpTunnel.stats.collectAsStateWithLifecycle()
+    val traffic by NpTunnel.apps.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { Apps.load(ctx) } }
@@ -112,7 +116,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.size(4.dp))
             Text(
-                "Tahap awal: semua lalu lintas lewat tanpa diatur. Prioritas per aplikasi menyusul.",
+                "Tahap awal: semua lalu lintas lewat tanpa diatur, dihitung per aplikasi. Prioritas menyusul.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -138,7 +142,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
         if (list == null) {
             item { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() } }
         } else {
-            items(list, key = { it.packageName }) { AppRow(it) }
+            items(rows(ctx, list, traffic), key = { it.key }) { AppRow(it) }
         }
     }
 }
@@ -151,6 +155,12 @@ private fun StatsTable(s: Snapshot) {
         StatRow("Koneksi TCP / UDP", "${s.tcpOpen} / ${s.udpOpen}")
         StatRow("Total koneksi", "${s.flowsTotal}")
         StatRow("Paket masuk / keluar", "${s.packetsIn} / ${s.packetsOut}")
+        val asked = s.uidKnown + s.uidUnknown
+        if (asked > 0uL) {
+            StatRow("Koneksi dikenali", "%.1f%%".format(s.uidKnown.toDouble() * 100 / asked.toDouble()) +
+                if (s.uidUnknownUdp > 0uL) " (UDP tak dikenal ${s.uidUnknownUdp})" else "")
+            StatRow("Waktu mengenali (rata-rata / maks)", "${s.uidUsTotal / asked} / ${s.uidUsMax} µs")
+        }
         if (s.tunWriteErrors > 0uL) StatRow("Gagal tulis TUN", "${s.tunWriteErrors}")
     }
 }
@@ -165,18 +175,52 @@ private fun StatRow(name: String, value: String) {
 
 private fun mb(bytes: ULong) = "%.1f MB".format(bytes.toDouble() / (1 shl 20))
 
+/** One line of the app list: an installed app, or a uid that used the network without one. */
+private data class AppLine(val key: String, val label: String, val detail: String, val icon: ImageBitmap?, val traffic: AppTraffic?)
+
+/**
+ * The apps that used the network first, the most first, then the rest by name. Several
+ * packages can share a uid; the traffic goes to the first, and the others show none.
+ */
+private fun rows(ctx: Context, apps: List<AppEntry>, traffic: List<AppTraffic>): List<AppLine> {
+    val byUid = apps.groupBy { it.uid }
+    val used = traffic.map { t ->
+        val app = byUid[t.uid]?.first()
+        if (app != null) AppLine(app.packageName, app.label, detail(app), app.icon, t)
+        else AppLine("uid:${t.uid}", uidName(ctx, t.uid), if (t.uid < 0) "tidak diketahui" else "uid ${t.uid}", null, t)
+    }
+    val seen = used.map { it.key }.toSet()
+    return used + apps.filter { it.packageName !in seen }.map { AppLine(it.packageName, it.label, detail(it), it.icon, null) }
+}
+
+private fun detail(app: AppEntry) = app.packageName + if (app.system) " · sistem" else ""
+
+/** A uid with no launchable app: a system service, or an app this one cannot see. */
+private fun uidName(ctx: Context, uid: Int): String = when (uid) {
+    -1 -> "Tidak dikenali"
+    0 -> "Sistem (root)"
+    1000 -> "Sistem Android"
+    1051 -> "DNS sistem"
+    1073 -> "Network stack"
+    2000 -> "Shell (adb)"
+    else -> runCatching { ctx.packageManager.getNameForUid(uid) }.getOrNull() ?: "Aplikasi lain"
+}
+
 @Composable
-private fun AppRow(app: AppEntry) {
+private fun AppRow(row: AppLine) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        app.icon?.let { Image(it, null, Modifier.size(36.dp)) } ?: Spacer(Modifier.size(36.dp))
+        row.icon?.let { Image(it, null, Modifier.size(36.dp)) } ?: Spacer(Modifier.size(36.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(app.label, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                app.packageName + if (app.system) " · sistem" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(row.label, style = MaterialTheme.typography.bodyLarge)
+            Text(row.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        row.traffic?.let { t ->
+            Column(horizontalAlignment = Alignment.End) {
+                Text("↓ ${mb(t.bytesDown)}", style = MaterialTheme.typography.bodySmall)
+                Text("↑ ${mb(t.bytesUp)} · ${t.flowsTotal} kon.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

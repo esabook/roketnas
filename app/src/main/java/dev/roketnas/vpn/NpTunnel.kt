@@ -1,13 +1,19 @@
 package dev.roketnas.vpn
 
+import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import uniffi.np_core.AppTraffic
 import uniffi.np_core.NpEngine
 import uniffi.np_core.Snapshot
 import uniffi.np_core.SocketProtector
+import uniffi.np_core.UidResolver
+import uniffi.np_core.idleSnapshot
+import java.net.InetAddress
+import java.net.InetSocketAddress
 
 /**
  * The tunnel, run by the Rust engine (rust/np-core on tunnel-core): one native thread owns the
@@ -20,10 +26,16 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         private const val TAG = "NpTunnel"
         const val MTU = 1500
         private const val POLL_MS = 500L
+        /** How often the bridge writes the uid numbers to logcat (tag NpTunnel), for phone tests. */
+        private const val LOG_EVERY_MS = 10_000L
 
-        private val _stats = MutableStateFlow(Snapshot(false, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u))
+        private val _stats = MutableStateFlow(idleSnapshot())
         /** The running tunnel's numbers, for the screen; they stay at the last values after a stop. */
         val stats: StateFlow<Snapshot> = _stats
+
+        private val _apps = MutableStateFlow<List<AppTraffic>>(emptyList())
+        /** Traffic per app (uid; -1 = not identified), the most first; kept after a stop. */
+        val apps: StateFlow<List<AppTraffic>> = _apps
     }
 
     private val engine = NpEngine()
@@ -44,11 +56,30 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         override fun protect(fd: Int): Boolean = vpn.protect(fd)
     }
 
+    /**
+     * Called by the engine thread for every new flow. Only an active VpnService may ask, and an
+     * exception here would abort the engine: anything that goes wrong is "unknown" (-1).
+     */
+    private val resolver = object : UidResolver {
+        private val cm = vpn.getSystemService(ConnectivityManager::class.java)
+
+        override fun ownerUid(proto: UByte, localIp: ByteArray, localPort: UShort, remoteIp: ByteArray, remotePort: UShort): Int =
+            try {
+                cm.getConnectionOwnerUid(
+                    proto.toInt(),
+                    InetSocketAddress(InetAddress.getByAddress(localIp), localPort.toInt()),
+                    InetSocketAddress(InetAddress.getByAddress(remoteIp), remotePort.toInt()),
+                )
+            } catch (_: Throwable) {
+                -1
+            }
+    }
+
     /** Hands the TUN over to the engine (it closes it when it stops) and starts. */
     fun start(tun: ParcelFileDescriptor, ipv6Upstream: Boolean) {
         engine.setIpv6Upstream(ipv6Upstream)
         try {
-            engine.start(tun.detachFd(), protector)
+            engine.start(tun.detachFd(), protector, resolver)
         } catch (e: Throwable) {
             synchronized(lock) { closed = true }
             engine.close()
@@ -72,19 +103,36 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             if (closed) return
             engine.stop()
             _stats.value = engine.snapshot()
+            _apps.value = engine.apps()
             closed = true
+            logUids(_stats.value)
         }
         engine.close()
     }
 
+    private fun logUids(s: Snapshot) {
+        val asked = s.uidKnown + s.uidUnknown
+        if (asked == 0uL) return
+        Log.i(TAG, "uid: ${s.uidKnown}/$asked flows known (${s.uidKnown.toDouble() * 100 / asked.toDouble()}%), " +
+            "unknown UDP ${s.uidUnknownUdp}, avg ${s.uidUsTotal / asked} us, max ${s.uidUsMax} us; " +
+            "apps " + _apps.value.joinToString { "${it.uid}:${it.flowsTotal}f/${(it.bytesDown + it.bytesUp) shr 10}K" })
+    }
+
     private fun bridgeLoop() {
+        var lastLog = 0L
         while (running) {
             try {
                 Thread.sleep(POLL_MS)
                 var died = false
                 withEngine {
                     _stats.value = it.snapshot()
+                    _apps.value = it.apps()
                     died = !it.isRunning()
+                }
+                val now = System.currentTimeMillis()
+                if (now - lastLog >= LOG_EVERY_MS) {
+                    lastLog = now
+                    logUids(_stats.value)
                 }
                 if (died && running) {
                     Log.e(TAG, "the engine stopped by itself")

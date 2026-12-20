@@ -1,4 +1,4 @@
-# Riset: kelebihan, kekurangan, dan cara agar Network Priority efektif dan usable
+# Riset: kelebihan, kekurangan, dan cara agar Roketnas efektif dan usable
 
 Dibuat 2026-12-20. Perubahan yang dihasilkan riset ini sudah dimasukkan ke [PLAN.md](PLAN.md).
 Sumber ada di akhir dokumen. Bagian yang ditandai *(belum bersumber)* berasal dari pengetahuan umum
@@ -24,7 +24,7 @@ antrean per-UE di LTE)*. Kasus inilah yang bisa diperbaiki.
 
 Mekanismenya sudah terbukti: mengendalikan laju pengirim dari sisi penerima lewat receive window
 menurunkan latensi TCP 25–49% di jaringan seluler sungguhan (DRWA) [4]. Vendor HP pun sudah memakai versi
-statisnya [4]. Network Priority menyelesaikan koneksi TCP sendiri, jadi bisa melakukannya **per koneksi dan
+statisnya [4]. Roketnas menyelesaikan koneksi TCP sendiri, jadi bisa melakukannya **per koneksi dan
 per aplikasi**.
 
 → **Proposisi nilai yang jujur:** "Aplikasi berat tidak lagi merebut jaringanmu saat kamu butuh WA atau
@@ -139,9 +139,9 @@ juga ada versi Android-nya. Dicek pada 2026-12-20.
 loopback, dengan server uji di komputer yang sama. Yang diukur adalah overhead program, terutama jeda
 mulai sekitar 3 detik di IDM, bukan kecepatan internet [18].
 
-**Teknik intinya justru berlawanan dengan Network Priority.** MDM mempercepat *satu* unduhan dengan
+**Teknik intinya justru berlawanan dengan Roketnas.** MDM mempercepat *satu* unduhan dengan
 memecahnya ke banyak koneksi (8 secara default). Di bottleneck bersama, cara ini merebut jatah lebih besar.
-Unduhan banyak koneksi seperti itulah yang harus ditahan Network Priority (§1.4). Teknik ini juga tidak bisa
+Unduhan banyak koneksi seperti itulah yang harus ditahan Roketnas (§1.4). Teknik ini juga tidak bisa
 diterapkan ke trafik aplikasi lain: isinya HTTPS terenkripsi, dan permintaan `Range` tidak bisa dipecah dari
 luar aplikasi.
 
@@ -158,7 +158,7 @@ luar aplikasi.
 
 [OmniRoute](https://github.com/cheaper-inference/OmniRoute#routing-strategies) (MIT) adalah gateway LLM yang
 memilih **target** (provider/akun) untuk setiap permintaan dengan 22 strategi, ditambah tiga lapis
-ketahanan [21]. Padanannya di Network Priority bukan antrean, melainkan **memilih jalur untuk setiap
+ketahanan [21]. Padanannya di Roketnas bukan antrean, melainkan **memilih jalur untuk setiap
 koneksi baru: Wi-Fi atau data seluler**. Rancangan ChatGPT memang meminta "jaringan keduanya".
 
 **Secara teknis bisa tanpa root.** `ConnectivityManager.requestNetwork(TRANSPORT_CELLULAR + INTERNET)`
@@ -170,7 +170,7 @@ karena alamat sumbernya ikut jalur.
 
 **Strategi yang cocok:**
 
-| OmniRoute | Padanan di Network Priority | Nilai |
+| OmniRoute | Padanan di Roketnas | Nilai |
 |---|---|---|
 | Circuit breaker per provider (buka setelah N gagal, *half-open probe* setelah 30–60 dtk) | **Per jalur:** Wi-Fi tersambung tapi internetnya mati (voucher RT/RW net habis, backhaul putus) terdeteksi dari SYN yang timeout dan UDP tanpa balasan. Koneksi baru dipindah ke seluler, lalu satu probe sesekali menentukan kapan kembali | **Tertinggi.** Validasi bawaan Android lambat dan hanya mengecek satu URL |
 | `priority` / `fill-first` | Jalur pilihan per tier: Latar = Wi-Fi saja (hemat kuota), Utama = Wi-Fi dengan cadangan seluler | Sederhana dan mudah dijelaskan ke pengguna |

@@ -1,19 +1,36 @@
-//! The engine Kotlin drives: tunnel-core's loop on its own thread, with Network Priority's
-//! stage ([`crate::stage`]) and hooks ([`crate::hooks`]).
+//! The engine Kotlin drives: tunnel-core's loop on its own thread, with Roketnas's stage
+//! ([`crate::stage`]) and hooks ([`crate::hooks`]).
 
-use crate::hooks::{CountingHooks, Counters};
+use crate::hooks::{CountingHooks, Counters, Resolve, UNKNOWN_UID};
 use crate::stage::PassThrough;
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
-use tunnel_core::net::Stack;
+use tunnel_core::net::{Flow, Stack};
 use tunnel_core::tunnel::{self, Network, Waker};
 
 /// `VpnService.protect`, from Kotlin: keeps a socket of ours out of the tunnel.
 #[uniffi::export(with_foreign)]
 pub trait SocketProtector: Send + Sync {
     fn protect(&self, fd: i32) -> bool;
+}
+
+/// `ConnectivityManager.getConnectionOwnerUid`, from Kotlin: the uid of the app whose socket has
+/// these two ends (the app's end as the app sees it), or -1. Called on the engine's thread once
+/// per new flow, so it must be quick and must never throw.
+#[uniffi::export(with_foreign)]
+pub trait UidResolver: Send + Sync {
+    /// `proto` is 6 (TCP) or 17 (UDP); addresses are 4 or 16 bytes.
+    fn owner_uid(&self, proto: u8, local_ip: Vec<u8>, local_port: u16, remote_ip: Vec<u8>, remote_port: u16) -> i32;
+}
+
+fn ip_bytes(ip: std::net::IpAddr) -> Vec<u8> {
+    match ip {
+        std::net::IpAddr::V4(a) => a.octets().to_vec(),
+        std::net::IpAddr::V6(a) => a.octets().to_vec(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Error)]
@@ -56,6 +73,30 @@ pub struct Snapshot {
     pub udp_open: u64,
     pub flows_total: u64,
     pub tun_write_errors: u64,
+    /// Flows whose app was found and not (of those, UDP); time spent finding them (µs, in all
+    /// and the slowest call).
+    pub uid_known: u64,
+    pub uid_unknown: u64,
+    pub uid_unknown_udp: u64,
+    pub uid_us_total: u64,
+    pub uid_us_max: u64,
+}
+
+/// One app's traffic since the tunnel started.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct AppTraffic {
+    /// -1 for flows whose app was not found.
+    pub uid: i32,
+    pub bytes_down: u64,
+    pub bytes_up: u64,
+    pub flows_total: u64,
+    pub flows_open: u64,
+}
+
+/// The snapshot of an engine that never ran, for Kotlin's initial state.
+#[uniffi::export]
+pub fn idle_snapshot() -> Snapshot {
+    Snapshot::default()
 }
 
 #[derive(Default)]
@@ -102,14 +143,23 @@ impl NpEngine {
 
     /// Takes the TUN fd (`ParcelFileDescriptor.detachFd()`; closed when the loop ends) and runs
     /// the tunnel on its own thread.
-    pub fn start(&self, tun_fd: i32, protector: Arc<dyn SocketProtector>) -> Result<(), NpError> {
+    pub fn start(
+        &self,
+        tun_fd: i32,
+        protector: Arc<dyn SocketProtector>,
+        resolver: Arc<dyn UidResolver>,
+    ) -> Result<(), NpError> {
         if tun_fd < 0 {
             return Err(NpError::Io { reason: format!("bad fd {tun_fd}") });
         }
         // SAFETY: Kotlin detached the fd and hands its ownership over.
         let tun = unsafe { OwnedFd::from_raw_fd(tun_fd) };
         let counters = Arc::new(Counters::default());
-        let stack = Stack::with_hooks(Box::new(move |fd| protector.protect(fd)), CountingHooks::new(counters.clone()));
+        let resolve: Resolve = Box::new(move |f: &Flow| {
+            resolver.owner_uid(f.proto, ip_bytes(f.app.ip()), f.app.port(), ip_bytes(f.remote.ip()), f.remote.port())
+        });
+        let hooks = CountingHooks::new(counters.clone(), Some(resolve));
+        let stack = Stack::with_hooks(Box::new(move |fd| protector.protect(fd)), hooks);
         self.start_with(tun, stack, counters)
     }
 
@@ -132,6 +182,24 @@ impl NpEngine {
 
     pub fn snapshot(&self) -> Snapshot {
         lock(&self.shared).as_ref().map(|s| lock(&s.snapshot).clone()).unwrap_or_default()
+    }
+
+    /// Traffic per app since the last start, the most first; empty before any start. Kept after
+    /// a stop until the next start.
+    pub fn apps(&self) -> Vec<AppTraffic> {
+        let Some(shared) = lock(&self.shared).clone() else { return Vec::new() };
+        let mut v: Vec<AppTraffic> = lock(&shared.counters.apps)
+            .iter()
+            .map(|(&uid, a)| AppTraffic {
+                uid,
+                bytes_down: a.bytes_down.load(Ordering::Relaxed),
+                bytes_up: a.bytes_up.load(Ordering::Relaxed),
+                flows_total: a.flows_total.load(Ordering::Relaxed),
+                flows_open: a.open.load(Ordering::Relaxed),
+            })
+            .collect();
+        v.sort_by_key(|a| (std::cmp::Reverse(a.bytes_down + a.bytes_up), a.uid == UNKNOWN_UID, a.uid));
+        v
     }
 
     /// False also when the loop ended by itself (the TUN closed): Kotlin then closes the VPN.
@@ -311,7 +379,11 @@ mod tests {
         let (app, tun) = tun_pair();
         let counters = Arc::new(Counters::default());
         let e = NpEngine::new();
-        let stack = Stack::with_hooks(Box::new(|_| true), CountingHooks::new(counters.clone()));
+        // As getConnectionOwnerUid would: the app's end as the app sees it, the server's address.
+        let resolve: Resolve = Box::new(move |f: &Flow| {
+            if f.app.to_string() == "10.111.222.1:40100" && f.remote == to { 10123 } else { -1 }
+        });
+        let stack = Stack::with_hooks(Box::new(|_| true), CountingHooks::new(counters.clone(), Some(resolve)));
         e.start_with(tun, stack, counters).unwrap();
         let me: SocketAddr = "10.111.222.1:40100".parse().unwrap();
         let seg = |seq: u32, ack: u32, flags: u8, opts: &[u8]| {
@@ -357,6 +429,13 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         let s = e.snapshot();
         e.stop();
+        let apps = e.apps();
+        assert_eq!(apps.len(), 1);
+        assert_eq!(
+            apps[0],
+            AppTraffic { uid: 10123, bytes_down: size as u64, bytes_up: 0, flows_total: 1, flows_open: 0 },
+            "the flow is the app's, and after a stop the numbers stay"
+        );
         (s, wall, cpu)
     }
 
@@ -374,6 +453,7 @@ mod tests {
         assert_eq!(s.bytes_down, SIZE as u64);
         assert_eq!(s.flows_total, 1);
         assert_eq!(s.tcp_open, 0, "closed after both FINs");
+        assert_eq!((s.uid_known, s.uid_unknown), (1, 0));
         assert!(s.bytes_in > SIZE as u64, "IP packets carry headers too");
     }
 

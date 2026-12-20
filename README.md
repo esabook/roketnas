@@ -1,18 +1,18 @@
 # Roketnas
 
-(Nama kerja sebelumnya: Network Priority; repo dan dokumen lama masih memakai nama itu.)
+(Nama kerja sebelumnya: Network Priority; crate `np-core` masih memakai singkatannya.)
 
 Aplikasi Android yang mengatur giliran trafik per aplikasi lewat VPN lokal, agar komunikasi tetap jalan di
 jaringan pedalaman yang lambat (sinyal LTE lemah, sel atau Wi-Fi bersama yang padat). Tanpa root.
 
-Status: M1 (kerangka aplikasi, lalu lintas lewat tanpa diatur). Lisensi GPL-3.0-only.
+Status: M2 (lalu lintas lewat tanpa diatur, dihitung per aplikasi). Lisensi GPL-3.0-only.
 
 ## Membangun
 
 Butuh Android SDK + NDK 28.2, Rust (cargo), [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) dan target
 `aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`. Lalu `./gradlew assembleDebug`.
 
-- `rust/np-core`: engine Network Priority (UniFFI) di atas `tunnel-core` milik clumsy-droid, dipin
+- `rust/np-core`: engine Roketnas (UniFFI) di atas `tunnel-core` milik clumsy-droid, dipin
   lewat tag git `tunnel-core-v0.1.0`. Tes: `cd rust && cargo test`.
 - `app/`: aplikasi Android (Compose, `PriorityVpnService`).
 

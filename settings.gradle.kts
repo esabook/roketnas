@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "network-priority"
+rootProject.name = "Roketnas"
 include(":app")

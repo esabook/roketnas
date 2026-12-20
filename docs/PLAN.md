@@ -1,4 +1,4 @@
-# Network Priority: rencana pemecahan crate dan MVP
+# Roketnas: rencana pemecahan crate dan MVP
 
 Status: rencana, belum ada kode. Dibuat 2026-12-20, direvisi setelah [RISET.md](RISET.md) pada hari yang sama.
 Rujukan: [rancangan-chatgpt.md](rancangan-chatgpt.md) (spesifikasi mentah) dan engine Rust clumsy-droid
@@ -6,7 +6,7 @@ Rujukan: [rancangan-chatgpt.md](rancangan-chatgpt.md) (spesifikasi mentah) dan e
 
 ## 0. Ringkasan
 
-Network Priority adalah VPN lokal di Android yang mengatur giliran trafik per aplikasi agar komunikasi
+Roketnas adalah VPN lokal di Android yang mengatur giliran trafik per aplikasi agar komunikasi
 (WhatsApp, dsb.) tetap jalan di jaringan pedalaman yang lambat: LTE dengan sinyal lemah atau sel padat, dan
 Wi-Fi bersama yang padat. 3G sudah dimatikan di Indonesia sejak 2022–2023. Aplikasi ini tidak membuat
 bandwidth baru.
@@ -20,7 +20,7 @@ Pembedanya dari fitur bawaan HP (blokir per aplikasi sudah gratis) dan dari game
 
 Dasar teknisnya diambil dari engine Rust clumsy-droid, yang sudah punya bagian tersulit: TUN, terminasi
 TCP/UDP/ping, flow control dua arah, satu thread tanpa lock, dan CPU 41–44 ms/MB di HP. Bagian inti itu
-dipisah jadi crate bersama. Network Priority menambahkan identitas aplikasi, kebijakan, estimator dan
+dipisah jadi crate bersama. Roketnas menambahkan identitas aplikasi, kebijakan, estimator dan
 scheduler di atasnya.
 
 ## 1. Pemecahan crate
@@ -47,7 +47,7 @@ clumsy-droid/rust/                  (workspace Cargo)
 │     packet, net::Stack, hosts, Loop<S: Stage, H: FlowHooks>
 └── clumsy-core/    cdylib + UniFFI: facade Engine, Pipeline sebagai Stage, filter, config
 
-network-priority/rust/
+Roketnas/rust/
 └── np-core/        cdylib + UniFFI: facade NpEngine, policy, uid, estimator, scheduler
                     depends on tunnel-core (git tag; [patch] ke path lokal saat dev)
 ```
@@ -57,7 +57,7 @@ pengukuran di HP). Kalau API-nya sudah stabil setelah MVP, crate ini bisa dipind
 
 ### 1.3 Dua titik sambung di tunnel-core
 
-Pemisahan ini berhasil kalau clumsy-droid dan Network Priority bisa dibangun di atas loop yang sama
+Pemisahan ini berhasil kalau clumsy-droid dan Roketnas bisa dibangun di atas loop yang sama
 **tanpa clumsy-droid berubah perilaku**. Cukup dua trait:
 
 **a. `Stage`: per paket, per arah.** Bentuknya persis antarmuka `Pipeline` sekarang, jadi untuk clumsy
@@ -72,7 +72,7 @@ pub trait Stage: Send + 'static {
 ```
 
 `PacketMeta` berisi info yang sudah dihitung loop: protokol, port, `FlowId`, host (kalau diketahui), dan
-uid (kalau diketahui). Clumsy memakai dua `Pipeline` di sini. Network Priority memakai antrean DRR untuk
+uid (kalau diketahui). Clumsy memakai dua `Pipeline` di sini. Roketnas memakai antrean DRR untuk
 UDP dan uplink.
 
 **b. `FlowHooks`: per koneksi, di dalam `Stack`.** Implementasi default tidak melakukan apa-apa, jadi
@@ -111,7 +111,7 @@ arah unduh.
 
 ### 1.5 Lisensi
 
-`clumsy-core` berlisensi GPL-3.0-only, jadi tunnel-core ikut GPL-3.0. Kalau Network Priority
+`clumsy-core` berlisensi GPL-3.0-only, jadi tunnel-core ikut GPL-3.0. Kalau Roketnas
 didistribusikan dengan tunnel-core, aplikasinya harus GPL-3.0 juga. Lisensi lain hanya mungkin kalau
 seluruh kode tunnel (termasuk asal-usul `ConnectionHandler.kt` yang di-port ke `net.rs`) milik sendiri
 dan boleh dilisensikan ulang. **Diputuskan (2026-12-20): GPL-3.0-only.**
@@ -134,15 +134,16 @@ tunnel-core::Loop  (TUN, Stack, hosts)
 
 Keputusan desain:
 
-- **Semua aplikasi lewat VPN** (kecuali Network Priority sendiri). `addDisallowedApplication` tidak dipakai
+- **Semua aplikasi lewat VPN** (kecuali Roketnas sendiri). `addDisallowedApplication` tidak dipakai
   untuk BLOCK, karena aplikasi yang dikecualikan justru langsung ke internet.
 - **Identitas aplikasi:** `ConnectivityManager.getConnectionOwnerUid(proto, local, remote)` (API 29+,
-  hanya untuk VpnService yang aktif). Dipanggil sekali per flow baru, lalu disimpan di cache. Panggilan
-  binder ini sinkron. Ukur dulu di engine thread. Kalau lebih dari ~1 ms, pindahkan ke thread resolver dan
-  tahan SYN-nya. Stack memang sudah menunggu connect upstream sebelum mengirim SYN-ACK, jadi pola ini cocok.
+  hanya untuk VpnService yang aktif). Dipanggil sekali per flow baru, lalu disimpan per flow. Di HP uji
+  biayanya 2–2,5 ms (binder + JNA), jadi sejak M2 dipanggil di thread resolver `np-uid`, bukan di engine
+  thread. M2 tidak menahan flow; M3 perlu menahan SYN sampai uid diketahui. Stack memang sudah menunggu
+  connect upstream sebelum mengirim SYN-ACK, jadi pola ini cocok.
 - **BLOCK = Reject** (RST untuk TCP, ICMP unreachable untuk UDP), bukan diam-diam dibuang, supaya aplikasi
   cepat menyerah dan tidak terus mencoba ulang lewat jaringan yang sudah sempit.
-- **Selalu lolos:** DNS ke resolver VPN, uid sistem penting (0, 1000), Network Priority sendiri. Uid tak
+- **Selalu lolos:** DNS ke resolver VPN, uid sistem penting (0, 1000), Roketnas sendiri. Uid tak
   dikenal (−1) default ALLOW (fail-open). Strict penuh menjadi opsi.
 - **Target laju = kapasitas terukur × 0,85–0,9**, adaptif: naik perlahan saat RTT stabil, turun cepat saat
   RTT naik. Kalau laju di atas kapasitas, antrean kembali ke BTS dan prioritas tidak berarti apa-apa.
@@ -170,7 +171,7 @@ Setiap tahap bisa diuji sendiri. Tes Rust memakai jam virtual (pola `pipeline.rs
 |---|---|---|
 | **M0** | Pemecahan crate di clumsy-droid (bagian 1.4). **2026-12-20: selesai** (clumsy-droid `rust-engine` f199259, belum di-push): 47 tes lulus, binding Kotlin identik, CPU loop di host sama (1,7–1,9 ms/MB), `.so` arm64 +7,8 KB. HP: 39,8–43,4 ms CPU/MB (sebelumnya 41–44), body 200 MB utuh per hash. Tag `tunnel-core-v0.1.0`. **M0 selesai** | Lihat 1.4 |
 | **M1** | Kerangka aplikasi: Compose + VpnService + np-core *pass-through* (tanpa kebijakan); daftar aplikasi terpasang; notifikasi darurat; Gradle cargo-ndk + UniFFI meniru clumsy-droid. **2026-12-20: selesai kecuali 3 aplikasi** (589805f). HP (Android 16, Wi-Fi): 29–37 ms CPU/MB pada 5,7–8 MB/s, body 200 MB utuh; clumsy-droid di jaringan yang sama saat itu 56–58 ms/MB pada ~4 MB/s. Chrome, Facebook, WhatsApp jalan. Wi-Fi mati → hidup pulih tanpa restart. Pindah Wi-Fi → 4G dan 4G → Wi-Fi: ping tiap detik 40/40 tanpa hilang, reset koneksi terpicu sekali tiap perpindahan, TCP baru dan WhatsApp langsung jalan, 200 MB sesudahnya utuh. **Belum:** PUBG, MLBB, TikTok (tidak terpasang di HP uji) | Semua aplikasi uji (WA, FB, PUBG, MLBB, TikTok, Chrome) jalan normal lewat VPN; pindah Wi-Fi ↔ seluler tidak memutus; CPU ≤ 60 ms/MB |
-| **M2** | `UidResolver` + statistik byte per aplikasi (pengganti `TrafficStats` yang dibatasi) | ≥ 95% flow dari aplikasi uji teridentifikasi; biaya resolve terukur dan dicatat; `CONFIG_INET_UDP_DIAG` di HP uji dicek (tanpa itu, uid UDP gagal) |
+| **M2** | `UidResolver` + statistik byte per aplikasi (pengganti `TrafficStats` yang dibatasi). **2026-12-20: selesai.** HP (Android 16, Wi-Fi), Firefox + WhatsApp + Facebook + PUBG + latar: 435/437 flow dikenali (99,5%); 2 yang gagal UDP tanpa byte. `CONFIG_INET_UDP_DIAG=y` di HP uji, DNS sistem dikenali sebagai uid 1051. Biaya resolve: binder saja p50 0,65 ms, p90 1,6 ms, maks 4 ms; ditambah callback JNA rata-rata 2–2,5 ms, maks 20 ms. Di atas 1 ms, jadi resolve dipindah ke thread `np-uid`: flow jalan langsung, byte sebelum jawaban ditampung lalu diberikan ke aplikasinya. CPU HP 33–42 ms/MB pada 6,2–7,7 MB/s, host 1,6 ms/MB (sama dengan M1). **Untuk M3:** BLOCK perlu menahan SYN sampai uid diketahui, jadi tunnel-core butuh verdict tertunda (mis. `Verdict::Hold` + keputusan menyusul) | ≥ 95% flow dari aplikasi uji teridentifikasi; biaya resolve terukur dan dicatat; `CONFIG_INET_UDP_DIAG` di HP uji dicek (tanpa itu, uid UDP gagal) |
 | **M2.5** | **Validasi lapangan.** Build M2 + log RTT upstream (`TCP_INFO`) dipasang di 3–5 HP pengguna di daerah sasaran selama ≥ 3 hari. Yang dicatat: kapan RTT melonjak, bersamaan dengan aplikasi apa, di depan atau di latar | Ada bukti kemacetan yang dibuat HP sendiri cukup sering terjadi (misalnya RTT > 2× baseline saat ada aplikasi Latar aktif, beberapa kali sehari). **Kalau tidak, berhenti dan tinjau ulang sebelum M3–M5** |
 | **M3** | ALLOW/BLOCK + mode strict + pengecualian sistem/DNS | Aplikasi BLOCK gagal cepat (< 1 dtk), tidak ada kebocoran (cek per uid di statistik), DNS tetap jalan, perubahan berlaku tanpa restart VPN |
 | **M4** | Estimator pasif: laju per arah (EWMA, jendela 1 dtk), RTT upstream dari `getsockopt(TCP_INFO)` (`tcpi_rtt`, `tcpi_min_rtt`), status idle/active/congested, confidence | Di testbed 256 kbit: estimasi kapasitas dalam ±15% setelah 10 dtk trafik; idle terdeteksi; tidak ada speed test aktif |
@@ -217,9 +218,9 @@ yang mau dikalahkan. Profil uji "LTE lemah/padat" dan "Wi-Fi bersama padat": 64�
 loss 0–10%. Uji juga skenario **unggahan** (backup foto) dan **unduhan banyak koneksi** (update Play Store).
 
 **Skenario utama (syarat M5):**
-1. Tanpa Network Priority: `adb shell ping` jalan terus, lalu mulai unduhan besar di Chrome. Catat RTT
+1. Tanpa Roketnas: `adb shell ping` jalan terus, lalu mulai unduhan besar di Chrome. Catat RTT
    ping. Diperkirakan naik beberapa detik.
-2. Dengan Network Priority: uid shell (2000) diberi tier Utama dan Chrome tier Latar. Ulangi.
+2. Dengan Roketnas: uid shell (2000) diberi tier Utama dan Chrome tier Latar. Ulangi.
 3. **Lulus kalau** RTT ping saat ada unduhan ≤ RTT idle + 150 ms, unduhan sendirian tetap memakai ≥ 80%
    kapasitas, dan pesan WhatsApp terkirim < 2 dtk saat Chrome mengunduh. Yang terakhir diuji manual,
    dengan stopwatch, 10 kali.
@@ -227,7 +228,7 @@ loss 0–10%. Uji juga skenario **unggahan** (backup foto) dan **unduhan banyak 
 
 **Metode statistik** (diambil dari benchmark MDM): setiap skenario dijadikan skrip yang bisa diulang
 (netem + pengganggu + probe RTT), dijalankan 7 kali, dilaporkan median dan IQR, lalu dibandingkan
-dengan/tanpa Network Priority memakai uji Mann-Whitney. Satu kali uji manual tidak cukup.
+dengan/tanpa Roketnas memakai uji Mann-Whitney. Satu kali uji manual tidak cukup.
 
 **CPU:** metode yang sama dengan clumsy-droid (`rust/clumsy-core/README.md`): CPU per MB untuk unduhan LAN
 200 MB, `/proc` per tid. Batas: ≤ 60 ms/MB (engine clumsy sekarang 41–44 ms/MB, ditambah lookup kebijakan
