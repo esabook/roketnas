@@ -39,7 +39,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.networkpriority.vpn.NpTunnel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -95,9 +95,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Home(onStart: () -> Unit, onStop: () -> Unit) {
-    val running by PriorityVpnService.running.collectAsState()
-    val error by PriorityVpnService.lastError.collectAsState()
-    val stats by NpTunnel.stats.collectAsState()
+    val running by PriorityVpnService.running.collectAsStateWithLifecycle()
+    val error by PriorityVpnService.lastError.collectAsStateWithLifecycle()
+    val stats by NpTunnel.stats.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { Apps.load(ctx) } }

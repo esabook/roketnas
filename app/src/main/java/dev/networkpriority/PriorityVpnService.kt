@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -214,32 +215,37 @@ class PriorityVpnService : VpnService() {
     }
 
     /**
-     * Follows this app's default network, which is the one under the tunnel. A new one means
-     * the engine's sockets sit on a network that is gone: reset them all.
+     * Follows the network under the tunnel. This app is outside it, so `activeNetwork` is that
+     * network; the default-network callback is no use here, as it reports the VPN itself. Any
+     * physical network coming, going or changing re-reads it, and a different one (or none)
+     * means the engine's sockets sit on a network that is gone: reset them all.
      */
     private fun watchNetwork() {
         unwatchNetwork()
         val cm = cm() ?: return
         network = underlyingNetwork(cm)
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(n: Network) {
-                main.post {
-                    val t = tunnel ?: return@post
-                    if (network != null && n != network) {
-                        Log.i(TAG, "network changed: resetting connections")
-                        t.cutAll()
-                    }
-                    network = n
-                    t.setIpv6Upstream(underlyingHasIpv6())
-                }
+        fun check() = main.post {
+            val t = tunnel ?: return@post
+            val now = underlyingNetwork(cm)
+            if (network != null && now != network) {
+                Log.i(TAG, "network changed ($network -> $now): resetting connections")
+                t.cutAll()
             }
-
-            override fun onLinkPropertiesChanged(n: Network, lp: LinkProperties) {
-                main.post { tunnel?.setIpv6Upstream(hasIpv6(lp)) }
-            }
+            network = now
+            t.setIpv6Upstream(underlyingHasIpv6())
         }
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Network) { check() }
+            override fun onLost(n: Network) { check() }
+            override fun onCapabilitiesChanged(n: Network, nc: NetworkCapabilities) { check() }
+            override fun onLinkPropertiesChanged(n: Network, lp: LinkProperties) { check() }
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
         try {
-            cm.registerDefaultNetworkCallback(cb)
+            cm.registerNetworkCallback(request, cb)
             networkCallback = cb
         } catch (e: Exception) {
             Log.w(TAG, "cannot watch the network", e)

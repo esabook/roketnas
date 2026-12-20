@@ -161,4 +161,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    // collectAsStateWithLifecycle: the screen stops taking stats while it is not visible.
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
 }
