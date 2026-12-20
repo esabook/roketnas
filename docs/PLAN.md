@@ -168,7 +168,7 @@ Setiap tahap bisa diuji sendiri. Tes Rust memakai jam virtual (pola `pipeline.rs
 
 | Tahap | Hasil | Syarat selesai |
 |---|---|---|
-| **M0** | Pemecahan crate di clumsy-droid (bagian 1.4) | Lihat 1.4 |
+| **M0** | Pemecahan crate di clumsy-droid (bagian 1.4). **2026-12-20: selesai di host** (clumsy-droid `rust-engine` f199259, belum di-push): 47 tes lulus, binding Kotlin identik, CPU loop di host sama (1,7–1,9 ms/MB), `.so` arm64 +7,8 KB. Tersisa: ukur di HP, `fetch … half`, lalu tag `tunnel-core-v0.1.0` | Lihat 1.4 |
 | **M1** | Kerangka aplikasi: Compose + VpnService + np-core *pass-through* (tanpa kebijakan); daftar aplikasi terpasang; notifikasi darurat; Gradle cargo-ndk + UniFFI meniru clumsy-droid | Semua aplikasi uji (WA, FB, PUBG, MLBB, TikTok, Chrome) jalan normal lewat VPN; pindah Wi-Fi ↔ seluler tidak memutus; CPU ≤ 60 ms/MB |
 | **M2** | `UidResolver` + statistik byte per aplikasi (pengganti `TrafficStats` yang dibatasi) | ≥ 95% flow dari aplikasi uji teridentifikasi; biaya resolve terukur dan dicatat; `CONFIG_INET_UDP_DIAG` di HP uji dicek (tanpa itu, uid UDP gagal) |
 | **M2.5** | **Validasi lapangan.** Build M2 + log RTT upstream (`TCP_INFO`) dipasang di 3–5 HP pengguna di daerah sasaran selama ≥ 3 hari. Yang dicatat: kapan RTT melonjak, bersamaan dengan aplikasi apa, di depan atau di latar | Ada bukti kemacetan yang dibuat HP sendiri cukup sering terjadi (misalnya RTT > 2× baseline saat ada aplikasi Latar aktif, beberapa kali sehari). **Kalau tidak, berhenti dan tinjau ulang sebelum M3–M5** |
