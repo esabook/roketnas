@@ -55,8 +55,11 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   toggle iOS, segmen Utama|Biasa|Latar|Blokir per aplikasi. Diuji di HP (terang dan gelap).
 - M5 ledakan awal: unduhan Latar sebelum ada target mulai dengan jendela 16 KB yang tumbuh selama antrean
   rendah. Emulator 256 kbit: p90 1,6 dtk → 153 ms. Uji A/B: `tools/bench.py` (rincian PLAN M5).
-- **Berikutnya:** matriks lengkap `tools/bench.py` untuk build baru, unggah EDGE, uji pembunuhan sungguhan
-  (layar mati 30+ mnt, pembersih memori HyperOS).
+- **Berikutnya:** (1) ukur ulang M5 dengan `tools/bench.py` setelah perbaikan `SO_RCVBUF` (`c54cd0f`; angka
+  di PLAN M5 dari sebelum perbaikan), (2) unggah EDGE (ping 2,5 dtk dengan Roketnas), (3) uji pembunuhan
+  sungguhan (layar mati 30+ mnt, pembersih memori HyperOS), (4) label "ditahan" kini menandai semua flow
+  Biasa/Latar saat ada target, bukan hanya yang anggarannya habis (temuan review), (5) testbed: laju unggah
+  BTS terbaca ±1,5× profil.
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan
