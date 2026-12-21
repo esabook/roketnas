@@ -147,6 +147,9 @@ struct Entry {
     /// Started before the scheduler had a target, with a small receive buffer that doubles
     /// each second the queue stays low (see [`RAMP_RCVBUF`]).
     ramp: bool,
+    /// Its receive buffer was set before `connect()` (a Latar flow on a link not known to be
+    /// fast): the window clamp stays where the buffer was then, so it is raised with it.
+    clamped: bool,
     /// The kernel's pacing cap on its uploads (`SO_MAX_PACING_RATE`, bytes/s; 0: none).
     pace: u64,
     /// Bytes each way in the current second (to count the bulk flows sharing the link).
@@ -231,6 +234,11 @@ pub struct CountingHooks {
     /// The pace shared by Latar uploads before a target (bytes/s; 0: not started, see
     /// [`RAMP_PACE`]).
     up_ramp: u64,
+    /// The highest queue a moving Biasa or Latar upload saw in the second before (ms), see
+    /// sweep_acked.
+    up_queue_ms: u32,
+    /// The download capacity the estimator is sure of (bytes/s; 0: not sure).
+    cap_down: u64,
     /// The lowest RTT on this network (ms), from the estimator: a new flow's RTT until its
     /// handshake tells.
     base_rtt_ms: u32,
@@ -275,6 +283,8 @@ impl CountingHooks {
             bulk_up: 1,
             up_ramp: 0,
             base_rtt_ms: 0,
+            cap_down: 0,
+            up_queue_ms: 0,
         }
     }
 
@@ -298,6 +308,13 @@ impl CountingHooks {
             let acked = total.saturating_sub(e.acked);
             e.acked = total;
             self.rec.acked(acked);
+            if acked > 0 && e.tier != Tier::Utama && t.min_rtt_us > 0 {
+                // An upload that moved: its own smoothed RTT over its handshake's is the uplink's
+                // queue now. The estimator's median over all flows lags far behind it (stale
+                // samples of idle flows), and so does the probe until its base settles.
+                let q = t.rtt_us.saturating_sub(t.min_rtt_us) / 1000;
+                self.up_queue_ms = self.up_queue_ms.max(q);
+            }
             // Nothing new and nothing left to acknowledge: until it writes again.
             e.uploading = acked > 0 || t.unacked > 0;
         }
@@ -311,12 +328,15 @@ impl CountingHooks {
             *crate::engine::lock(&self.counters.estimate) = e;
             self.ewma_up = e.ewma_up;
             self.base_rtt_ms = e.base_rtt_ms;
+            self.cap_down = if e.conf_down > 0 { e.cap_down } else { 0 };
             let probed = self.prober.queue_ms(now);
             // Downloads that started before a target grow their window while the queue stays
             // low; with a target, the target sizes them.
             let calm = self.sched.down.calm(e.queue_ms.max(probed.unwrap_or(0)), e.rate_down);
             let limited = self.sched.down.target().is_some();
-            let calm_up = self.sched.up.calm(e.queue_ms.max(probed.unwrap_or(0)), e.rate_up);
+            // Its RTT has the downlink's queue in it too: only while little comes down.
+            let up_queue = std::mem::take(&mut self.up_queue_ms) * u32::from(e.rate_down * 4 < e.rate_up);
+            let calm_up = self.sched.up.calm(e.queue_ms.max(probed.unwrap_or(0)).max(up_queue), e.rate_up);
             let (mut down, mut up) = (0, 0);
             for f in self.flows.values_mut() {
                 if f.tier != Tier::Utama {
@@ -351,7 +371,7 @@ impl CountingHooks {
                 None => Some(e.queue_ms.max(probed.unwrap_or(0))),
                 Some(_) => probed,
             };
-            let (down, up) = (queue(&self.sched.down), queue(&self.sched.up));
+            let (down, up) = (queue(&self.sched.down), queue(&self.sched.up).map(|q| q.max(up_queue)));
             self.sched.down.second(e.rate_down, down, now);
             self.sched.up.second(e.rate_up, up, now);
             let rate = |t: Option<f64>| t.map_or(0, |t| t as u64);
@@ -463,7 +483,7 @@ fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, share: Option<f64>) {
         return;
     }
     e.rcvbuf = want;
-    set_buffer(fd, libc::SO_RCVBUF, want);
+    set_rcvbuf(e, fd, want);
 }
 
 /// A Latar download that starts before the scheduler has a target: its receive buffer (shared
@@ -472,6 +492,9 @@ fn hold_back_receive_buffer(e: &mut Entry, fd: RawFd, share: Option<f64>) {
 /// kernel's own (autotuned) buffer until a target: a `SO_RCVBUF` turns autotuning off for good.
 /// At 256 kbit 16 KB is half a second of queue.
 const RAMP_RCVBUF: usize = 16 * 1024;
+/// A download capacity (bytes/s) above which a Latar flow keeps the SYN's window and its
+/// window scale: 2 Mbit/s, where 64 KB a round trip starts to hold a flow back.
+const FAST_DOWN: u64 = 256 * 1024;
 
 /// Once a second for a flow in its ramp: a target took over, or a calm queue lets it double.
 fn ramp(e: &mut Entry, limited: bool, calm: bool) {
@@ -489,7 +512,7 @@ fn ramp(e: &mut Entry, limited: bool, calm: bool) {
     } else {
         e.rcvbuf = (e.rcvbuf * 2).min(MAX_RCVBUF);
     }
-    set_buffer(fd, libc::SO_RCVBUF, e.rcvbuf);
+    set_rcvbuf(e, fd, e.rcvbuf);
 }
 
 /// Every upload starts with this send buffer, not the kernel's (which grows to megabytes): data
@@ -570,6 +593,19 @@ fn set_pace(fd: RawFd, rate: u64) {
     }
 }
 
+/// A receive buffer set again; on a flow whose buffer was set before `connect()`, the window
+/// clamp too (it stays at the buffer of then otherwise).
+fn set_rcvbuf(e: &Entry, fd: RawFd, bytes: usize) {
+    set_buffer(fd, libc::SO_RCVBUF, bytes);
+    if e.clamped {
+        let v = bytes.min(i32::MAX as usize) as libc::c_int;
+        // SAFETY: as in set_buffer.
+        unsafe {
+            libc::setsockopt(fd, libc::IPPROTO_TCP, libc::TCP_WINDOW_CLAMP, (&v as *const libc::c_int).cast(), 4);
+        }
+    }
+}
+
 fn set_buffer(fd: RawFd, opt: libc::c_int, bytes: usize) {
     let v = bytes as libc::c_int;
     // SAFETY: an int option on a socket tunnel-core keeps open while the flow is ours.
@@ -620,7 +656,10 @@ impl FlowHooks for CountingHooks {
         self.refresh_rules();
         let id = self.next_id;
         self.next_id += 1;
-        let hold = self.rules.active() && !exempt(flow);
+        // A TCP flow also waits for its app (a few ms) while any app is Latar: the window its SYN
+        // advertises and the pace of its first packets are set before connect(), and only for
+        // Latar (see before_connect).
+        let hold = (self.rules.active() || (flow.proto == PROTO_TCP && self.rules.has_latar())) && !exempt(flow);
         let owner = match &self.ask {
             Some(ask) if ask.send((id, *flow, hold)).is_ok() => {
                 self.asking += 1;
@@ -658,6 +697,7 @@ impl FlowHooks for CountingHooks {
             rtt_ms: 0,
             sndbuf: 0,
             ramp: false,
+            clamped: false,
             pace: 0,
             down_sec: 0,
             up_sec: 0,
@@ -787,6 +827,31 @@ impl FlowHooks for CountingHooks {
         });
         set_buffer(fd, libc::SO_SNDBUF, snd);
         e.sndbuf = snd;
+        if e.tier != Tier::Latar {
+            return;
+        }
+        // A Latar flow (its app known: held by on_open until then). Its uploads are paced from
+        // the first packet, and unless the link is known to be fast, its downloads start with
+        // a small window: the SYN's (about 64 KB) cannot be taken back later, and on a slow
+        // link it is seconds of queue before the first cut. That buffer locks the window scale
+        // at 0 (64 KB a round trip at most, enough for a Latar flow on a link this slow);
+        // the window clamp is raised with the buffer later.
+        if self.up_ramp == 0 && self.sched.up.target().is_none() {
+            self.up_ramp = RAMP_PACE;
+        }
+        pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up + 1);
+        if self.cap_down < FAST_DOWN {
+            let want = match self.sched.down.target() {
+                Some(t) => ((t / (self.bulk_down + 1) as f64 * rtt_s) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF),
+                None => {
+                    e.ramp = true;
+                    (RAMP_RCVBUF / (self.bulk_down + 1)).max(MIN_RCVBUF)
+                }
+            };
+            set_buffer(fd, libc::SO_RCVBUF, want);
+            e.rcvbuf = want;
+            e.clamped = true;
+        }
     }
 
     fn read_budget(&mut self, flow: &Flow, now: u64) -> usize {

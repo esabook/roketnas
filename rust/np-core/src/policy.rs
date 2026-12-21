@@ -31,6 +31,11 @@ impl Rules {
         self.strict || !self.blocked.is_empty()
     }
 
+    /// Whether any app is Latar.
+    pub fn has_latar(&self) -> bool {
+        !self.latar.is_empty()
+    }
+
     /// The system's own traffic is Utama, as is what the owner put there; Latar only if put
     /// there; everything else (an unknown app too) Biasa.
     pub fn tier(&self, uid: i32) -> Tier {

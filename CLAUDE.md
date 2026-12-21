@@ -59,10 +59,12 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   (`SO_MAX_PACING_RATE`: target × 1,25; sebelum target satu ramp Latar 8 KB/dtk × 1,5): EDGE unggah
   median 2,5 → 0,9 dtk. Label "ditahan" kini hanya bila anggaran flow habis. "1,5×" testbed = salah ukur
   `bench.py`, sudah diperbaiki. Ide QoS yang bisa disetel (HTB/PCQ/fq_codel...) di PLAN §7.1.
-- **Berikutnya:** (1) ledakan awal unduhan mundur (256 p90 153 → 759 ms) sejak `SO_RCVBUF` tidak lagi
-  sebelum `connect()`, (2) unggah EDGE/256 p90 masih 2–3 dtk: tulisan pertama sebelum aplikasi dikenal
-  tidak di-pace, dan potongan pertama terlambat, (3) uji pembunuhan sungguhan di HP (dilewati), (4) uji
-  pacing di HP (kernel HyperOS).
+- M5 (2026-12-21, lanjutan): selama ada aplikasi Latar, flow TCP menunggu uid sebelum `connect()`; flow Latar
+  dapat pacing dan `SO_RCVBUF` kecil sejak SYN. Emulator p90: 256 unduh 759 → 457 ms, unggah 2.043 → 1.297,
+  4 koneksi 3.083 → 1.096; EDGE unduh 1.043 → 447, unggah 2.949 → 2.296 (rincian PLAN M5).
+- **Berikutnya:** (1) unggah EDGE: ramp pacing melampaui link (18 KB/dtk di 12,5) dan tidak turun sampai
+  potongan pertama (perbaikan: turun ke laju terukur bila < 80% pace, sedang diuji), (2) uji pembunuhan
+  sungguhan di HP (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
 ## Susunan
@@ -129,5 +131,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - `SO_RCVBUF` sebelum `connect()` mengunci skala jendela TCP ke 0 seumur flow (maks 64 KB per RTT), dan
   `SO_RCVBUF` kapan pun mematikan autotuning kernel. Sentuh hanya flow yang aplikasinya sudah dikenal dan
   memang perlu ditahan.
+- Median antrean estimator tertinggal saat satu flow unggah memenuhi link (sampel basi flow lain): untuk unggahan
+  pakai srtt − minrtt socket unggahnya sendiri.
+- Ping `bench`/jejak dicatat saat balasan tiba: bandingkan dengan backlog BTS ±RTT sebelumnya.
 - Uji penjadwal di simulasi tidak menangkap semuanya (ramp, ledakan awal): lacak STATUS per 2 dtk di
   emulator. Laju jauh di bawah target dengan antrean 0 = link menganggur: cari pembatas di sisi kita.
