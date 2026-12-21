@@ -187,16 +187,16 @@ private fun GroupScope.ProfileForm(
     var desc by remember { mutableStateOf(desc0) }
     // The same rows as the new profile sheet: on the card, hairlines between, then the buttons.
     Column(Modifier.fillMaxWidth().padding(start = indent, end = 16.dp, bottom = 14.dp)) {
-        TextRow(name, { name = it.take(32) }, "Nama", single = true, padH = 0.dp)
+        Labeled("Nama") { TextRow(name, { name = it.take(32) }, "Wajib diisi", single = true, padH = 0.dp) }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
-        TextRow(desc, { desc = it.take(140) }, "Keterangan (boleh kosong)", single = false, padH = 0.dp)
+        Labeled("Keterangan") { TextRow(desc, { desc = it.take(140) }, "Boleh kosong", single = false, padH = 0.dp) }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
         Spacer(Modifier.height(12.dp))
-        Buttons(
-            Triple("Batal", c.gray, onCancel),
-            Triple("Simpan", c.blue, { onSave(name, desc) }).takeIf { name.isNotBlank() },
-            rightText = "Simpan",
-        )
+        // Batal plain (label on grey, not greyed out), Simpan the filled primary.
+        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Batal", c.gray, Modifier.weight(1f), textColor = c.label, onClick = onCancel)
+            Pill("Simpan", c.blue, Modifier.weight(1f), enabled = name.isNotBlank(), filled = true) { onSave(name, desc) }
+        }
     }
 }
 
@@ -210,13 +210,27 @@ private fun Buttons(left: Triple<String, Color, () -> Unit>?, right: Triple<Stri
 }
 
 @Composable
-private fun Pill(text: String, color: Color, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+private fun Pill(
+    text: String, color: Color, modifier: Modifier, enabled: Boolean = true, textColor: Color? = null,
+    filled: Boolean = false, onClick: () -> Unit,
+) {
     val tint = if (enabled) color else color.copy(alpha = 0.4f)
     Box(
-        modifier.clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.13f))
+        modifier.clip(RoundedCornerShape(12.dp)).background(if (filled) tint else tint.copy(alpha = 0.13f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 9.dp),
         Alignment.Center,
-    ) { Text(text, color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+    ) {
+        Text(text, color = if (filled) Color.White else textColor ?: tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** An iOS form row: a fixed label on the left, the field after it. */
+@Composable
+private fun Labeled(label: String, field: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
+        Text(label, Modifier.width(96.dp).padding(top = 11.dp), fontSize = 17.sp, color = LocalIos.current.label)
+        Box(Modifier.weight(1f)) { field() }
+    }
 }
 
 /**
@@ -266,7 +280,9 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                 val own = p.id != Profiles.SARAN
                 Column(Modifier.animateContentSize()) {
                     Row(
-                        p.name,
+                        // While editing, the fields below carry the name: the header says what is going on.
+                        if (editing == p.id) "Ubah profil" else p.name,
+                        titleColor = if (editing == p.id) c.secondaryLabel else c.label,
                         onClick = { open = if (open == p.id) null else p.id; editing = null },
                         leading = {
                             Box(
