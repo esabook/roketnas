@@ -134,6 +134,8 @@ struct Entry {
     /// Bytes written to its socket so far, and the lowest RTT seen (µs: the kernel's, or on a
     /// kernel without `tcpi_min_rtt` the lowest smoothed RTT read).
     written: u64,
+    /// When its socket connected (ms): the pace of its first window counts from then.
+    connected_at: u64,
     min_rtt_us: u32,
     uploading: bool,
     /// Its app's tier (Biasa until the app is known).
@@ -234,6 +236,8 @@ pub struct CountingHooks {
     /// The pace shared by Latar uploads before a target (bytes/s; 0: not started, see
     /// [`RAMP_PACE`]).
     up_ramp: u64,
+    /// The link held the upload ramp once on this network: it grows in small steps since.
+    up_ramp_held: bool,
     /// The highest queue a moving Biasa or Latar upload saw in the second before (ms), see
     /// sweep_acked.
     up_queue_ms: u32,
@@ -243,6 +247,8 @@ pub struct CountingHooks {
     rate_up: u64,
     /// The uplink's queue was low last second (as the upload lane saw it).
     up_calm: bool,
+    /// A paced flow's first window waits for its pace (see [`FIRST_WINDOW`]): when to look again.
+    first_window_wake: Option<u64>,
     /// The lowest RTT on this network (ms), from the estimator: a new flow's RTT until its
     /// handshake tells.
     base_rtt_ms: u32,
@@ -286,10 +292,12 @@ impl CountingHooks {
             bulk_down: 1,
             bulk_up: 1,
             up_ramp: 0,
+            up_ramp_held: false,
             base_rtt_ms: 0,
             cap_down: 0,
             rate_up: 0,
             up_calm: true,
+            first_window_wake: None,
             up_queue_ms: 0,
         }
     }
@@ -362,8 +370,21 @@ impl CountingHooks {
             // The upload ramp grows while uploads leave the queue low and the pace is what held
             // them (see RAMP_PACE).
             let ramping = self.up_ramp != 0 && self.up_ramp != RAMP_DONE;
-            if ramping && self.sched.up.target().is_none() && calm_up && e.rate_up * 5 >= self.up_ramp * 4 {
-                self.up_ramp = if self.up_ramp >= MAX_PACE { RAMP_DONE } else { (self.up_ramp * 3 / 2).min(MAX_PACE) };
+            if ramping && self.sched.up.target().is_none() {
+                // Far under it is an upload starting or pausing, not a link.
+                let share = e.rate_up as f64 / self.up_ramp as f64;
+                let held = (0.5..RAMP_FOLLOWED).contains(&share) && up_queue >= RAMP_QUEUE_MS;
+                if calm_up && share >= RAMP_FOLLOWED {
+                    let grown = if self.up_ramp_held { self.up_ramp * 6 / 5 } else { self.up_ramp * 3 / 2 };
+                    self.up_ramp = if self.up_ramp >= MAX_PACE { RAMP_DONE } else { grown.min(MAX_PACE) };
+                } else if e.rate_up > 0 && (held || !calm_up) {
+                    self.up_ramp_held = true;
+                    // The link, not the pace, held the uploads (or a queue grew): back to what
+                    // got through, under it while a queue drains, so the next step starts from
+                    // the link and not over it (EDGE: 8, 12, 18 KB/s on a 12.5 KB/s link).
+                    let under = if calm_up { RAMP_UNDER } else { PACE_DRAIN };
+                    self.up_ramp = ((e.rate_up as f64 * under) as u64).clamp(MIN_PACE, self.up_ramp);
+                }
             }
             if let Some((&ip, _)) = self.bulk_by_server.iter().max_by_key(|x| x.1) {
                 self.bulk_server = Some((ip, now));
@@ -558,8 +579,9 @@ fn hold_back_send_buffer(e: &mut Entry, fd: RawFd, rate: f64) {
 
 /// Latar uploads before the scheduler has a target are paced by the kernel from their first
 /// packet: all of them together at the upload ramp, which starts here and grows by half each
-/// second uploads leave the queue low and moved at least 4/5 of it (the pace held them, not the
-/// link), until [`MAX_PACE`] (then [`RAMP_DONE`]: the link is not slow). Doubling, or growing
+/// second uploads leave the queue low and moved at least [`RAMP_FOLLOWED`] of it (the pace held
+/// them, not the link), until [`MAX_PACE`] (then [`RAMP_DONE`]: the link is not slow); with a queue it drops
+/// to what got through times [`PACE_DRAIN`]. Doubling, or growing
 /// whatever the rate, overshot slow links before the queue showed it (EDGE: 8 → 16 KB/s on a
 /// 12.5 KB/s link, median ping 1.2 s).
 /// Without it, the first window and slow start put seconds into a slow link's queue before
@@ -568,6 +590,15 @@ fn hold_back_send_buffer(e: &mut Entry, fd: RawFd, rate: f64) {
 /// not one per flow: a flow that pauses, or the next flow of the same upload, goes on from
 /// where the link was found to have room.
 const RAMP_PACE: u64 = 8 * 1024;
+/// The ramp grows only while uploads moved at least this share of it: under it, the link held
+/// them (an overshoot of a tenth shows here early), if the uploads' own queue grew too
+/// ([`RAMP_QUEUE_MS`]): a small send buffer or a slow app also leaves the rate under the ramp,
+/// and taking that for the link held 3G uploads at half the link..
+const RAMP_FOLLOWED: f64 = 0.92;
+/// Held by the link with no queue yet: the ramp drops to what got through times this.
+const RAMP_UNDER: f64 = 0.95;
+/// The uploads' own queue (srtt − min RTT) that tells the link held them.
+const RAMP_QUEUE_MS: u32 = 40;
 const MAX_PACE: u64 = 1 << 20;
 const RAMP_DONE: u64 = u64::MAX;
 
@@ -585,6 +616,11 @@ const PACE_DRAIN: f64 = 0.85;
 
 /// No flow is paced below this (bytes/s): two full packets a second.
 const MIN_PACE: u64 = 3000;
+
+/// Ten segments: what Linux sends before its pacing starts (`tcp_update_skb_after_send`).
+const FIRST_WINDOW: u64 = 10 * 1460;
+/// What a paced flow may send at once of its first window: two segments, as TSO would.
+const FIRST_BURST: u64 = 2 * 1460;
 
 /// The pace of a flow's uploads, at each write: a Biasa or Latar upload is held near the upload
 /// target (each flow near the whole target: the write budget shares it among tiers; the pace
@@ -725,6 +761,7 @@ impl FlowHooks for CountingHooks {
             next_rcv: 0,
             acked: 0,
             written: 0,
+            connected_at: 0,
             min_rtt_us: 0,
             uploading: false,
             tier: if exempt(flow) { Tier::Utama } else { Tier::Biasa },
@@ -756,6 +793,7 @@ impl FlowHooks for CountingHooks {
             self.sched.reset();
             self.prober.reset();
             self.up_ramp = 0;
+            self.up_ramp_held = false;
             self.rate_up = 0;
             self.up_calm = true;
             self.bulk_server = None;
@@ -782,9 +820,10 @@ impl FlowHooks for CountingHooks {
         out.append(&mut self.verdicts);
     }
 
-    fn on_connected(&mut self, flow: &Flow, fd: RawFd, _now: u64) {
+    fn on_connected(&mut self, flow: &Flow, fd: RawFd, now: u64) {
         if let Some(e) = self.flows.get_mut(flow) {
             e.fd = Some(fd);
+            e.connected_at = now;
             let t = e.tcp_info().unwrap_or_default();
             e.acked = t.bytes_acked.unwrap_or_default();
             e.rtt_ms = t.min_rtt_us.max(t.rtt_us) / 1000;
@@ -933,8 +972,20 @@ impl FlowHooks for CountingHooks {
             }
             pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up, self.rate_up, self.up_calm);
         }
-        let budget = self.sched.up.budget(e.tier, now);
+        let mut budget = self.sched.up.budget(e.tier, now);
         e.note_held(budget, now);
+        // Linux paces nothing before its tenth data segment: a paced flow's first window would
+        // leave at once (14.6 KB: 1.2 s of queue on EDGE). Until then it gets what its pace
+        // allows since connect().
+        if e.pace > 0 && e.written < FIRST_WINDOW {
+            let allowed = (e.pace * now.saturating_sub(e.connected_at) / 1000 + FIRST_BURST).min(FIRST_WINDOW);
+            let room = allowed.saturating_sub(e.written) as usize;
+            if room < budget {
+                budget = room;
+                let next = now + (FIRST_BURST * 1000 / e.pace).max(10);
+                self.first_window_wake = Some(self.first_window_wake.map_or(next, |w| w.min(next)));
+            }
+        }
         budget
     }
 
@@ -943,7 +994,11 @@ impl FlowHooks for CountingHooks {
     }
 
     fn wake_in_ms(&self, now: u64) -> Option<u64> {
-        self.sched.wake_in_ms(now)
+        let first = self.first_window_wake.filter(|&w| w > now).map(|w| w - now);
+        match (self.sched.wake_in_ms(now), first) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     fn on_close(&mut self, flow: &Flow) {

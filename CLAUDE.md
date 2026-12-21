@@ -78,7 +78,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M5 (2026-12-21, lanjutan): bulk unggah dari byte ter-ACK, antrean socket unggah tanpa probe, pace × 0,85 saat
   antrean unggah naik. Emulator unggah p90: EDGE 1.412 → 571 ms, 256 863 → 338, 3G 142 → 146.
 - M6 (2026-12-21): notifikasi custom (`Notice.kt`, RemoteViews + DecoratedCustomViewStyle): ringkas = status, ping, 4 ikon bertumpuk (yang mengantri, kalau tidak ada yang Utama); dibuka = baris Didahulukan dan Mengantri; tombol Jeda/Lanjutkan dan Matikan; diperbarui tiap 2/5/10/30 dtk (halaman Pengaturan → Notifikasi: ping, ikon, interval) hanya bila isinya berubah; baris bawah = Mengantri, atau Latar bila tak ada yang ditahan. Opsi "Hitung yang aktif saja" untuk kotak layar utama. adb `PAUSE`/`RESUME`. Lint NewApi bersih untuk minSdk 29. Diuji di HP. Halaman Catatan, paragraf Pengaturan pindah ke (i), APK hanya arm (`-Pemu` untuk x86_64).
-- **Berikutnya:** (1) unggah EDGE p90 571 ms (maks 950: ledakan awal sebelum target), (2) uji pembunuhan sungguhan di HP
+- M5 (2026-12-21, sore): jendela awal flow yang di-pace ditahan `write_budget` (Linux tidak mem-pace 10 segmen
+  pertama); ramp unggah turun ke laju lolos bila link menahan (laju < 92% ramp dan antrean socket ≥ 40 ms).
+  Emulator unggah p90: EDGE 571 → 421 ms, 3G 146 → 132, 256 338 → 278 (laju 256 128 → 113 kbit).
+- **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
@@ -153,6 +156,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - Ping `bench`/jejak dicatat saat balasan tiba: bandingkan dengan backlog BTS ±RTT sebelumnya.
 - Uji penjadwal di simulasi tidak menangkap semuanya (ramp, ledakan awal): lacak STATUS per 2 dtk di
   emulator. Laju jauh di bawah target dengan antrean 0 = link menganggur: cari pembatas di sisi kita.
+- Linux tidak mem-pace 10 segmen data pertama socket (`SO_MAX_PACING_RATE` baru berlaku sesudahnya): jendela
+  awal harus ditahan sendiri (`write_budget`).
 - Lane unggah: byte yang ditulis ke socket berhenti saat buffer kirim penuh, jadi "bulk" per detik bisa 0
   walau unggahan jalan: hitung juga byte ter-ACK (`Lane::carried`). Antrean socket unggah (srtt − minrtt)
   jangan dibuang saat probe ping tidak punya angka.

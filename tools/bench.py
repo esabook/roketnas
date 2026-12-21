@@ -13,6 +13,8 @@ the worst case, with no target remembered. Pings go to 10.0.2.2 every 200 ms fro
 the load; the rate is what the BTS carried that way. Reports median, p90 and max ping per run,
 and over all runs, with a Mann-Whitney test of the medians.
 """
+import os
+import threading
 import math, re, statistics, subprocess, sys, time
 
 LOAD = sys.argv[1] if len(sys.argv) > 1 else "down"
@@ -104,7 +106,31 @@ def run_once():
     load = subprocess.Popen(["adb", "-s", SERIAL, "shell", f"su 2000 sh -c '{load_cmd()}'"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     count = SECS * 5
+    trace = []
+    stop = threading.Event()
+    if os.environ.get("TRACE"):
+        def poll():
+            while not stop.is_set():
+                st = broadcast("STATUS")
+                f = dict(re.findall(r'"(\w+)":(-?\d+)', st))
+                f["bts_up"] = bts_bytes()[1]
+                trace.append((time.time() - t0, f))
+                time.sleep(0.5)
+        threading.Thread(target=poll, daemon=True).start()
     out = adb(f"su 2000 ping -i 0.2 -W 10 -c {count} {HOST}")
+    stop.set()
+    if trace:
+        by_sec = {}
+        for seq, t in re.findall(r"icmp_seq=(\d+) ttl=\d+ time=([\d.]+) ms", out):
+            sec = (int(seq) - 1) // 5
+            by_sec[sec] = max(by_sec.get(sec, 0), float(t))
+        first = re.findall(r"icmp_seq=(\d+) ttl=\d+ time=([\d.]+) ms", out)[:25]
+        print("  first pings:", " ".join(f"{s}:{float(t):.0f}" for s, t in first), flush=True)
+        print("  t   ping  rate_up target_up queue probe_q bts_up_kB", flush=True)
+        for t, f in trace:
+            sec = int(t)
+            print(f"  {t:4.1f} {by_sec.get(sec, -1):5.0f} {f.get('rate_up_kbit','?'):>6} {f.get('target_up_kbit','?'):>6}"
+                  f" {f.get('queue_ms','?'):>6} {f.get('probe_queue_ms','?'):>6} {(f['bts_up'] - b0[1]) / 1000:7.1f}", flush=True)
     # Read the BTS before stopping the load: after it, the BTS queue (5 s) and the send buffer
     # still drain, bytes that came after the time measured (an upload without Roketnas read
     # about 1.5 times its profile so).
