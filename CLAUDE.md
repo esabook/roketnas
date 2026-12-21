@@ -67,7 +67,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   Latar abu-abu, dipisah garis ombak beranimasi menurut keadaan jaringan (sepi/lancar/padat), angka di kiri,
   (i) = lembar penjelas; ketuk kotak = Tier aplikasi. Tier aplikasi: tombol urutkan (Nama / Terakhir terhubung /
   Data, centang kelompok pengguna/sistem; disimpan di prefs `tampilan`), dua slot (Utama di atas, Lainnya di
-  bawah). "Terakhir terhubung" = `vpn/LastSeen.kt` (per uid, waktu dinding, disimpan antar-jalan). Diuji di HP.
+  bawah); tier = badge di ikon (Utama bintang, Biasa mata, Latar bulan, Blokir silang), ketuk baris = menu
+  pilihan; urutan dibekukan saat halaman dibuka (urut ulang tiap 500 ms membuat scroll berat). "Terakhir terhubung" = `vpn/LastSeen.kt` (per uid, waktu dinding, disimpan antar-jalan). Diuji di HP.
 - **Berikutnya:** (1) unggah EDGE: ramp pacing melampaui link (18 KB/dtk di 12,5) dan tidak turun sampai
   potongan pertama (perbaikan: turun ke laju terukur bila < 80% pace, sedang diuji), (2) uji pembunuhan
   sungguhan di HP (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).

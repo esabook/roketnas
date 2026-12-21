@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,7 +58,6 @@ import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.IosPage
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.Row
-import dev.roketnas.ui.Segmented
 import dev.roketnas.ui.ToggleRow
 import dev.roketnas.ui.group
 import dev.roketnas.ui.groupItems
@@ -199,6 +199,13 @@ internal fun AppsPage(onBack: () -> Unit) {
     val view = remember { ctx.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
     var sort by remember { mutableStateOf(AppSort.entries.getOrElse(view.getInt(SORT, 0)) { AppSort.NAME }) }
     var grouped by remember { mutableStateOf(view.getBoolean(GROUPED, false)) }
+    // The order is fixed when the page opens, the sort changes or a tier moves: re-sorting on
+    // each traffic update (twice a second) made the list jump and scroll heavily. What each row
+    // shows still follows the traffic.
+    val order = remember(apps, sort) {
+        apps?.let { list -> sorted(rows(ctx, list, NpTunnel.apps.value), sort, LastSeen.at.value).map { it.key } }
+    }
+    val byKey = remember(apps, traffic) { apps?.let { list -> rows(ctx, list, traffic).associateBy { it.key } } }
 
     IosPage(
         "Tier aplikasi",
@@ -225,11 +232,13 @@ internal fun AppsPage(onBack: () -> Unit) {
         ) {
             ActionRow("Terapkan saran tier", { done = Policy.applySuggestions(ctx) })
         }
-        val list = apps
-        if (list == null) {
+        val keys = order
+        val lines = byKey
+        if (keys == null || lines == null) {
             item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() } }
         } else {
-            val all = sorted(rows(ctx, list, traffic), sort, lastSeen)
+            val known = keys.toSet()
+            val all = keys.mapNotNull { lines[it] } + lines.values.filter { it.key !in known }
             // Two slots: what the user made Utama on top, everything else under it.
             val (utama, rest) = all.partition { it.pkg != null && it.pkg in policy.utama }
             val slots = buildList {
@@ -358,19 +367,63 @@ private fun CheckMark(on: Boolean) {
     }
 }
 
-/** One app: its icon, name, what it moved, and Utama | Biasa | Latar | Blokir. */
+/** A tier, or blocked (null), as a badge: its glyph, colour and name. */
+private data class TierLook(val glyph: androidx.compose.ui.graphics.vector.ImageVector, val color: Color, val name: String)
+
+@Composable
+private fun look(tier: Tier?): TierLook {
+    val c = LocalIos.current
+    return when (tier) {
+        Tier.UTAMA -> TierLook(Glyphs.star, c.orange, "Utama")
+        Tier.BIASA -> TierLook(Glyphs.eye, c.gray, "Biasa")
+        Tier.LATAR -> TierLook(Glyphs.moon, c.indigo, "Latar")
+        null -> TierLook(Glyphs.cross, c.red, "Blokir")
+    }
+}
+
+/**
+ * One app on one line: its icon with its tier as a badge (Utama star, Biasa eye, Latar moon,
+ * Blokir cross), name, what it moved. Tapping it opens the four choices.
+ */
 @Composable
 private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, rate: Long?, seen: Long?, onChoose: (Tier?) -> Unit) {
     val c = LocalIos.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))) {
-                row.icon?.let { Image(it, null, Modifier.size(30.dp)) }
-                    ?: Box(Modifier.size(30.dp).background(c.gray), Alignment.Center) {
-                        Icon(Glyphs.gear, null, Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White)
+    val choosable = tier != null && blocked != null
+    val current = if (blocked == true) null else tier
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (choosable) Modifier.clickable(role = Role.Button, onClickLabel = "Pilih tier") { menu = true } else Modifier)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(36.dp)) {
+                Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))) {
+                    row.icon?.let { Image(it, null, Modifier.size(32.dp)) }
+                        ?: Box(Modifier.size(32.dp).background(c.gray), Alignment.Center) {
+                            Icon(Glyphs.gear, null, Modifier.size(18.dp), tint = Color.White)
+                        }
+                }
+                if (choosable) {
+                    val l = look(current)
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(c.cell)
+                            .padding(1.5.dp)
+                            .clip(CircleShape)
+                            .background(l.color),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(l.glyph, l.name, Modifier.size(11.dp), tint = Color.White)
                     }
+                }
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(row.label, fontSize = 17.sp, color = c.label, maxLines = 1)
                 val t = row.traffic
@@ -391,14 +444,22 @@ private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, 
                 )
             }
         }
-        if (tier != null && blocked != null) {
-            Segmented(
-                listOf("Utama", "Biasa", "Latar", "Blokir"),
-                selected = if (blocked) 3 else tier.ordinal,
-                onSelect = { onChoose(if (it == 3) null else Tier.entries[it]) },
-                modifier = Modifier.fillMaxWidth().padding(start = 46.dp),
-                colors = listOf(c.blue, c.label, c.gray, c.red),
-            )
+        if (choosable) {
+            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = c.cell) {
+                for (choice in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
+                    val l = look(choice)
+                    DropdownMenuItem(
+                        text = { Text(l.name, fontSize = 17.sp, color = if (choice == null) c.red else c.label) },
+                        onClick = { menu = false; if (choice != current) onChoose(choice) },
+                        leadingIcon = {
+                            Box(Modifier.size(26.dp).clip(CircleShape).background(l.color), Alignment.Center) {
+                                Icon(l.glyph, null, Modifier.size(15.dp), tint = Color.White)
+                            }
+                        },
+                        trailingIcon = { if (choice == current) Icon(Glyphs.check, "dipilih", Modifier.size(18.dp), tint = c.blue) },
+                    )
+                }
+            }
         }
     }
 }
