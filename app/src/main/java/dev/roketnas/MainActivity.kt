@@ -72,7 +72,7 @@ import uniffi.np_core.LinkState
 import uniffi.np_core.Snapshot
 
 /** The pages: the home screen, settings, and the pages settings push. */
-internal enum class Page { HOME, SETTINGS, APPS, KEEP_ALIVE, DETAILS, HELP, ABOUT }
+internal enum class Page { HOME, SETTINGS, APPS, KEEP_ALIVE, DETAILS, HELP, ABOUT, LOGS }
 
 class MainActivity : ComponentActivity() {
 
@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                         Page.DETAILS -> DetailsPage(onBack = back)
                         Page.HELP -> HelpScreen(onBack = back)
                         Page.ABOUT -> AboutPage(onBack = back, open = open)
+                        Page.LOGS -> LogsPage(onBack = back)
                     }
                     }
                 }

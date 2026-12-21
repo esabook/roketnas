@@ -107,9 +107,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val exempt = remember(turn) { Watchdog.batteryExempt(ctx) }
     val guide = remember { BatteryGuide.forThisPhone() }
     val stepsDone = remember(turn, keep.ticked) { guide.steps.indices.count { KeepAlive.done(ctx, guide, it) == true } }
-    var cleared by remember { mutableStateOf(0) }
-    var askClear by remember { mutableStateOf(false) }
-    val logs = remember(turn, cleared) { FieldLog.files(ctx).filter { it.name[0].isDigit() }.let { f -> f.size to f.sumOf { it.length() } } }
+    val logs = remember(turn) { FieldLog.files(ctx).filter { it.name[0].isDigit() }.let { f -> f.size to f.sumOf { it.length() } } }
     var phoneDenied by remember { mutableStateOf(false) }
     val askPhone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         phoneDenied = !granted
@@ -119,7 +117,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     IosPage("Pengaturan", back = "Roketnas", onBack = onBack) {
         group(
             header = "Prioritas Komunikasi",
-            footer = "Aplikasi yang sedang Anda buka naik satu tingkat (Latar ke Biasa, Biasa ke Utama), jadi " +
+            info = "Aplikasi yang sedang Anda buka naik satu tingkat (Latar ke Biasa, Biasa ke Utama), jadi " +
                 "video yang ditonton tidak tersendat. Jeda saat panggilan membantu panggilan Wi-Fi (VoWiFi) " +
                 "yang gagal saat Roketnas aktif.",
         ) {
@@ -147,7 +145,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         }
         group(
             header = "Aplikasi",
-            footer = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.",
+            info = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.",
         ) {
             Row(
                 "Prioritas aplikasi", Glyphs.star, c.orange, chevron = true,
@@ -166,7 +164,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         }
         group(
             header = "Tetap menyala",
-            footer = "Sebagian HP mematikan aplikasi di latar untuk menghemat baterai. Roketnas memeriksa tiap " +
+            info = "Sebagian HP mematikan aplikasi di latar untuk menghemat baterai. Roketnas memeriksa tiap " +
                 "15 menit dan menyala lagi bila dimatikan, asalkan diizinkan.",
         ) {
             Row(
@@ -179,25 +177,12 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
             }
             Row("VPN selalu aktif", Glyphs.power, c.gray, chevron = true, onClick = { openVpnSettings(ctx) })
         }
-        group(
-            header = "Uji lapangan",
-            footer = "Selama aktif, tiap detik dicatat: lalu lintas per aplikasi, waktu tunggu koneksi (RTT), " +
-                "jaringan, dan aplikasi yang sedang dibuka. Catatan hanya ada di HP ini sampai Anda membagikannya.",
-        ) {
+        group(header = "Uji lapangan") {
             Row(
                 "Catatan", Glyphs.doc, c.orange,
-                subtitle = if (logs.first == 0) "Belum ada" else "${logs.first} hari · ${logs.second shr 10} KB",
-            ) {
-                if (logs.first > 0) {
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
-                        SmallIconButton(Glyphs.share, "Bagikan catatan", c.blue, joinedShape(0, 2)) {
-                            FieldLog.shareIntent(ctx)?.let(ctx::startActivity)
-                        }
-                        SmallIconButton(Glyphs.trash, "Hapus catatan", c.red, joinedShape(1, 2)) { askClear = true }
-                    }
-                }
-            }
-            if (!access) ActionRow("Beri izin Akses Penggunaan", { openUsageAccess(ctx) })
+                value = if (logs.first == 0) "Belum ada" else "${logs.first} hari", chevron = true,
+                onClick = { open(Page.LOGS) },
+            )
         }
         group {
             Row("Rincian jaringan", Glyphs.chart, c.teal, chevron = true, onClick = { open(Page.DETAILS) })
@@ -212,6 +197,62 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 color = c.tertiaryLabel,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
+        }
+    }
+}
+
+/**
+ * The field log (Uji lapangan): what is recorded, each day's file (a tap shares that day), and
+ * share or delete all from the bar.
+ */
+@Composable
+internal fun LogsPage(onBack: () -> Unit) {
+    val ctx = LocalContext()
+    val c = LocalIos.current
+    val turn = resumeTurn()
+    var cleared by remember { mutableStateOf(0) }
+    var askClear by remember { mutableStateOf(false) }
+    val files = remember(turn, cleared) { FieldLog.files(ctx).filter { it.name[0].isDigit() }.sortedByDescending { it.name } }
+    val access = remember(turn) { OnScreen.allowed(ctx) }
+    IosPage(
+        "Catatan",
+        back = "Pengaturan",
+        onBack = onBack,
+        action = {
+            if (files.isNotEmpty()) {
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
+                    GlassButton(Glyphs.share, "Bagikan semua catatan", { FieldLog.shareIntent(ctx)?.let(ctx::startActivity) }, shape = joinedShape(0, 2))
+                    GlassButton(Glyphs.trash, "Hapus semua catatan", { askClear = true }, tint = c.red, shape = joinedShape(1, 2))
+                }
+            }
+        },
+    ) {
+        group(
+            header = "Uji lapangan",
+            info = "Selama Roketnas aktif, tiap detik dicatat: lalu lintas per aplikasi, waktu tunggu koneksi " +
+                "(RTT), jaringan, dan aplikasi yang sedang dibuka. Catatan hanya ada di HP ini sampai Anda " +
+                "membagikannya, dan dihapus sendiri setelah 30 hari.",
+            icons = false,
+        ) {
+            CompactRow("Jumlah", if (files.isEmpty()) "Belum ada" else "${files.size} hari")
+            CompactRow("Ukuran", "${files.sumOf { it.length() } shr 10} KB")
+        }
+        if (!access) {
+            group(info = null) {
+                ActionRow("Beri izin Akses Penggunaan", { openUsageAccess(ctx) })
+            }
+        }
+        if (files.isNotEmpty()) {
+            group(header = "Per hari", icons = false) {
+                for (f in files) {
+                    Row(
+                        f.name.removeSuffix(".csv"),
+                        value = "${f.length() shr 10} KB",
+                        trailing = { Icon(Glyphs.share, "Bagikan", Modifier.size(18.dp), tint = c.blue) },
+                        onClick = { FieldLog.shareIntent(ctx, listOf(f))?.let(ctx::startActivity) },
+                    )
+                }
+            }
         }
     }
     if (askClear) {

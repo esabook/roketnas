@@ -51,8 +51,8 @@ class FieldLog(private val ctx: Context, private val onScreen: OnScreen) {
         }
 
         /** Every log file, to send through any app (WhatsApp, e-mail, Drive); null if none. */
-        fun shareIntent(ctx: Context): Intent? {
-            val files = files(ctx).filter { it.length() > 0 }
+        fun shareIntent(ctx: Context, only: List<File>? = null): Intent? {
+            val files = (only ?: files(ctx)).filter { it.length() > 0 }
             if (files.isEmpty()) return null
             val uris = files.map { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", it) }
             val send = Intent(Intent.ACTION_SEND_MULTIPLE)

@@ -7,7 +7,9 @@ plugins {
 }
 
 /** Phones (64- and 32-bit ARM) and the x86_64 emulator. */
-val rustAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+// Phones only. The x86_64 emulator (tools/emu-bts.sh, tools/bench.py) needs
+// `./gradlew assembleDebug -Pemu`.
+val rustAbis = listOf("arm64-v8a", "armeabi-v7a") + if (providers.gradleProperty("emu").isPresent) listOf("x86_64") else emptyList()
 
 android {
     namespace = "dev.roketnas"

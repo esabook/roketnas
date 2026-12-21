@@ -319,20 +319,34 @@ fun IosPage(
  * past the icons when [icons]), an optional footer.
  */
 fun LazyListScope.group(
-    header: String? = null, footer: String? = null, icons: Boolean = true, rows: @Composable GroupScope.() -> Unit,
+    header: String? = null, footer: String? = null, icons: Boolean = true, info: String? = null,
+    rows: @Composable GroupScope.() -> Unit,
 ) {
     item {
         val c = LocalIos.current
+        var explain by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
         Column(Modifier.padding(top = if (header == null) 20.dp else 24.dp)) {
             header?.let {
-                Text(
-                    it,
-                    Modifier.padding(start = 36.dp, end = 36.dp, bottom = 8.dp),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.secondaryLabel,
-                )
+                androidx.compose.foundation.layout.Row(
+                    Modifier.padding(start = 36.dp, end = 24.dp, bottom = if (info != null) 2.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(it, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
+                    // What used to be a paragraph under the group: one tap away.
+                    if (info != null) {
+                        Box(
+                            Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClickLabel = "Penjelasan $it") { explain = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Glyphs.info, "Penjelasan $it", Modifier.size(18.dp), tint = c.secondaryLabel)
+                        }
+                    }
+                }
             }
+            if (explain && info != null) InfoSheet(header ?: "", info) { explain = false }
             val tops = remember { IntArray(32) }
             var count by remember { mutableIntStateOf(0) }
             val inset = if (icons) 62.dp else 20.dp
@@ -505,6 +519,24 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
                 .clip(CircleShape)
                 .background(Color.White),
         )
+    }
+}
+
+/** A title and a paragraph in a bottom sheet: what a group's (i) opens. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun InfoSheet(title: String, text: String, onDismiss: () -> Unit) {
+    val c = LocalIos.current
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = c.groupedBackground,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+            Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.label)
+            Spacer(Modifier.height(12.dp))
+            Text(text, fontSize = 17.sp, lineHeight = 24.sp, color = c.label)
+        }
     }
 }
 
