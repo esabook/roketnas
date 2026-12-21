@@ -132,7 +132,7 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   `onResume` (prefs, Watchdog) di IO. Baseline Profile + `profileinstaller` (`tools/baseline-profile.sh`).
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
-- Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
+- Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.
 
 ## Susunan
 
@@ -140,9 +140,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   `hooks.rs` = `CountingHooks: FlowHooks` (uid per flow lewat thread `np-uid`, statistik per aplikasi;
   kebijakan M3 lewat `policy.rs`; `field.rs` = log lapangan per detik),
   `engine.rs` = antarmuka Kotlin + tes host.
-- `tunnel-core` diambil lewat `git = "file:///work/DEV/Repos/clumsy-droid", tag = "tunnel-core-v0.1.0"`
+- `tunnel-core` diambil lewat `git = "https://github.com/esabook/clumsy-droid", tag = "tunnel-core-v0.5.0"`
   (`rust/Cargo.toml`). Mengubah tunnel-core: kerjakan di clumsy-droid branch `rust-engine`, beri tag
-  baru, naikkan tag di sini. Untuk sementara boleh `[patch]` ke path lokal.
+  baru, push branch dan tagnya, lalu naikkan tag di sini. Untuk sementara boleh `[patch]` ke path lokal.
 - `app/`: `PriorityVpnService` (semua aplikasi kecuali diri sendiri; fail-open: engine mati → VPN
   ditutup; reset semua koneksi saat jaringan fisik berganti; tombol Matikan di notifikasi),
   `vpn/NpTunnel.kt` (jembatan ke engine, snapshot + `apps()` tiap 500 ms, `UidResolver` =
