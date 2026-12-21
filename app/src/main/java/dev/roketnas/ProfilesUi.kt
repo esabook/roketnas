@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -130,15 +132,45 @@ internal fun ProfileSaveButton(shape: androidx.compose.ui.graphics.Shape = Circl
 @Composable
 private fun SaveProfileSheet(policy: PolicyState, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    IosSheet("Profil baru", onDismiss) {
-        group(footer = "Prioritas semua aplikasi saat ini disimpan ke profil ini, lalu profil ini yang dipakai.") {
-            ProfileForm(Profiles.nextName(ctx), "", onCancel = onDismiss, onSave = { name, desc ->
-                Profiles.saveNew(ctx, name, desc, policy)
-                TopToast.show("Profil \"${name.trim()}\" disimpan dan dipakai", ToastType.SUCCESS)
-                onDismiss()
-            })
+    var name by remember { mutableStateOf(Profiles.nextName(ctx)) }
+    var desc by remember { mutableStateOf("") }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    IosSheet(
+        "Profil baru", onDismiss, cancel = "Batal", done = "Simpan", doneEnabled = name.isNotBlank(),
+        onDone = {
+            Profiles.saveNew(ctx, name, desc, policy)
+            TopToast.show("Profil \"${name.trim()}\" disimpan dan dipakai", ToastType.SUCCESS)
+            onDismiss()
+        },
+    ) {
+        group(
+            footer = "Prioritas semua aplikasi saat ini disimpan ke profil ini, lalu profil ini yang dipakai.",
+            icons = false,
+        ) {
+            TextRow(name, { name = it.take(32) }, "Nama", single = true, modifier = Modifier.focusRequester(focus))
+            TextRow(desc, { desc = it.take(140) }, "Keterangan (boleh kosong)", single = false)
         }
     }
+}
+
+/** A text field as an iOS form row: on the card itself, the placeholder grey, 44 dp high. */
+@Composable
+private fun GroupScope.TextRow(value: String, onChange: (String) -> Unit, hint: String, single: Boolean, modifier: Modifier = Modifier) {
+    val c = LocalIos.current
+    BasicTextField(
+        value, onChange,
+        modifier.fillMaxWidth(),
+        singleLine = single,
+        textStyle = TextStyle(fontSize = 17.sp, color = c.label),
+        cursorBrush = SolidColor(c.blue),
+        decorationBox = { inner ->
+            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 11.dp), Alignment.CenterStart) {
+                if (value.isEmpty()) Text(hint, fontSize = 17.sp, color = c.tertiaryLabel)
+                inner()
+            }
+        },
+    )
 }
 
 /** A name field and a description field, then Batal | Simpan. */

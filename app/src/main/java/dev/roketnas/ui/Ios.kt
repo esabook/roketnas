@@ -576,21 +576,45 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun IosSheet(title: String, onDismiss: () -> Unit, content: LazyListScope.() -> Unit) {
+fun IosSheet(
+    title: String, onDismiss: () -> Unit, cancel: String? = null, done: String? = null, doneEnabled: Boolean = true,
+    onDone: () -> Unit = {}, content: LazyListScope.() -> Unit,
+) {
     val c = LocalIos.current
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = c.groupedBackground,
     ) {
-        Text(
-            title,
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = c.label,
-            textAlign = TextAlign.Center,
-        )
+        // The bar of a form sheet: Batal on the left, the title, the action (bold) on the right.
+        Box(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 8.dp)) {
+            cancel?.let {
+                Text(
+                    it,
+                    Modifier.align(Alignment.CenterStart).clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button, onClick = onDismiss).padding(horizontal = 10.dp, vertical = 8.dp),
+                    fontSize = 17.sp, color = c.blue,
+                )
+            }
+            Text(
+                title,
+                Modifier.align(Alignment.Center).padding(horizontal = 88.dp),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = c.label,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+            done?.let {
+                Text(
+                    it,
+                    Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = doneEnabled, role = Role.Button, onClick = onDone).padding(horizontal = 10.dp, vertical = 8.dp),
+                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (doneEnabled) c.blue else c.tertiaryLabel,
+                )
+            }
+        }
         LazyColumn(Modifier.fillMaxWidth()) {
             content()
             item { Spacer(Modifier.height(32.dp)) }
