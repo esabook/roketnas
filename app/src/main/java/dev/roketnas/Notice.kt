@@ -46,9 +46,8 @@ internal class Notice(private val ctx: Context, private val iconsReady: () -> Un
 
     init {
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Status", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Tampil selama Roketnas menyala: aplikasi yang didahulukan dan yang mengantre, " +
-                    "dengan tombol jeda dan matikan."
+            NotificationChannel(CHANNEL, ctx.getString(R.string.notice_channel), NotificationManager.IMPORTANCE_LOW).apply {
+                description = ctx.getString(R.string.notice_channel_desc)
                 setShowBadge(false)
             })
     }
@@ -74,21 +73,23 @@ internal class Notice(private val ctx: Context, private val iconsReady: () -> Un
         val showIcons = AppSettings.noticeIcons.value
         val ping = measured.takeIf { AppSettings.noticePing.value }
         val title = when (state) {
-            State.ON -> "Aktif · " + when (NpTunnel.stats.value.link) {
-                uniffi.np_core.LinkState.IDLE -> "jaringan sepi"
-                uniffi.np_core.LinkState.ACTIVE -> "jaringan lancar"
-                uniffi.np_core.LinkState.CONGESTED -> "jaringan padat"
-            }
-            State.PAUSED -> "Dijeda"
-            State.CALL -> "Dijeda selama panggilan"
+            State.ON -> ctx.getString(
+                when (NpTunnel.stats.value.link) {
+                    uniffi.np_core.LinkState.IDLE -> R.string.notice_on_quiet
+                    uniffi.np_core.LinkState.ACTIVE -> R.string.notice_on_active
+                    uniffi.np_core.LinkState.CONGESTED -> R.string.notice_on_busy
+                },
+            )
+            State.PAUSED -> ctx.getString(R.string.notice_paused)
+            State.CALL -> ctx.getString(R.string.notice_paused_call)
         }
         val text = when (state) {
             State.ON -> listOfNotNull(
-                "Mengalah: ${held.size}",
-                ping?.let { "Ping sibuk: $it ms" },
+                ctx.getString(R.string.notice_yielding, held.size),
+                ping?.let { ctx.getString(R.string.notice_busy_ping, it) },
             ).joinToString(" · ")
-            State.PAUSED -> "Lalu lintas berjalan tanpa diatur. Ketuk Lanjutkan untuk menyalakan lagi."
-            State.CALL -> "Menyala lagi setelah panggilan selesai."
+            State.PAUSED -> ctx.getString(R.string.notice_paused_text)
+            State.CALL -> ctx.getString(R.string.notice_call_text)
         }
         val needed = if (state == State.ON && showIcons) (first + held).filter { !icons.containsKey(it) } else emptyList()
         if (needed.isNotEmpty()) load(needed)
@@ -118,9 +119,9 @@ internal class Notice(private val ctx: Context, private val iconsReady: () -> Un
             setTextViewText(R.id.title, title)
             setTextViewText(R.id.text, text)
             setImageViewResource(R.id.first_label, R.drawable.ic_tier_utama)
-            setContentDescription(R.id.first_label, "Didahulukan")
+            setContentDescription(R.id.first_label, ctx.getString(R.string.notice_first))
             setImageViewResource(R.id.waiting_label, R.drawable.ic_tier_latar)
-            setContentDescription(R.id.waiting_label, "Mengalah")
+            setContentDescription(R.id.waiting_label, ctx.getString(R.string.c_yielding))
             val on = state == State.ON && showIcons
             val f = firstBitmap
             if (on && f != null && first.isNotEmpty()) setImageViewBitmap(R.id.first, f) else setViewVisibility(R.id.first_row, android.view.View.GONE)
@@ -148,9 +149,9 @@ internal class Notice(private val ctx: Context, private val iconsReady: () -> Un
             .apply {
                 // Paused for a call: it comes back by itself, a pause from here would not.
                 if (state != State.CALL) {
-                    addAction(Notification.Action.Builder(icon, if (state == State.PAUSED) "Lanjutkan" else "Jeda", pause).build())
+                    addAction(Notification.Action.Builder(icon, ctx.getString(if (state == State.PAUSED) R.string.notice_resume else R.string.notice_pause), pause).build())
                 }
-                addAction(Notification.Action.Builder(icon, "Matikan", stop).build())
+                addAction(Notification.Action.Builder(icon, ctx.getString(R.string.notice_turn_off), stop).build())
                 if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             }
             .build()

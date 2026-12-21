@@ -18,7 +18,7 @@ it back as it was; the debug build is put back at the end. The phone must be unl
 Fails (exit 1) when a UI test fails, a main-thread StrictMode signature is new, or a timing is
 worse than the baseline by more than its margin (frames: 25% + 1 ms; startup: 20% + 20 ms).
 """
-import argparse, glob, json, os, subprocess, sys, tempfile, time
+import argparse, glob, json, os, re, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE_STRICT = os.path.join(ROOT, "tools", "strictmode-baseline.txt")
@@ -114,6 +114,13 @@ def vpn_on():
 
 strict_now, times_now = None, None
 
+# The tests find the screens by their English text: the app in English while they run, the
+# user's language back afterwards (Android 13+; older systems follow the system language).
+m = re.search(r"are \[(.*)\]", sh("cmd locale get-app-locales " + PKG, check=False))
+app_locale = m.group(1) if m else None
+if app_locale is not None:
+    sh(f"cmd locale set-app-locales {PKG} --locales en", check=False)
+
 try:
     if args.only != "bench":
         install("debug")
@@ -167,6 +174,8 @@ try:
                 sh(f"rm /data/local/tmp/{f}", check=False)
             print(f"layar saat elemen tidak ada: {keep}")
 finally:
+    if app_locale is not None:
+        sh(f"cmd locale set-app-locales {PKG} --locales '{app_locale}'", check=False)
     print("pasang lagi build debug")
     broadcast("STOP")
     install("debug")

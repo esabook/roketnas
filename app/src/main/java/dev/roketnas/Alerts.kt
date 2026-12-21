@@ -69,32 +69,32 @@ internal fun rememberAlerts(): List<Alert> {
         buildList {
             val brand = guide.brand.substringBefore(" (")
             if (keep.killUnseen) {
-                add(Alert(AlertKind.KILLED, Glyphs.power, c.red, "Roketnas dimatikan sistem",
-                    "Sistem HP mematikan Roketnas" + (if (keep.kills > 1) " (sudah ${keep.kills} kali)" else "") +
-                        (if (running) ", lalu Roketnas menyala lagi" else "") +
-                        ". Langkah di bawah mencegahnya terulang."))
+                add(Alert(AlertKind.KILLED, Glyphs.power, c.red, ctx.getString(R.string.alert_killed_title),
+                    listOfNotNull(
+                        if (keep.kills > 1) ctx.getString(R.string.alert_killed_times, keep.kills) else ctx.getString(R.string.alert_killed),
+                        if (running) ctx.getString(R.string.alert_killed_back) else null,
+                        ctx.getString(R.string.alert_killed_steps),
+                    ).joinToString(" ")))
             } else if (AppSettings.startedOnce(ctx)) {
                 val missing = guide.steps.indices.filter { KeepAlive.readable(ctx, guide, it) && KeepAlive.done(ctx, guide, it) != true }
                 if (!keep.shown || missing.isNotEmpty()) {
                     val autostart = missing.any { guide.steps[it].kind == BatteryGuide.Kind.AUTOSTART }
                     add(Alert(AlertKind.KEEP_ALIVE, Glyphs.battery, c.orange,
-                        if (autostart) "Izin mulai otomatis belum ada" else "Agar Roketnas tetap menyala",
-                        if (autostart) "Tanpa izin ini HP $brand bisa mematikan Roketnas dan tidak menyalakannya lagi."
-                        else "HP $brand bisa mematikan aplikasi di latar untuk menghemat baterai, dan Prioritas Komunikasi " +
-                            "ikut mati. Lakukan langkah ini sekali."))
+                        ctx.getString(if (autostart) R.string.alert_autostart_title else R.string.alert_keep_title),
+                        ctx.getString(if (autostart) R.string.alert_autostart_body else R.string.alert_keep_body, brand)))
                 }
             }
             if (Build.VERSION.SDK_INT >= 33 && !granted(ctx, Manifest.permission.POST_NOTIFICATIONS)) {
-                add(Alert(AlertKind.NOTIFICATIONS, Glyphs.bell, c.orange, "Notifikasi dimatikan",
-                    "Notifikasi Roketnas berisi tombol Matikan darurat bila internet bermasalah."))
+                add(Alert(AlertKind.NOTIFICATIONS, Glyphs.bell, c.orange, ctx.getString(R.string.alert_notif_title),
+                    ctx.getString(R.string.alert_notif_body)))
             }
             if (lift && !OnScreen.allowed(ctx)) {
-                add(Alert(AlertKind.USAGE_ACCESS, Glyphs.eye, c.blue, "Izin Akses Penggunaan",
-                    "\"Dahulukan aplikasi yang dibuka\" butuh izin ini untuk tahu aplikasi yang sedang dibuka."))
+                add(Alert(AlertKind.USAGE_ACCESS, Glyphs.eye, c.blue, ctx.getString(R.string.alert_usage_title),
+                    ctx.getString(R.string.alert_usage_body)))
             }
             if (pauseOnCall && Build.VERSION.SDK_INT >= 31 && !granted(ctx, Manifest.permission.READ_PHONE_STATE)) {
-                add(Alert(AlertKind.PHONE_STATE, Glyphs.pause, c.green, "Izin status telepon",
-                    "\"Jeda saat panggilan telepon\" butuh izin ini untuk tahu kapan ada panggilan."))
+                add(Alert(AlertKind.PHONE_STATE, Glyphs.pause, c.green, ctx.getString(R.string.alert_phone_title),
+                    ctx.getString(R.string.alert_phone_body)))
             }
         }
     }
@@ -119,7 +119,7 @@ internal fun HomeButtons(alerts: List<Alert>, onAlerts: () -> Unit, onSettings: 
             GlassButton(Glyphs.heart, stringResource(R.string.l_donate_hint), { Links.open(ctx, Links.DONATE) }, tint = c.red, shape = joinedShape(0, 2))
         } else {
             Box {
-                GlassButton(Glyphs.bell, "Perlu tindakan: ${alerts.size}", onAlerts, shape = joinedShape(0, 2))
+                GlassButton(Glyphs.bell, stringResource(R.string.alert_needs_action_count, alerts.size), onAlerts, shape = joinedShape(0, 2))
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(10.dp)
                         .clip(CircleShape).background(c.cell).padding(1.5.dp).clip(CircleShape).background(first.color),
@@ -138,7 +138,7 @@ internal fun AlertSheet(alerts: List<Alert>, onDismiss: () -> Unit) {
     val c = LocalIos.current
     val guide = remember { BatteryGuide.forThisPhone() }
     LaunchedEffect(alerts.isEmpty()) { if (alerts.isEmpty()) onDismiss() }
-    IosSheet("Perlu tindakan", onDismiss) {
+    IosSheet(stringResource(R.string.alert_needs_action), onDismiss) {
         run {
             for (a in alerts) {
                 group {
@@ -146,16 +146,16 @@ internal fun AlertSheet(alerts: List<Alert>, onDismiss: () -> Unit) {
                     when (a.kind) {
                         AlertKind.KILLED, AlertKind.KEEP_ALIVE -> {
                             KeepAliveRows(guide)
-                            ActionRow(if (a.kind == AlertKind.KILLED) "Mengerti" else "Selesai", { KeepAlive.putAside(ctx) })
+                            ActionRow(stringResource(if (a.kind == AlertKind.KILLED) R.string.alert_got_it else R.string.c_done), { KeepAlive.putAside(ctx) })
                         }
-                        AlertKind.NOTIFICATIONS -> ActionRow("Buka pengaturan notifikasi", { openNotificationSettings(ctx) })
+                        AlertKind.NOTIFICATIONS -> ActionRow(stringResource(R.string.alert_open_notif), { openNotificationSettings(ctx) })
                         AlertKind.USAGE_ACCESS -> {
-                            ActionRow("Beri izin", { openUsageAccess(ctx) })
-                            ActionRow("Matikan fitur ini", { AppSettings.setLiftOnScreen(ctx, false) }, color = c.red)
+                            ActionRow(stringResource(R.string.alert_allow), { openUsageAccess(ctx) })
+                            ActionRow(stringResource(R.string.alert_turn_off_feature), { AppSettings.setLiftOnScreen(ctx, false) }, color = c.red)
                         }
                         AlertKind.PHONE_STATE -> {
-                            ActionRow("Beri izin di info aplikasi", { openAppDetails(ctx) })
-                            ActionRow("Matikan jeda saat panggilan", { AppSettings.setPauseOnCall(ctx, false) }, color = c.red)
+                            ActionRow(stringResource(R.string.alert_allow_app_info), { openAppDetails(ctx) })
+                            ActionRow(stringResource(R.string.alert_turn_off_call_pause), { AppSettings.setPauseOnCall(ctx, false) }, color = c.red)
                         }
                     }
                 }

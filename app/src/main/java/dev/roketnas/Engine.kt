@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -141,6 +142,8 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
             // The needle: from under the button's rim to the band, as a car's.
             if (live) needle(f, 80.dp.toPx(), size.width / 2 - inset + w / 2, c.label)
         }
+        val onLabel = stringResource(R.string.home_turn_on)
+        val offLabel = stringResource(R.string.home_turn_off)
         // The button: a metal rim, a dark face, a blue ring while it runs.
         Box(
             Modifier
@@ -148,7 +151,7 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
                 .shadow(14.dp, CircleShape)
                 .clip(CircleShape)
                 .background(RIM)
-                .semantics { contentDescription = if (on) "Matikan Roketnas" else "Nyalakan Roketnas" }
+                .semantics { contentDescription = if (on) offLabel else onLabel }
                 .clickable(role = Role.Button, onClick = press),
             contentAlignment = Alignment.Center,
         ) {
@@ -181,8 +184,8 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
     // The two numbers under the dial.
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
-        Reading("ping saat sibuk", busy?.let { ms(ctx, it) } ?: "—", busy?.let { colorAt(share(it)) } ?: c.label)
-        Reading("ping saat sepi", idle?.let { ms(ctx, it) } ?: "—", c.label)
+        Reading(stringResource(R.string.home_ping_busy), busy?.let { ms(ctx, it) } ?: "—", busy?.let { colorAt(share(it)) } ?: c.label)
+        Reading(stringResource(R.string.home_ping_quiet), idle?.let { ms(ctx, it) } ?: "—", c.label)
     }
 }
 

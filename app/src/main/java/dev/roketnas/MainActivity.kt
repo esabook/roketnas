@@ -209,14 +209,14 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
             if (paused) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (forCall) "Dijeda selama panggilan" else "Dijeda",
+                    stringResource(if (forCall) R.string.home_paused_call else R.string.home_paused),
                     fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.orange,
                 )
             }
             if (byUser && !forCall) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Lanjutkan",
+                    stringResource(R.string.home_resume),
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .clickable(role = androidx.compose.ui.semantics.Role.Button) { PriorityVpnService.pause(ctx, false) }
@@ -231,12 +231,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
             } else {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (paused) {
-                        "Menyala lagi setelah panggilan selesai."
-                    } else {
-                        "Saat jaringan lambat, chat, telepon, dan game didahulukan; unduhan dan pembaruan di " +
-                            "latar menunggu giliran."
-                    },
+                    stringResource(if (paused) R.string.home_back_after_call else R.string.home_intro),
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     color = c.secondaryLabel,
@@ -289,7 +284,7 @@ private fun DownLimit() {
     }.collectAsStateWithLifecycle(null, minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     limit?.let {
         Spacer(Modifier.height(12.dp))
-        Tile("Batas unduh sekarang", it, Modifier.fillMaxWidth())
+        Tile(stringResource(R.string.home_down_limit), it, Modifier.fillMaxWidth())
     }
 }
 
@@ -329,7 +324,7 @@ private fun HeldCard() {
     if (held.isEmpty()) return
     Spacer(Modifier.height(12.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.cell).padding(16.dp)) {
-        Text("Ditahan sekarang", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
+        Text(stringResource(R.string.home_held_now), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
         for (line in held.take(3)) key(line.uid) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(line.name, Modifier.weight(1f), fontSize = 17.sp, color = c.label, maxLines = 1)
@@ -337,7 +332,7 @@ private fun HeldCard() {
             }
         }
         if (held.size > 3) {
-            Text("dan ${held.size - 3} lainnya", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = c.secondaryLabel)
+            Text(stringResource(R.string.home_and_more, held.size - 3), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = c.secondaryLabel)
         }
     }
 }
@@ -372,23 +367,24 @@ internal fun rows(ctx: Context, apps: List<AppEntry>, traffic: List<AppTraffic>)
     val byUid = apps.groupBy { it.uid }
     val used = traffic.map { t ->
         val app = byUid[t.uid]?.first()
-        if (app != null) AppLine(app.packageName, app.label, detail(app), app.icon, t, app.uid, app.system)
-        else AppLine("uid:${t.uid}", uidName(ctx, t.uid), if (t.uid < 0) "tidak diketahui" else "uid ${t.uid}", null, t, t.uid, true)
+        if (app != null) AppLine(app.packageName, app.label, detail(ctx, app), app.icon, t, app.uid, app.system)
+        else AppLine("uid:${t.uid}", uidName(ctx, t.uid), if (t.uid < 0) ctx.getString(R.string.home_unknown) else ctx.getString(R.string.home_app_id, t.uid), null, t, t.uid, true)
     }
     val seen = used.map { it.key }.toSet()
-    return used + apps.filter { it.packageName !in seen }.map { AppLine(it.packageName, it.label, detail(it), it.icon, null, it.uid, it.system) }
+    return used + apps.filter { it.packageName !in seen }.map { AppLine(it.packageName, it.label, detail(ctx, it), it.icon, null, it.uid, it.system) }
 }
 
-private fun detail(app: AppEntry) = app.packageName + if (app.system) " · sistem" else ""
+private fun detail(ctx: Context, app: AppEntry) =
+    if (app.system) ctx.getString(R.string.home_system_app, app.packageName) else app.packageName
 
 /** A uid with no launchable app: a system service, or an app this one cannot see. */
 private fun uidName(ctx: Context, uid: Int): String = when (uid) {
-    -1 -> "Tidak dikenali"
-    0 -> "Sistem (root)"
-    1000 -> "Sistem Android"
-    1051 -> "DNS sistem"
-    1073 -> "Network stack"
-    2000 -> "Shell (adb)"
-    else -> Pkgs.nameForUid(ctx, uid) ?: "Aplikasi lain"
+    -1 -> ctx.getString(R.string.home_unknown_app)
+    0 -> ctx.getString(R.string.home_system_root)
+    1000 -> ctx.getString(R.string.home_android)
+    1051 -> ctx.getString(R.string.home_dns)
+    1073 -> ctx.getString(R.string.home_network_stack)
+    2000 -> ctx.getString(R.string.home_shell)
+    else -> Pkgs.nameForUid(ctx, uid) ?: ctx.getString(R.string.home_other_app)
 }
 

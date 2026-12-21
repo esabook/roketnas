@@ -55,10 +55,10 @@ class UiBenchmarks {
     @Test
     fun appsScroll() = frames(setup = {
         openSettings()
-        // Compose merges a row's texts ("Prioritas aplikasi, 3, 6") for accessibility.
-        find(By.textStartsWith("Prioritas aplikasi")).click()
-        // The list loads off the main thread; its group headers end in a count: "Aplikasi (70)",
-        // or "Utama · Pengguna (3)" when grouped by user/system apps (saved in the app's view prefs).
+        // Compose merges a row's texts ("App priority, 3, 6") for accessibility.
+        find(By.textStartsWith("App priority")).click()
+        // The list loads off the main thread; its group headers end in a count: "Apps (70)",
+        // or "First · User (3)" when grouped by user/system apps (saved in the app's view prefs).
         find(By.text(Pattern.compile(".*\\(\\d+\\)")))
 
         device.waitForIdle()
@@ -69,11 +69,11 @@ class UiBenchmarks {
     fun sheetOpenClose() = frames(setup = { find(By.desc(INFO)) }) {
         repeat(3) {
             find(By.desc(INFO)).click()
-            find(By.desc("Tutup"))
+            find(By.desc("Close"))
             // The sheet rises (300 ms) by moving its layer: the button's place is known once it is up.
             Thread.sleep(450)
-            find(By.desc("Tutup")).click()
-            device.wait(Until.gone(By.desc("Tutup")), WAIT)
+            find(By.desc("Close")).click()
+            device.wait(Until.gone(By.desc("Close")), WAIT)
         }
     }
 

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Terjemahan strings_settings.xml (values). EYD, "Anda", ringkas, tanpa titik dua dan tanda pisah panjang. -->
+<resources>
+    <!-- Pengaturan -->
+    <string name="s_comm_header">Prioritas Komunikasi</string>
+    <string name="s_comm_info">Aplikasi yang sedang Anda buka naik satu tingkat, dari Mengalah ke Biasa atau dari Biasa ke Utama, sehingga video yang Anda tonton tidak tersendat. Jeda saat telepon membantu panggilan Wi-Fi (VoWiFi) yang gagal saat Roketnas aktif.</string>
+    <string name="s_lift">Prioritaskan aplikasi terbuka</string>
+    <string name="s_needs_usage">Butuh Akses Penggunaan</string>
+    <string name="s_grant_usage">Beri Akses Penggunaan</string>
+    <string name="s_pause_on_call">Jeda saat telepon</string>
+    <string name="s_phone_denied">Izin telepon ditolak</string>
+    <string name="s_call_unreadable">Status panggilan tidak terbaca di HP ini</string>
+    <string name="s_apps_header">Aplikasi</string>
+    <string name="s_apps_info">Profil menyimpan semua prioritas aplikasi. Ganti profil untuk mengubah semuanya sekaligus.\n\nPrioritas aplikasi menampilkan jumlah aplikasi yang Anda tetapkan di tiap tingkat. Kotak di layar utama menampilkan keadaan sekarang, yaitu aplikasi Utama yang sedang memakai internet dan aplikasi yang sedang mengalah.\n\nMode ketat juga memblokir koneksi dari aplikasi yang tidak dikenali. DNS dan sistem tetap berjalan.</string>
+    <string name="s_app_priority">Prioritas aplikasi</string>
+    <string name="s_strict">Mode ketat</string>
+    <string name="s_data_header">Hemat data</string>
+    <string name="s_data_info">Anggap jaringan berkuota membuat semua jaringan, termasuk Wi-Fi, tampak berkuota bagi aplikasi. Pembaruan otomatis, backup foto, dan video HD lalu menunggu atau mengecil. Saat diubah, koneksi tersambung ulang sebentar.\n\nPenghemat Data milik Android menghentikan data latar di jaringan berkuota. Roketnas tidak bisa menyalakannya untuk Anda. Ketuk untuk membuka pengaturannya, atau pakai ubin Penghemat Data di Quick Settings.</string>
+    <string name="s_metered">Anggap jaringan berkuota</string>
+    <string name="s_data_saver">Penghemat Data</string>
+    <string name="s_off">Mati</string>
+    <string name="s_on">Aktif</string>
+    <string name="s_saver_limits_us">Roketnas ikut dibatasi</string>
+    <string name="s_exempt_roketnas">Kecualikan Roketnas</string>
+    <string name="s_display_header">Tampilan</string>
+    <string name="s_notifications">Notifikasi</string>
+    <string name="s_qs_tile">Ubin Quick Settings</string>
+    <string name="s_added">Ditambahkan</string>
+    <string name="s_keep_header">Tetap menyala</string>
+    <string name="s_keep_info">Sebagian HP menutup aplikasi di latar untuk menghemat baterai. Roketnas memeriksa tiap 15 menit dan menyala lagi bila ditutup, asalkan Anda mengizinkannya.</string>
+    <string name="s_setup_steps">Langkah pengaturan</string>
+    <string name="s_steps_done">%1$d dari %2$d</string>
+    <string name="s_battery_exempt">Kecualikan dari penghematan baterai</string>
+    <string name="s_always_on_vpn">VPN selalu aktif</string>
+    <string name="s_field_header">Uji lapangan</string>
+    <string name="s_logs">Catatan lapangan</string>
+    <string name="s_none_yet">Belum ada</string>
+    <plurals name="s_days">
+        <item quantity="other">%1$d hari</item>
+    </plurals>
+    <string name="s_details">Rincian jaringan</string>
+    <string name="s_help_limits">Bantuan dan batasan</string>
+    <string name="s_about_roketnas">Tentang Roketnas</string>
+
+    <!-- Catatan lapangan -->
+    <string name="s_share_all_logs">Bagikan semua catatan</string>
+    <string name="s_delete_all_logs">Hapus semua catatan</string>
+    <string name="s_logs_info">Selama Roketnas aktif, setiap detik dicatat lalu lintas tiap aplikasi, waktu tunggu koneksi (RTT), jaringan, dan aplikasi yang sedang Anda buka. Catatan hanya ada di HP ini sampai Anda membagikannya dan terhapus sendiri setelah 30 hari.</string>
+    <string name="s_days_logged">Jumlah hari</string>
+    <string name="s_size">Ukuran</string>
+    <string name="s_by_day">Per hari</string>
+    <string name="s_delete_logs_title">Hapus semua catatan?</string>
+    <string name="s_delete_logs_body">Catatan lapangan di HP ini akan dihapus dan tidak bisa dikembalikan. Bagikan dulu bila masih Anda perlukan.</string>
+
+    <!-- Notifikasi -->
+    <string name="s_notice_header">Isi notifikasi</string>
+    <string name="s_notice_info">Notifikasi tampil selama Roketnas menyala. Baris atas menampilkan aplikasi Utama yang sedang memakai internet. Baris bawah menampilkan aplikasi yang sedang menunggu agar aplikasi Utama tetap lancar. Ping adalah waktu tunggu saat jaringan sibuk.</string>
+    <string name="s_show_ping">Tampilkan ping</string>
+    <string name="s_show_icons">Tampilkan ikon aplikasi</string>
+    <string name="s_update_every">Perbarui tiap</string>
+    <string name="s_update_info">Seberapa sering notifikasi mengikuti keadaan jaringan. Makin jarang, makin hemat baterai. Notifikasi hanya berganti bila isinya berubah.</string>
+    <string name="s_system_settings">Pengaturan sistem</string>
+
+    <!-- Prioritas aplikasi -->
+    <string name="s_finish_editing">Selesai mengubah</string>
+    <string name="s_edit_all">Ubah semua</string>
+    <string name="s_apps_footer">Saat jaringan sibuk, aplikasi Mengalah menunggu lebih dulu, lalu aplikasi Biasa. Ketuk aplikasi untuk mengubah prioritasnya, atau ketuk tombol pensil di atas untuk mengubah semuanya sekaligus. Sistem Android dan DNS selalu Utama.</string>
+    <string name="s_no_first">Belum ada aplikasi Utama</string>
+    <string name="s_no_first_hint">Ketuk aplikasi di bawah, lalu pilih Utama. Pilihan ini cocok untuk chat, telepon, dan game.</string>
+    <string name="s_usage_since">Pemakaian data dihitung sejak %1$s.</string>
+    <string name="s_blocked_count">%1$s diblokir</string>
+    <string name="s_user">Pengguna</string>
+    <string name="s_system">Sistem</string>
+    <string name="s_sort">Urutkan</string>
+    <string name="s_sort_name">Nama</string>
+    <string name="s_sort_last">Terakhir dipakai</string>
+    <string name="s_sort_data">Pemakaian data</string>
+    <string name="s_group">Kelompokkan</string>
+    <string name="s_by_priority">Menurut prioritas</string>
+    <string name="s_split_system">Pisahkan aplikasi sistem</string>
+    <string name="s_change_priority">Ubah prioritas</string>
+    <string name="s_priority_of">Prioritas %1$s</string>
+
+    <!-- Tetap menyala -->
+    <string name="s_steps_for">Langkah untuk %1$s</string>
+    <string name="s_menu_names_vary">Nama menu bisa sedikit berbeda menurut versi sistem.</string>
+    <string name="s_full_guide">Panduan lengkap di dontkillmyapp.com/%1$s</string>
+    <string name="s_not_yet">Belum</string>
+    <string name="s_tap_to_open">Ketuk untuk membuka</string>
+    <string name="s_done_mark">Sudah</string>
+
+    <!-- Rincian jaringan -->
+    <string name="s_share_details">Bagikan rincian</string>
+    <string name="s_details_share_title">Rincian jaringan Roketnas</string>
+    <string name="s_network">Jaringan</string>
+    <string name="s_traffic">Lalu lintas</string>
+    <string name="s_state">Keadaan</string>
+    <string name="s_idle">Diam</string>
+    <string name="s_active">Aktif</string>
+    <string name="s_congested">Padat (antrean %1$s ms)</string>
+    <string name="s_rate_down">Laju unduh</string>
+    <string name="s_rate_up">Laju unggah</string>
+    <string name="s_cap_down">Kapasitas unduh</string>
+    <string name="s_cap_up">Kapasitas unggah</string>
+    <string name="s_base_rtt">RTT dasar</string>
+    <string name="s_limit_down">Batas unduh</string>
+    <string name="s_limit_up">Batas unggah</string>
+    <string name="s_no_limit">Tanpa batas</string>
+    <string name="s_downloaded">Diunduh</string>
+    <string name="s_uploaded">Diunggah</string>
+    <string name="s_tcp_udp">Koneksi TCP / UDP</string>
+    <string name="s_total_conn">Total koneksi</string>
+    <string name="s_packets">Paket masuk / keluar</string>
+    <string name="s_identified">Koneksi dikenali</string>
+    <string name="s_identify_time">Waktu mengenali</string>
+    <string name="s_identify_value">%1$s µs, maks %2$s</string>
+    <string name="s_conn_blocked">Koneksi diblokir</string>
+    <string name="s_tun_errors">Gagal tulis TUN</string>
+</resources>

@@ -1,6 +1,8 @@
 package dev.roketnas
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
@@ -18,118 +20,51 @@ import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.group
 
 /** One question or limit: a title and its answer. */
-private data class Entry(val title: String, val body: String)
+private data class Entry(@StringRes val title: Int, @StringRes val body: Int)
 
 private val HOW = listOf(
-    Entry(
-        "Cara kerja",
-        "Roketnas memasang VPN lokal: lalu lintas semua aplikasi lewat Roketnas di HP ini lalu langsung ke " +
-            "internet. Tidak ada server Roketnas; data Anda tidak dikirim ke mana pun. Saat jaringan penuh, " +
-            "aplikasi Mengalah ditahan lebih dulu, lalu Biasa, supaya aplikasi Utama (telepon, chat, game) tetap lancar.",
-    ),
-    Entry(
-        "Prioritas aplikasi",
-        "Utama (bintang): selalu didahulukan. Biasa (mata): jalan seperti biasa, bawaan semua aplikasi. Mengalah " +
-            "(bulan): menunggu saat jaringan sibuk, cocok untuk unduhan, pembaruan, dan cadangan foto. Blokir " +
-            "(silang): tidak bisa memakai internet. Sistem Android dan DNS selalu Utama.",
-    ),
-    Entry(
-        "Aplikasi yang sedang dibuka",
-        "Aplikasi di layar naik satu tingkat selama dibuka: Mengalah jadi Biasa, Biasa jadi Utama. Jadi TikTok atau " +
-            "YouTube boleh dijadikan Mengalah: saat ditonton videonya tetap jalan, saat ditinggal tidak merebut jaringan. " +
-            "Turun lagi 2 detik setelah ditinggal atau layar mati. Butuh izin Akses Penggunaan; bisa dimatikan " +
-            "di Pengaturan.",
-    ),
-    Entry(
-        "Ping saat sibuk",
-        "Waktu tunggu paket chat atau game ketika ada unduhan di latar, diukur dengan ping kecil ke server " +
-            "unduhan itu (bukan uji kecepatan). Sebagai gambaran, di jaringan 256 kbit yang kami uji, tanpa Roketnas " +
-            "ping naik terus selama unduhan berjalan: 1,3 detik setelah 3 detik, 6,5 detik setelah 20 detik, " +
-            "lebih dari 20 detik setelah satu menit. Dengan Roketnas ping tetap sekitar 0,2–0,3 detik.",
-    ),
+    Entry(R.string.help_how_t, R.string.help_how_b),
+    Entry(R.string.help_prio_t, R.string.help_prio_b),
+    Entry(R.string.help_open_t, R.string.help_open_b),
+    Entry(R.string.help_ping_t, R.string.help_ping_b),
 )
 
 private val LIMITS = listOf(
-    Entry(
-        "Hanya satu VPN",
-        "Android hanya menjalankan satu VPN. Menyalakan VPN lain mematikan Roketnas, dan sebaliknya.",
-    ),
-    Entry(
-        "Aplikasi ganda dan profil kerja",
-        "Aplikasi ganda (dual apps), Ruang Kedua (Second Space), Secure Folder, dan profil kerja tidak diatur " +
-            "Roketnas: aplikasi di sana tercatat sebagai pengguna lain.",
-    ),
-    Entry(
-        "Aplikasi sistem yang berbagi identitas",
-        "Sebagian aplikasi bawaan HP memakai satu identitas (uid) bersama, jadi hanya bisa diatur bersama-sama.",
-    ),
-    Entry(
-        "Hotspot dan tethering",
-        "Lalu lintas HP atau laptop lain yang menumpang hotspot HP ini tidak lewat Roketnas, jadi tidak diatur.",
-    ),
-    Entry(
-        "Panggilan lewat Wi-Fi",
-        "Panggilan Wi-Fi (VoWiFi) dan sebagian panggilan IP memakai IPsec dan bisa gagal lewat VPN. " +
-            "Nyalakan \"Jeda saat panggilan telepon\": Roketnas mati sebentar selama panggilan.",
-    ),
-    Entry(
-        "VPN selalu aktif dengan blokir",
-        "Bila di Pengaturan Android \"Blokir koneksi tanpa VPN\" dinyalakan, internet putus selama Roketnas " +
-            "mati atau dijeda (juga saat panggilan).",
-    ),
-    Entry(
-        "Dimatikan sistem",
-        "Sebagian HP mematikan aplikasi di latar. Roketnas memeriksa tiap 15 menit dan menyala lagi, tetapi " +
-            "\"Paksa berhenti\" atau pembersih memori bisa menghentikannya sampai aplikasi dibuka lagi. " +
-            "Ikuti panduan \"Tetap menyala\" untuk merek HP Anda.",
-    ),
-    Entry(
-        "Yang dilewatkan",
-        "Hanya TCP, UDP, dan ping yang lewat. Koneksi masuk (HP sebagai server) tidak didukung.",
-    ),
-    Entry(
-        "Batas jaringan tetap ada",
-        "Roketnas tidak menambah kecepatan: ia membagi kapasitas yang ada. Bila sinyal sangat lemah atau " +
-            "jaringan BTS sendiri padat, semua aplikasi tetap lambat.",
-    ),
-    Entry(
-        "Unduhan aplikasi Mengalah lebih lambat",
-        "Memang begitu: aplikasi Mengalah menunggu selama aplikasi lain butuh jaringan. Pindahkan ke Biasa " +
-            "bila unduhannya sedang Anda tunggu.",
-    ),
+    Entry(R.string.help_vpn_t, R.string.help_vpn_b),
+    Entry(R.string.help_profiles_t, R.string.help_profiles_b),
+    Entry(R.string.help_shared_t, R.string.help_shared_b),
+    Entry(R.string.help_hotspot_t, R.string.help_hotspot_b),
+    Entry(R.string.help_wifi_call_t, R.string.help_wifi_call_b),
+    Entry(R.string.help_always_on_t, R.string.help_always_on_b),
+    Entry(R.string.help_killed_t, R.string.help_killed_b),
+    Entry(R.string.help_passed_t, R.string.help_passed_b),
+    Entry(R.string.help_network_t, R.string.help_network_b),
+    Entry(R.string.help_yield_slow_t, R.string.help_yield_slow_b),
 )
 
 private val FAQ = listOf(
-    Entry(
-        "Internet tidak jalan?",
-        "Tekan Matikan (di aplikasi atau di notifikasi). Internet kembali seperti tanpa Roketnas. Bila Roketnas " +
-            "berhenti karena masalah, ia mematikan VPN sendiri supaya internet tetap jalan.",
-    ),
-    Entry(
-        "Aplikasi tertentu tidak bisa tersambung?",
-        "Periksa apakah aplikasi itu diblokir, atau Mode ketat menyala (aplikasi yang tidak dikenali ikut diblokir).",
-    ),
-    Entry(
-        "Boros baterai?",
-        "Roketnas memproses setiap paket, jadi memakai sedikit CPU sebanding dengan banyaknya data. Saat jaringan " +
-            "diam, Roketnas ikut diam.",
-    ),
+    Entry(R.string.help_no_net_t, R.string.help_no_net_b),
+    Entry(R.string.help_app_fails_t, R.string.help_app_fails_b),
+    Entry(R.string.help_battery_t, R.string.help_battery_b),
 )
 
 /** Help: how it works, its limits, and what to do when something is wrong. Every answer starts
  * folded: the questions fit on a screen, and a tap opens one. */
 @Composable
 fun HelpScreen(onBack: () -> Unit) {
-    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(listOf<String>()) }
-    val toggle = { t: String -> open = if (t in open) open - t else open + t }
-    IosPage("Bantuan", back = "Pengaturan", onBack = onBack) {
-        section("Tentang Roketnas", HOW, open, toggle)
-        section("Batasan", LIMITS, open, toggle)
-        section("Bila ada masalah", FAQ, open, toggle)
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(listOf<Int>()) }
+    val toggle = { t: Int -> open = if (t in open) open - t else open + t }
+    val about = stringResource(R.string.help_about)
+    val limits = stringResource(R.string.help_limits)
+    val trouble = stringResource(R.string.help_trouble)
+    IosPage(stringResource(R.string.help_title), back = stringResource(R.string.c_settings), onBack = onBack) {
+        section(about, HOW, open, toggle)
+        section(limits, LIMITS, open, toggle)
+        section(trouble, FAQ, open, toggle)
     }
 }
 
-private fun LazyListScope.section(title: String, entries: List<Entry>, open: List<String>, toggle: (String) -> Unit) {
+private fun LazyListScope.section(title: String, entries: List<Entry>, open: List<Int>, toggle: (Int) -> Unit) {
     group(header = title, icons = false) {
         for (e in entries) {
             val c = LocalIos.current
@@ -137,11 +72,11 @@ private fun LazyListScope.section(title: String, entries: List<Entry>, open: Lis
             androidx.compose.foundation.layout.Column(
                 androidx.compose.ui.Modifier
                     .fillMaxWidth()
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (shown) "Tutup" else "Buka") { toggle(e.title) }
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(if (shown) R.string.c_close else R.string.help_expand)) { toggle(e.title) }
                     .padding(horizontal = 16.dp, vertical = 11.dp),
             ) {
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(e.title, androidx.compose.ui.Modifier.weight(1f), fontSize = 15.sp, color = c.label)
+                    Text(stringResource(e.title), androidx.compose.ui.Modifier.weight(1f), fontSize = 15.sp, color = c.label)
                     androidx.compose.material3.Icon(
                         dev.roketnas.ui.Glyphs.chevronRight, null,
                         androidx.compose.ui.Modifier.size(14.dp).rotate(if (shown) 90f else 0f),
@@ -149,7 +84,7 @@ private fun LazyListScope.section(title: String, entries: List<Entry>, open: Lis
                     )
                 }
                 if (shown) {
-                    Text(e.body, androidx.compose.ui.Modifier.padding(top = 6.dp), fontSize = 14.sp, lineHeight = 19.sp, color = c.secondaryLabel)
+                    Text(stringResource(e.body), androidx.compose.ui.Modifier.padding(top = 6.dp), fontSize = 14.sp, lineHeight = 19.sp, color = c.secondaryLabel)
                 }
             }
         }

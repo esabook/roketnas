@@ -29,18 +29,18 @@ class BaselineProfile {
         vpnOn()
         // The home screen's box and its (i) sheet.
         find(By.desc(INFO)).click()
-        find(By.desc("Tutup"))
+        find(By.desc("Close"))
         Thread.sleep(450)
-        find(By.desc("Tutup")).click()
-        device.wait(Until.gone(By.desc("Tutup")), WAIT)
+        find(By.desc("Close")).click()
+        device.wait(Until.gone(By.desc("Close")), WAIT)
         // Pengaturan, scrolled; Prioritas aplikasi, scrolled, an app's menu; back home.
         openSettings()
         flingAll()
-        find(By.textStartsWith("Prioritas aplikasi")).click()
+        find(By.textStartsWith("App priority")).click()
         find(By.text(Pattern.compile(".*\\(\\d+\\)")))
         flingAll()
         device.pressBack()
-        device.wait(Until.hasObject(By.text("Hemat data")), WAIT)
+        device.wait(Until.hasObject(By.text("Data saving")), WAIT)
         device.pressBack()
         find(By.desc(INFO))
     }

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home screen (MainActivity, Engine) -->
+    <string name="home_paused_call">Paused during a call</string>
+    <string name="home_paused">Paused</string>
+    <string name="home_resume">Resume</string>
+    <string name="home_back_after_call">Roketnas turns back on after the call.</string>
+    <string name="home_intro">When the network is slow, chat, calls, and games go first. Downloads and updates in the background wait their turn.</string>
+    <string name="home_down_limit">Download limit now</string>
+    <string name="home_held_now">Held back now</string>
+    <string name="home_and_more">And %1$d more</string>
+    <string name="home_turn_on">Turn on Roketnas</string>
+    <string name="home_turn_off">Turn off Roketnas</string>
+    <string name="home_ping_busy">Ping when busy</string>
+    <string name="home_ping_quiet">Ping when quiet</string>
+    <!-- Names for traffic without an installed app -->
+    <string name="home_unknown_app">Unknown app</string>
+    <string name="home_unknown">Unknown</string>
+    <string name="home_app_id">App ID %1$d</string>
+    <string name="home_system_root">System (root)</string>
+    <string name="home_android">Android system</string>
+    <string name="home_dns">System DNS</string>
+    <string name="home_network_stack">Network stack</string>
+    <string name="home_shell">Shell (adb)</string>
+    <string name="home_other_app">Other app</string>
+    <string name="home_system_app">%1$s · system</string>
+
+    <!-- Communication priority box (PriorityCard) -->
+    <string name="card_title">Communication priority</string>
+    <string name="card_open_apps">Open app priority</string>
+    <string name="card_going_first">Going first</string>
+    <string name="card_info">About this box</string>
+    <string name="card_top">Top row, going first now (%1$d)</string>
+    <string name="card_top_sub">First apps that use the internet now. The app you have open also moves up here, marked with a blue arrow.</string>
+    <string name="card_wave">Wave line, the network now</string>
+    <string name="card_wave_sub">A flat line means the network is quiet. A blue wave means it is busy but smooth. A high orange wave means it is congested, and Yield and Normal apps are held back. Right now the network is %1$s.</string>
+    <string name="card_quiet">quiet</string>
+    <string name="card_smooth">smooth</string>
+    <string name="card_congested">congested</string>
+    <string name="card_bottom">Bottom row, yielding now (%1$d)</string>
+    <string name="card_bottom_sub">These apps are held back now so the apps that go first stay smooth. They run again when the network is quiet. An empty row means no app needs to wait.</string>
+    <string name="card_numbers">Numbers on the left</string>
+    <string name="card_numbers_sub">Each number counts the apps in its row right now, not the apps you set. You set them in App priority. Icons that don\'t fit show as \"+N\", and \"•••\" means the row is empty.</string>
+    <string name="card_set_priority">Set app priority</string>
+
+    <!-- Shared components (ui/Ios.kt) -->
+    <string name="ui_more_info_about">More info about %1$s</string>
+    <string name="ui_expand">Expand</string>
+    <string name="ui_collapse">Collapse</string>
+</resources>

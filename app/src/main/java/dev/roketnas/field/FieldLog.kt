@@ -60,12 +60,12 @@ class FieldLog(private val ctx: Context, private val onScreen: OnScreen) {
             val send = Intent(Intent.ACTION_SEND_MULTIPLE)
                 .setType("text/csv")
                 .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-                .putExtra(Intent.EXTRA_SUBJECT, "Log lapangan Roketnas")
+                .putExtra(Intent.EXTRA_SUBJECT, ctx.getString(dev.roketnas.R.string.log_subject))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             send.clipData = ClipData.newUri(ctx.contentResolver, files[0].name, uris[0]).apply {
                 uris.drop(1).forEach { addItem(ClipData.Item(it)) }
             }
-            return Intent.createChooser(send, "Bagikan log lapangan")
+            return Intent.createChooser(send, ctx.getString(dev.roketnas.R.string.log_share))
         }
     }
 

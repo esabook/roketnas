@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_title">Bantuan</string>
+    <string name="help_about">Tentang Roketnas</string>
+    <string name="help_limits">Batasan</string>
+    <string name="help_trouble">Bila ada masalah</string>
+    <string name="help_expand">Buka</string>
+    <string name="help_how_t">Cara kerja</string>
+    <string name="help_how_b">Roketnas menjalankan VPN lokal di HP ini. Lalu lintas semua aplikasi melewatinya dan langsung menuju internet. Roketnas tidak punya server, dan data Anda tidak dikirim ke mana pun. Saat jaringan penuh, aplikasi Mengalah menunggu lebih dulu, lalu aplikasi Biasa, sehingga aplikasi Utama seperti telepon, chat, dan game tetap lancar.</string>
+    <string name="help_prio_t">Prioritas aplikasi</string>
+    <string name="help_prio_b">Utama (bintang) selalu didahulukan. Biasa (mata) berjalan seperti biasa dan menjadi bawaan semua aplikasi. Mengalah (bulan) menunggu saat jaringan sibuk, cocok untuk unduhan, pembaruan, dan cadangan foto. Blokir (silang) tidak bisa memakai internet. Layanan sistem Android dan DNS selalu Utama.</string>
+    <string name="help_open_t">Aplikasi yang sedang dibuka</string>
+    <string name="help_open_b">Aplikasi di layar naik 1 tingkat selama dibuka. Mengalah menjadi Biasa, dan Biasa menjadi Utama. Jadi, TikTok atau YouTube boleh dijadikan Mengalah. Video tetap berjalan saat ditonton, dan aplikasi tidak merebut jaringan saat ditinggal. Tingkatnya turun lagi 2 detik setelah aplikasi ditinggal atau layar mati. Fitur ini butuh izin Akses Penggunaan dan bisa dimatikan di Pengaturan.</string>
+    <string name="help_ping_t">Ping saat sibuk</string>
+    <string name="help_ping_b">Ping saat sibuk adalah lama data chat atau game menunggu selama ada unduhan di latar. Roketnas mengukurnya dengan ping kecil ke server unduhan itu, bukan dengan uji kecepatan. Di jaringan 256 kbit yang kami uji, ping tanpa Roketnas terus naik selama unduhan berjalan. Angkanya mencapai 1,3 detik setelah 3 detik, 6,5 detik setelah 20 detik, dan lebih dari 20 detik setelah 1 menit. Dengan Roketnas, ping tetap sekitar 0,2 sampai 0,3 detik.</string>
+    <string name="help_vpn_t">Hanya 1 VPN</string>
+    <string name="help_vpn_b">Android hanya menjalankan 1 VPN dalam satu waktu. Menyalakan VPN lain mematikan Roketnas, begitu pula sebaliknya.</string>
+    <string name="help_profiles_t">Aplikasi ganda dan profil kerja</string>
+    <string name="help_profiles_b">Roketnas tidak mengatur aplikasi ganda (dual apps), Ruang Kedua (Second Space), Secure Folder, dan profil kerja. Aplikasi di sana tercatat sebagai pengguna lain.</string>
+    <string name="help_shared_t">Aplikasi sistem yang berbagi identitas</string>
+    <string name="help_shared_b">Sebagian aplikasi bawaan HP memakai 1 identitas bersama, sehingga hanya bisa diatur bersama-sama.</string>
+    <string name="help_hotspot_t">Hotspot dan tethering</string>
+    <string name="help_hotspot_b">Lalu lintas HP atau laptop lain yang menumpang hotspot HP ini tidak melewati Roketnas, sehingga tidak diatur.</string>
+    <string name="help_wifi_call_t">Panggilan lewat Wi-Fi</string>
+    <string name="help_wifi_call_b">Panggilan Wi-Fi (VoWiFi) dan sebagian panggilan internet memakai IPsec dan bisa gagal lewat VPN. Nyalakan Jeda saat telepon agar Roketnas berhenti sebentar selama panggilan.</string>
+    <string name="help_always_on_t">VPN selalu aktif dengan blokir</string>
+    <string name="help_always_on_b">Bila Blokir koneksi tanpa VPN menyala di Pengaturan Android, internet putus selama Roketnas mati atau dijeda, termasuk saat panggilan.</string>
+    <string name="help_killed_t">Dimatikan sistem</string>
+    <string name="help_killed_b">Sebagian HP mematikan aplikasi di latar. Roketnas memeriksa tiap 15 menit dan menyala lagi. Namun, Paksa berhenti atau pembersih memori bisa menghentikannya sampai aplikasi dibuka lagi. Ikuti panduan Tetap menyala untuk merek HP Anda.</string>
+    <string name="help_passed_t">Yang dilewatkan</string>
+    <string name="help_passed_b">Hanya TCP, UDP, dan ping yang dilewatkan. Koneksi masuk, dengan HP sebagai server, tidak didukung.</string>
+    <string name="help_network_t">Batas jaringan tetap ada</string>
+    <string name="help_network_b">Roketnas tidak menambah kecepatan, tetapi membagi kapasitas yang ada. Bila sinyal sangat lemah atau BTS sedang padat, semua aplikasi tetap lambat.</string>
+    <string name="help_yield_slow_t">Unduhan aplikasi Mengalah lebih lambat</string>
+    <string name="help_yield_slow_b">Hal ini memang disengaja. Aplikasi Mengalah menunggu selama aplikasi lain butuh jaringan. Pindahkan aplikasi ke Biasa bila Anda sedang menunggu unduhannya.</string>
+    <string name="help_no_net_t">Internet tidak jalan?</string>
+    <string name="help_no_net_b">Matikan Roketnas dari aplikasi atau dari notifikasinya. Internet kembali berjalan seperti tanpa Roketnas. Bila Roketnas berhenti karena masalah, VPN dimatikan sendiri agar internet tetap berjalan.</string>
+    <string name="help_app_fails_t">Aplikasi tertentu tidak bisa tersambung?</string>
+    <string name="help_app_fails_b">Periksa apakah aplikasi itu diblokir atau Mode ketat menyala. Mode ketat juga memblokir aplikasi yang tidak dikenali Roketnas.</string>
+    <string name="help_battery_t">Boros baterai?</string>
+    <string name="help_battery_b">Roketnas memproses setiap paket, sehingga memakai sedikit CPU sebanding dengan banyaknya data. Saat jaringan diam, Roketnas ikut diam.</string>
+</resources>

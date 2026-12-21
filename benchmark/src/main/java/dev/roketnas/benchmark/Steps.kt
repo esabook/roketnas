@@ -11,7 +11,8 @@ import androidx.test.uiautomator.Until
 /** The steps the benchmarks and the baseline profile's journey share. */
 internal const val PKG = "dev.roketnas"
 internal const val WAIT = 5_000L
-internal const val INFO = "Penjelasan kotak ini"
+/** The tests run the app in English (tools/uitest.py sets the app's language). */
+internal const val INFO = "About this box"
 
 /** Waits for it (the VPN may still be starting): a missing one fails, not a silent skip. */
 internal fun MacrobenchmarkScope.find(by: BySelector, ms: Long = 15_000): UiObject2 =
@@ -32,8 +33,8 @@ internal fun MacrobenchmarkScope.vpnOn() {
 }
 
 internal fun MacrobenchmarkScope.openSettings() {
-    find(By.desc("Pengaturan")).click()
-    device.wait(Until.hasObject(By.text("Hemat data")), WAIT)
+    find(By.desc("Settings")).click()
+    device.wait(Until.hasObject(By.text("Data saving")), WAIT)
     device.waitForIdle()
 }
 

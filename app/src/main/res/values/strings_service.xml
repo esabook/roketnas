@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The VPN service, its notification, the Quick Settings tile and the log share. English first. -->
+<resources>
+    <string name="svc_no_permission">Allow the VPN to turn on Roketnas</string>
+    <string name="svc_start_failed">Roketnas couldn\'t start (%1$s)</string>
+    <string name="svc_engine_stopped">Roketnas stopped by itself. The VPN is off so your internet keeps working.</string>
+
+    <string name="notice_channel">Status</string>
+    <string name="notice_channel_desc">Shows while Roketnas is on. You see which apps go first and which wait, with buttons to pause or turn off.</string>
+    <string name="notice_on_quiet">On · Network quiet</string>
+    <string name="notice_on_active">On · Network active</string>
+    <string name="notice_on_busy">On · Network busy</string>
+    <string name="notice_paused">Paused</string>
+    <string name="notice_paused_call">Paused during a call</string>
+    <string name="notice_yielding">%1$d yielding</string>
+    <string name="notice_busy_ping">Ping when busy %1$d ms</string>
+    <string name="notice_paused_text">Traffic runs without priorities. Tap Resume to turn it back on.</string>
+    <string name="notice_call_text">Turns back on after the call ends.</string>
+    <string name="notice_first">Goes first</string>
+    <string name="notice_pause">Pause</string>
+    <string name="notice_resume">Resume</string>
+    <string name="notice_turn_off">Turn off</string>
+
+    <string name="tile_paused_call">Paused for a call</string>
+    <string name="tile_paused">Paused</string>
+    <string name="tile_ping">Ping %1$s</string>
+    <string name="tile_on">On</string>
+    <string name="tile_off">Off</string>
+
+    <string name="log_subject">Roketnas field logs</string>
+    <string name="log_share">Share field logs</string>
+</resources>

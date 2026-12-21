@@ -136,21 +136,19 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         if (granted) AppSettings.setPauseOnCall(ctx, true)
     }
 
-    IosPage("Pengaturan", back = "Roketnas", onBack = onBack, action = { LanguageSwitch() }) {
+    IosPage(stringResource(R.string.c_settings), back = "Roketnas", onBack = onBack, action = { LanguageSwitch() }) {
         group(
-            header = "Prioritas Komunikasi",
-            info = "Aplikasi yang sedang Anda buka naik satu tingkat (Mengalah ke Biasa, Biasa ke Utama), jadi " +
-                "video yang ditonton tidak tersendat. Jeda saat telepon membantu panggilan Wi-Fi (VoWiFi) " +
-                "yang gagal saat Roketnas aktif.",
+            header = ctx.getString(R.string.s_comm_header),
+            info = ctx.getString(R.string.s_comm_info),
         ) {
             ToggleRow(
-                "Prioritaskan app terbuka", lift, { AppSettings.setLiftOnScreen(ctx, it) },
+                stringResource(R.string.s_lift), lift, { AppSettings.setLiftOnScreen(ctx, it) },
                 Glyphs.arrowUp, c.blue,
-                subtitle = if (lift && !access) "Butuh izin Akses Penggunaan" else null, subtitleColor = c.red,
+                subtitle = if (lift && !access) stringResource(R.string.s_needs_usage) else null, subtitleColor = c.red,
             )
-            if (lift && !access) ActionRow("Beri izin Akses Penggunaan", { openUsageAccess(ctx) })
+            if (lift && !access) ActionRow(stringResource(R.string.s_grant_usage), { openUsageAccess(ctx) })
             ToggleRow(
-                "Jeda saat telepon", pauseOnCall,
+                stringResource(R.string.s_pause_on_call), pauseOnCall,
                 { want ->
                     val needAsk = want && Build.VERSION.SDK_INT >= 31 &&
                         ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED
@@ -158,24 +156,21 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 },
                 Glyphs.pause, c.green,
                 subtitle = when {
-                    phoneDenied -> "Izin status telepon ditolak"
-                    pauseOnCall && active && !watching -> "Status panggilan tidak terbaca di HP ini"
+                    phoneDenied -> stringResource(R.string.s_phone_denied)
+                    pauseOnCall && active && !watching -> stringResource(R.string.s_call_unreadable)
                     else -> null
                 },
                 subtitleColor = c.red,
             )
         }
         group(
-            header = "Aplikasi",
-            // In the rows' order: Profil, Prioritas aplikasi, Mode ketat.
-            info = "Profil menyimpan semua prioritas aplikasi; ganti profil untuk berpindah cepat.\n\n" +
-                "Prioritas aplikasi berisi jumlah yang Anda tetapkan per tingkat. Kotak di layar utama menampilkan " +
-                "keadaan sekarang: aplikasi Utama yang sedang memakai internet, dan aplikasi yang sedang ditahan." +
-                "\n\nMode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.",
+            header = ctx.getString(R.string.s_apps_header),
+            // In the rows' order: profile, app priority, strict mode.
+            info = ctx.getString(R.string.s_apps_info),
         ) {
             ProfileRow { open(Page.PROFILES) }
             Row(
-                "Prioritas aplikasi", Glyphs.star, c.orange, chevron = true,
+                stringResource(R.string.s_app_priority), Glyphs.star, c.orange, chevron = true,
                 onClick = { open(Page.APPS) },
             ) {
                 // How many are Utama and Latar, as the badges with a count.
@@ -187,67 +182,62 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                     Text(" ${policy.latar.size}", fontSize = 17.sp, color = c.secondaryLabel)
                 }
             }
-            ToggleRow("Mode ketat", policy.strict, { Policy.setStrict(ctx, it) }, Glyphs.shield, c.red)
+            ToggleRow(stringResource(R.string.s_strict), policy.strict, { Policy.setStrict(ctx, it) }, Glyphs.shield, c.red)
         }
         group(
-            header = "Hemat data",
-            // In the rows' order: Anggap berkuota, Penghemat Data.
-            info = "Anggap jaringan berkuota: semua jaringan, termasuk Wi-Fi, tampil berkuota bagi aplikasi, jadi " +
-                "pembaruan otomatis, backup foto, dan video berkualitas tinggi menunggu atau mengecil. Saat diubah, " +
-                "koneksi tersambung ulang sebentar.\n\nPenghemat Data milik Android menghentikan data latar aplikasi di " +
-                "jaringan berkuota. Roketnas tidak bisa menyalakannya sendiri: ketuk untuk membuka pengaturannya, " +
-                "atau pakai ubin Penghemat data di Quick Settings.",
+            header = ctx.getString(R.string.s_data_header),
+            // In the rows' order: treat as metered, Data Saver.
+            info = ctx.getString(R.string.s_data_info),
         ) {
-            ToggleRow("Anggap jaringan berkuota", metered, { AppSettings.setForceMetered(ctx, it) }, Glyphs.data, c.indigo)
+            ToggleRow(stringResource(R.string.s_metered), metered, { AppSettings.setForceMetered(ctx, it) }, Glyphs.data, c.indigo)
             val restricted = saver == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
             Row(
-                "Penghemat Data", Glyphs.saver, c.green,
+                stringResource(R.string.s_data_saver), Glyphs.saver, c.green,
                 value = when (saver) {
                     null -> null
-                    android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED -> "Mati"
-                    else -> "Aktif"
+                    android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED -> stringResource(R.string.s_off)
+                    else -> stringResource(R.string.s_on)
                 },
-                subtitle = if (restricted) "Roketnas ikut dibatasi" else null, subtitleColor = c.red,
+                subtitle = if (restricted) stringResource(R.string.s_saver_limits_us) else null, subtitleColor = c.red,
                 chevron = true, onClick = { openDataSaver(ctx) },
             )
-            if (restricted) ActionRow("Kecualikan Roketnas", { openDataExemption(ctx) })
+            if (restricted) ActionRow(stringResource(R.string.s_exempt_roketnas), { openDataExemption(ctx) })
         }
-        group(header = "Tampilan") {
-            Row("Notifikasi", Glyphs.bell, c.red, chevron = true, onClick = { open(Page.NOTICE) })
+        group(header = ctx.getString(R.string.s_display_header)) {
+            Row(stringResource(R.string.s_notifications), Glyphs.bell, c.red, chevron = true, onClick = { open(Page.NOTICE) })
             if (Build.VERSION.SDK_INT >= 33) {
                 Row(
-                    "Ubin Quick Settings", Glyphs.tile, c.blue,
-                    value = if (tileAdded) "Ditambahkan" else null, chevron = !tileAdded,
+                    stringResource(R.string.s_qs_tile), Glyphs.tile, c.blue,
+                    value = if (tileAdded) stringResource(R.string.s_added) else null, chevron = !tileAdded,
                     onClick = { QuickTile.requestAdd(ctx) { tileAdded = it } },
                 )
             }
         }
         group(
-            header = "Tetap menyala",
-            info = "Sebagian HP mematikan aplikasi di latar untuk menghemat baterai. Roketnas memeriksa tiap " +
-                "15 menit dan menyala lagi bila dimatikan, asalkan diizinkan.",
+            header = ctx.getString(R.string.s_keep_header),
+            info = ctx.getString(R.string.s_keep_info),
         ) {
             Row(
-                "Panduan aktif", Glyphs.battery, c.green,
-                value = "$stepsDone dari ${guide.steps.size}", chevron = true,
+                stringResource(R.string.s_setup_steps), Glyphs.battery, c.green,
+                value = stringResource(R.string.s_steps_done, stepsDone, guide.steps.size), chevron = true,
                 onClick = { open(Page.KEEP_ALIVE) },
             )
             if (!exempt && guide.site != "xiaomi") {
-                ActionRow("Kecualikan dari penghematan baterai", { askBatteryExemption(ctx) })
+                ActionRow(stringResource(R.string.s_battery_exempt), { askBatteryExemption(ctx) })
             }
-            Row("VPN selalu aktif", Glyphs.power, c.gray, chevron = true, onClick = { openVpnSettings(ctx) })
+            Row(stringResource(R.string.s_always_on_vpn), Glyphs.power, c.gray, chevron = true, onClick = { openVpnSettings(ctx) })
         }
-        group(header = "Uji lapangan") {
+        group(header = ctx.getString(R.string.s_field_header)) {
             Row(
-                "Catatan", Glyphs.doc, c.orange,
-                value = if (logs.first == 0) "Belum ada" else "${logs.first} hari", chevron = true,
+                stringResource(R.string.s_logs), Glyphs.doc, c.orange,
+                value = if (logs.first == 0) stringResource(R.string.s_none_yet) else ctx.resources.getQuantityString(R.plurals.s_days, logs.first, logs.first), chevron = true,
                 onClick = { open(Page.LOGS) },
             )
         }
         group {
-            Row("Rincian jaringan", Glyphs.chart, c.teal, chevron = true, onClick = { open(Page.DETAILS) })
-            Row("Bantuan dan batasan", Glyphs.question, c.blue, chevron = true, onClick = { open(Page.HELP) })
-            Row("Tentang Roketnas", Glyphs.info, c.gray, chevron = true, onClick = { open(Page.ABOUT) })
+            Row(stringResource(R.string.s_details), Glyphs.chart, c.teal, chevron = true, onClick = { open(Page.DETAILS) })
+            Row(stringResource(R.string.s_help_limits), Glyphs.question, c.blue, chevron = true, onClick = { open(Page.HELP) })
+            Row(stringResource(R.string.s_about_roketnas), Glyphs.info, c.gray, chevron = true, onClick = { open(Page.ABOUT) })
         }
         item {
             Text(
@@ -298,40 +288,41 @@ internal fun LogsPage(onBack: () -> Unit) {
     }
     val access = remember(turn) { OnScreen.allowed(ctx) }
     IosPage(
-        "Catatan",
-        back = "Pengaturan",
+        stringResource(R.string.s_logs),
+        back = stringResource(R.string.c_settings),
         onBack = onBack,
         action = {
             if (files.isNotEmpty()) {
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
-                    GlassButton(Glyphs.share, "Bagikan semua catatan", { share(null) }, shape = joinedShape(0, 2))
-                    GlassButton(Glyphs.trash, "Hapus semua catatan", { askClear = true }, tint = c.red, shape = joinedShape(1, 2))
+                    GlassButton(Glyphs.share, stringResource(R.string.s_share_all_logs), { share(null) }, shape = joinedShape(0, 2))
+                    GlassButton(Glyphs.trash, stringResource(R.string.s_delete_all_logs), { askClear = true }, tint = c.red, shape = joinedShape(1, 2))
                 }
             }
         },
     ) {
         group(
-            header = "Uji lapangan",
-            info = "Selama Roketnas aktif, tiap detik dicatat: lalu lintas per aplikasi, waktu tunggu koneksi " +
-                "(RTT), jaringan, dan aplikasi yang sedang dibuka. Catatan hanya ada di HP ini sampai Anda " +
-                "membagikannya, dan dihapus sendiri setelah 30 hari.",
+            header = ctx.getString(R.string.s_field_header),
+            info = ctx.getString(R.string.s_logs_info),
             icons = false,
         ) {
-            CompactRow("Jumlah", if (files.isEmpty()) "Belum ada" else "${files.size} hari")
-            CompactRow("Ukuran", "${files.sumOf { it.second } shr 10} KB")
+            CompactRow(
+                stringResource(R.string.s_days_logged),
+                if (files.isEmpty()) stringResource(R.string.s_none_yet) else ctx.resources.getQuantityString(R.plurals.s_days, files.size, files.size),
+            )
+            CompactRow(stringResource(R.string.s_size), "${files.sumOf { it.second } shr 10} KB")
         }
         if (!access) {
             group(info = null) {
-                ActionRow("Beri izin Akses Penggunaan", { openUsageAccess(ctx) })
+                ActionRow(stringResource(R.string.s_grant_usage), { openUsageAccess(ctx) })
             }
         }
         if (files.isNotEmpty()) {
-            group(header = "Per hari", icons = false) {
+            group(header = ctx.getString(R.string.s_by_day), icons = false) {
                 for ((f, size) in files) {
                     Row(
                         f.name.removeSuffix(".csv"),
                         value = "${size shr 10} KB",
-                        trailing = { Icon(Glyphs.share, "Bagikan", Modifier.size(18.dp), tint = c.blue) },
+                        trailing = { Icon(Glyphs.share, stringResource(R.string.c_share), Modifier.size(18.dp), tint = c.blue) },
                         onClick = { share(listOf(f)) },
                     )
                 }
@@ -340,9 +331,10 @@ internal fun LogsPage(onBack: () -> Unit) {
     }
     if (askClear) {
         dev.roketnas.ui.IosAlert(
-            "Hapus semua catatan?",
-            "Catatan uji lapangan di HP ini akan dihapus dan tidak bisa dikembalikan. Bagikan dulu bila masih diperlukan.",
-            "Hapus", { scope.launch { withContext(Dispatchers.IO) { FieldLog.clear(ctx) }; cleared++ } }, { askClear = false }, destructive = true,
+            stringResource(R.string.s_delete_logs_title),
+            stringResource(R.string.s_delete_logs_body),
+            stringResource(R.string.c_delete), { scope.launch { withContext(Dispatchers.IO) { FieldLog.clear(ctx) }; cleared++ } }, { askClear = false },
+            destructive = true, cancel = stringResource(R.string.c_cancel),
         )
     }
 }
@@ -356,33 +348,30 @@ internal fun NoticePage(onBack: () -> Unit) {
     val ping by AppSettings.noticePing.collectAsStateWithLifecycle()
     val icons by AppSettings.noticeIcons.collectAsStateWithLifecycle()
     val every by AppSettings.noticeEvery.collectAsStateWithLifecycle()
-    IosPage("Notifikasi", back = "Pengaturan", onBack = onBack) {
+    IosPage(stringResource(R.string.s_notifications), back = stringResource(R.string.c_settings), onBack = onBack) {
         group(
-            header = "Isi notifikasi",
-            info = "Notifikasi tampil selama Roketnas menyala. Ikon di baris Didahulukan adalah aplikasi " +
-                "Utama, yang sedang memakai internet lebih dulu; baris Mengantre berisi aplikasi yang sedang " +
-                "ditahan agar yang Utama lancar. Ping adalah waktu tunggu saat jaringan sibuk.",
+            header = ctx.getString(R.string.s_notice_header),
+            info = ctx.getString(R.string.s_notice_info),
         ) {
-            ToggleRow("Tampilkan ping", ping, { AppSettings.setNotice(ctx, ping = it) }, Glyphs.chart, c.teal)
-            ToggleRow("Tampilkan ikon aplikasi", icons, { AppSettings.setNotice(ctx, icons = it) }, Glyphs.star, c.orange)
+            ToggleRow(stringResource(R.string.s_show_ping), ping, { AppSettings.setNotice(ctx, ping = it) }, Glyphs.chart, c.teal)
+            ToggleRow(stringResource(R.string.s_show_icons), icons, { AppSettings.setNotice(ctx, icons = it) }, Glyphs.star, c.orange)
         }
         group(
-            header = "Perbarui tiap",
-            info = "Seberapa sering notifikasi mengikuti keadaan jaringan. Makin jarang, makin hemat baterai. " +
-                "Notifikasi hanya diganti bila isinya berubah.",
+            header = ctx.getString(R.string.s_update_every),
+            info = ctx.getString(R.string.s_update_info),
             icons = false,
         ) {
             Block {
                 val choices = AppSettings.NOTICE_EVERY_CHOICES
                 dev.roketnas.ui.Segmented(
-                    choices.map { "$it dtk" }, choices.indexOf(every).coerceAtLeast(0),
+                    choices.map { ctx.getString(R.string.c_seconds, it.toString()) }, choices.indexOf(every).coerceAtLeast(0),
                     { AppSettings.setNotice(ctx, every = choices[it]) },
                     Modifier.fillMaxWidth(),
                 )
             }
         }
         group {
-            Row("Pengaturan sistem", Glyphs.gear, c.gray, chevron = true, onClick = {
+            Row(stringResource(R.string.s_system_settings), Glyphs.gear, c.gray, chevron = true, onClick = {
                 runCatching {
                     ctx.startActivity(
                         Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
@@ -566,8 +555,8 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     }
 
     IosPage(
-        "Prioritas aplikasi",
-        back = "Kembali",
+        stringResource(R.string.s_app_priority),
+        back = stringResource(R.string.c_back),
         onBack = onBack,
         action = {
             // One joined group: edit, sort. Saving a Custom set is on the Profil page.
@@ -576,7 +565,7 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
                 GlassButton(
                     Glyphs.pencil,
-                    if (editing) "Selesai mengubah" else "Ubah semua",
+                    stringResource(if (editing) R.string.s_finish_editing else R.string.s_edit_all),
                     { editing = !editing },
                     tint = if (editing) Color.White else c.label,
                     fill = if (editing) c.blue else c.glass,
@@ -596,9 +585,7 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         },
     ) {
         group(
-            footer = "Saat jaringan sibuk, aplikasi Mengalah ditahan lebih dulu, lalu Biasa. Ketuk aplikasi untuk " +
-                "mengubah prioritasnya, atau tombol pensil di atas untuk mengubah semuanya sekaligus. Sistem Android " +
-                "dan DNS selalu Utama.",
+            footer = ctx.getString(R.string.s_apps_footer),
         ) {
             ProfileRow { open(Page.PROFILES) }
         }
@@ -607,21 +594,21 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
             item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() } }
         } else {
             if (view.noUtama) {
-                group(header = "Utama", icons = false) {
-                    Row("Belum ada aplikasi Utama", subtitle = "Ketuk aplikasi di bawah, lalu pilih Utama. Cocok untuk chat, telepon, dan game.")
+                group(header = ctx.getString(R.string.c_tier_first), icons = false) {
+                    Row(stringResource(R.string.s_no_first), subtitle = stringResource(R.string.s_no_first_hint))
                 }
             }
-            for ((header, rows) in view.slots) {
+            for ((id, header, rows) in view.slots) {
                 if (rows.isEmpty()) continue
-                val isFolded = header in folded
+                val isFolded = id in folded
                 groupItems(
                     rows,
                     key = { it.key },
                     header = "$header (${rows.size})",
-                    headerKey = header,
+                    headerKey = id,
                     collapsed = isFolded,
                     onHeader = {
-                        folded = if (isFolded) folded - header else folded + header
+                        folded = if (isFolded) folded - id else folded + id
                         prefs?.edit()?.putStringSet(FOLDED, folded)?.apply()
                     },
                 ) { row -> AppRow(row, editing = editing, onChoose = choose) }
@@ -630,8 +617,10 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         if (Usage.since > 0) {
             item {
                 Text(
-                    "Pemakaian data dihitung sejak " +
-                        java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.forLanguageTag("id")).format(java.util.Date(Usage.since)) + ".",
+                    ctx.getString(
+                        R.string.s_usage_since,
+                        java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, locale(ctx)).format(java.util.Date(Usage.since)),
+                    ),
                     Modifier.padding(horizontal = 36.dp, vertical = 12.dp),
                     fontSize = 13.sp,
                     color = c.secondaryLabel,
@@ -648,8 +637,11 @@ private data class AppView(
     val line: String, val blocked: Boolean?, val tier: Tier?, val held: String?,
 )
 
+/** One group of the list: [id] stays the same in every language (the folded set in prefs keeps it). */
+private data class Slot(val id: String, val title: String, val rows: List<AppView>)
+
 /** The list: whether Utama is empty, then each group's name and its apps. */
-private data class AppsView(val noUtama: Boolean, val slots: List<Pair<String, List<AppView>>>)
+private data class AppsView(val noUtama: Boolean, val slots: List<Slot>)
 
 private fun appsView(
     ctx: Context, apps: List<AppEntry>, order: List<String>, policy: PolicyState, traffic: List<AppTraffic>,
@@ -665,11 +657,11 @@ private fun appsView(
         val line = when {
             total == null -> row.detail
             else -> "↓ ${mb(total.first.toULong())} · ↑ ${mb(total.second.toULong())}" +
-                (if (t != null && t.flowsBlocked > 0uL) " · ${t.flowsBlocked} diblokir" else "")
+                (if (t != null && t.flowsBlocked > 0uL) " · " + ctx.getString(R.string.s_blocked_count, t.flowsBlocked.toString()) else "")
         } + (seen?.get(row.uid)?.let { " · ${ago(ctx, it, now)}" } ?: "")
         val rate = t?.let { rates[it.uid] }
         // Held back now and still moving at least 1 kbit/s (as NpTunnel.heldNow).
-        val held = if (t != null && t.held && (rate ?: 0L) * 8 >= 1000) "Ditahan · ${kbit(rate!!.toULong())}" else null
+        val held = if (t != null && t.held && (rate ?: 0L) * 8 >= 1000) ctx.getString(R.string.c_yielding) + " · " + kbit(rate!!.toULong()) else null
         val pkg = row.pkg
         return AppView(
             row.key, pkg, row.label, row.icon, line,
@@ -679,7 +671,8 @@ private fun appsView(
     // Two slots: what the user made Utama on top, everything else under it; or one slot per
     // priority. Each split into user and system apps when asked.
     val (utama, rest) = all.partition { it.pkg != null && it.pkg in policy.utama }
-    val parts: List<Pair<String, List<AppLine>>> = if (byTier) {
+    // Each part as its id (the Indonesian names it always had, kept for the folded set) and title.
+    val parts: List<Triple<String, String, List<AppLine>>> = if (byTier) {
         val byLevel = all.groupBy { row ->
             val pkg = row.pkg
             when {
@@ -689,17 +682,23 @@ private fun appsView(
             }
         }
         listOf(Tier.UTAMA to "Utama", Tier.BIASA to "Biasa", Tier.LATAR to "Mengalah", null to "Blokir")
-            .map { (t, name) -> name to byLevel[t].orEmpty() }
+            .map { (t, id) -> Triple(id, tierName(ctx, t), byLevel[t].orEmpty()) }
     } else {
-        listOf("Utama" to utama, (if (grouped) "" else "Aplikasi") to rest)
+        listOf(
+            Triple("Utama", tierName(ctx, Tier.UTAMA), utama),
+            if (grouped) Triple("", "", rest) else Triple("Aplikasi", ctx.getString(R.string.s_apps_header), rest),
+        )
     }
+    fun join(a: String, b: String) = listOf(a, b).filter { it.isNotEmpty() }.joinToString(" · ")
+    val user = ctx.getString(R.string.s_user)
+    val system = ctx.getString(R.string.s_system)
     val slots = buildList {
-        for ((name, rows) in parts) {
+        for ((id, name, rows) in parts) {
             if (grouped) {
-                add(listOf(name, "Pengguna").filter { it.isNotEmpty() }.joinToString(" · ") to rows.filter { !it.system }.map(::view))
-                add(listOf(name, "Sistem").filter { it.isNotEmpty() }.joinToString(" · ") to rows.filter { it.system }.map(::view))
+                add(Slot(join(id, "Pengguna"), join(name, user), rows.filter { !it.system }.map(::view)))
+                add(Slot(join(id, "Sistem"), join(name, system), rows.filter { it.system }.map(::view)))
             } else {
-                add(name to rows.map(::view))
+                add(Slot(id, name, rows.map(::view)))
             }
         }
     }
@@ -713,7 +712,9 @@ private const val BY_TIER = "kelompok_prioritas"
 private const val FOLDED = "grup_dilipat"
 
 /** How the app list is ordered. */
-internal enum class AppSort(val label: String) { NAME("Nama"), LAST("Terakhir dipakai"), DATA("Pemakaian data") }
+internal enum class AppSort(@androidx.annotation.StringRes val label: Int) {
+    NAME(R.string.s_sort_name), LAST(R.string.s_sort_last), DATA(R.string.s_sort_data),
+}
 
 /** By name; by the last connection (never seen last); or by all the bytes counted ([Usage]). */
 private fun sorted(rows: List<AppLine>, sort: AppSort, seen: Map<Int, Long>, totals: Map<Int, Pair<Long, Long>>): List<AppLine> {
@@ -735,18 +736,18 @@ private fun SortMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        GlassButton(Glyphs.sort, "Urutkan", { open = true }, shape = shape)
+        GlassButton(Glyphs.sort, stringResource(R.string.s_sort), { open = true }, shape = shape)
         IosMenu(open, onDismiss = { open = false }) {
-            IosMenuHeader("Urutkan")
+            IosMenuHeader(stringResource(R.string.s_sort))
             AppSort.entries.forEachIndexed { i, s ->
                 if (i > 0) IosMenuDivider()
-                IosMenuItem(s.label, { onSort(s); open = false }, choice = MenuChoice.Radio(s == sort))
+                IosMenuItem(stringResource(s.label), { onSort(s); open = false }, choice = MenuChoice.Radio(s == sort))
             }
             IosMenuDivider(section = true)
-            IosMenuHeader("Kelompokkan")
-            IosMenuItem("Menurut prioritas", { onByTier(!byTier) }, choice = MenuChoice.Check(byTier))
+            IosMenuHeader(stringResource(R.string.s_group))
+            IosMenuItem(stringResource(R.string.s_by_priority), { onByTier(!byTier) }, choice = MenuChoice.Check(byTier))
             IosMenuDivider()
-            IosMenuItem("Pisahkan aplikasi sistem", { onGrouped(!grouped) }, choice = MenuChoice.Check(grouped))
+            IosMenuItem(stringResource(R.string.s_split_system), { onGrouped(!grouped) }, choice = MenuChoice.Check(grouped))
         }
     }
 }
@@ -769,10 +770,10 @@ private fun TierDot(l: TierLook, size: androidx.compose.ui.unit.Dp, on: Boolean 
 private fun look(tier: Tier?): TierLook {
     val c = LocalIos.current
     return when (tier) {
-        Tier.UTAMA -> TierLook(Glyphs.star, c.orange, "Utama", "Selalu didahulukan")
-        Tier.BIASA -> TierLook(Glyphs.eye, c.gray, "Biasa", "Jalan seperti biasa")
-        Tier.LATAR -> TierLook(Glyphs.moon, c.indigo, "Mengalah", "Menunggu saat jaringan sibuk")
-        null -> TierLook(Glyphs.cross, c.red, "Blokir", "Tidak bisa memakai internet")
+        Tier.UTAMA -> TierLook(Glyphs.star, c.orange, stringResource(R.string.c_tier_first), stringResource(R.string.c_tier_first_meaning))
+        Tier.BIASA -> TierLook(Glyphs.eye, c.gray, stringResource(R.string.c_tier_normal), stringResource(R.string.c_tier_normal_meaning))
+        Tier.LATAR -> TierLook(Glyphs.moon, c.indigo, stringResource(R.string.c_tier_yield), stringResource(R.string.c_tier_yield_meaning))
+        null -> TierLook(Glyphs.cross, c.red, stringResource(R.string.c_tier_blocked), stringResource(R.string.c_tier_blocked_meaning))
     }
 }
 
@@ -793,7 +794,7 @@ private fun AppRow(row: AppView, editing: Boolean, onChoose: (String?, Tier?) ->
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (choosable && !editing) Modifier.clickable(role = Role.Button, onClickLabel = "Ubah prioritas") { menu = true } else Modifier)
+                .then(if (choosable && !editing) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.s_change_priority)) { menu = true } else Modifier)
                 .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -838,7 +839,7 @@ private fun AppRow(row: AppView, editing: Boolean, onChoose: (String?, Tier?) ->
         }
         if (choosable) {
             IosMenu(menu, onDismiss = { menu = false }, width = 280.dp) {
-                IosMenuHeader("Prioritas ${row.label}")
+                IosMenuHeader(stringResource(R.string.s_priority_of, row.label))
                 for (choice in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
                     val l = look(choice)
                     when (choice) {
@@ -890,26 +891,26 @@ private fun AppRow(row: AppView, editing: Boolean, onChoose: (String?, Tier?) ->
 @Composable
 internal fun KeepAlivePage(onBack: () -> Unit) {
     val guide = remember { BatteryGuide.forThisPhone() }
-    IosPage("Tetap menyala", back = "Pengaturan", onBack = onBack) {
-        keepAliveSteps(guide)
+    val ctx = LocalContext()
+    IosPage(stringResource(R.string.s_keep_header), back = stringResource(R.string.c_settings), onBack = onBack) {
+        keepAliveSteps(ctx, guide, ctx.getString(R.string.s_steps_for, guide.brand))
     }
 }
 
 /**
- * The guide as a group: a step whose state the system tells shows it (✓ or Belum); the others
+ * The guide as a group: a step whose state the system tells shows it (✓ or not yet); the others
  * have a tick the user sets. Tapping a step opens the screen it is done in.
  */
-internal fun LazyListScope.keepAliveSteps(guide: BatteryGuide, header: String? = "Langkah untuk ${guide.brand}") {
+internal fun LazyListScope.keepAliveSteps(ctx: Context, guide: BatteryGuide, header: String?) {
     group(
         header = header,
-        footer = "Nama menu bisa sedikit berbeda menurut versi sistem.",
+        footer = ctx.getString(R.string.s_menu_names_vary),
     ) {
         KeepAliveRows(guide)
     }
     if (guide.site.isNotEmpty()) {
         group(icons = false) {
-            val ctx = LocalContext()
-            ActionRow("Panduan lengkap: dontkillmyapp.com/${guide.site}", {
+            ActionRow(stringResource(R.string.s_full_guide, guide.site), {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guide.url))) }
             })
         }
@@ -928,8 +929,8 @@ internal fun GroupScope.KeepAliveRows(guide: BatteryGuide) {
         Row(
             step.text,
             subtitle = when {
-                readable && done != true -> "Belum"
-                opens && done != true -> "Ketuk untuk membuka"
+                readable && done != true -> stringResource(R.string.s_not_yet)
+                opens && done != true -> stringResource(R.string.s_tap_to_open)
                 else -> null
             },
             subtitleColor = if (readable && done != true) c.red else null,
@@ -938,7 +939,7 @@ internal fun GroupScope.KeepAliveRows(guide: BatteryGuide) {
             } else null,
         ) {
             if (readable) {
-                if (done == true) Icon(Glyphs.check, "Sudah", Modifier.size(22.dp), tint = c.green)
+                if (done == true) Icon(Glyphs.check, stringResource(R.string.s_done_mark), Modifier.size(22.dp), tint = c.green)
             } else {
                 Tick(done == true) { KeepAlive.tick(ctx, i, it) }
             }
@@ -958,7 +959,7 @@ private fun Tick(on: Boolean, onChange: (Boolean) -> Unit) {
             .clickable(role = Role.Checkbox) { onChange(!on) },
         contentAlignment = Alignment.Center,
     ) {
-        if (on) Icon(Glyphs.check, "Sudah", Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White)
+        if (on) Icon(Glyphs.check, stringResource(R.string.s_done_mark), Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White)
     }
 }
 
@@ -969,18 +970,18 @@ internal fun DetailsPage(onBack: () -> Unit) {
     val s by NpTunnel.stats.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val sections = details(ctx, s)
     IosPage(
-        "Rincian jaringan",
-        back = "Pengaturan",
+        stringResource(R.string.s_details),
+        back = stringResource(R.string.c_settings),
         onBack = onBack,
         action = {
-            GlassButton(Glyphs.share, "Bagikan rincian", {
-                val text = "Rincian jaringan Roketnas\n" + sections.joinToString("\n") { (h, rows) ->
+            GlassButton(Glyphs.share, stringResource(R.string.s_share_details), {
+                val text = ctx.getString(R.string.s_details_share_title) + "\n" + sections.joinToString("\n") { (h, rows) ->
                     "\n$h\n" + rows.joinToString("\n") { (k, v) -> "$k: $v" }
                 }
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                     .setType("text/plain")
                     .putExtra(android.content.Intent.EXTRA_TEXT, text)
-                ctx.startActivity(android.content.Intent.createChooser(send, "Bagikan rincian jaringan"))
+                ctx.startActivity(android.content.Intent.createChooser(send, ctx.getString(R.string.s_share_details)))
             })
         },
     ) {
@@ -992,37 +993,39 @@ internal fun DetailsPage(onBack: () -> Unit) {
     }
 }
 
-/** What Rincian jaringan shows, as headed lists of key and value (also its shared text). */
+/** What Network details shows, as headed lists of key and value (also its shared text). */
 private fun details(ctx: Context, s: Snapshot): List<Pair<String, List<Pair<String, String>>>> {
+    fun str(id: Int, vararg args: Any) = ctx.getString(id, *args)
+    val noLimit = str(R.string.s_no_limit)
     val net = buildList {
-        add("Keadaan" to when (s.link) {
-            LinkState.IDLE -> "Diam"
-            LinkState.ACTIVE -> "Aktif"
-            LinkState.CONGESTED -> "Padat (antrean ${s.queueMs} ms)"
+        add(str(R.string.s_state) to when (s.link) {
+            LinkState.IDLE -> str(R.string.s_idle)
+            LinkState.ACTIVE -> str(R.string.s_active)
+            LinkState.CONGESTED -> str(R.string.s_congested, s.queueMs.toString())
         })
-        add("Laju unduh" to kbit(s.rateDown))
-        add("Laju unggah" to kbit(s.rateUp))
-        add("Kapasitas unduh" to capacity(ctx, s.capDown, s.confDown))
-        add("Kapasitas unggah" to capacity(ctx, s.capUp, s.confUp))
-        if (s.baseRttMs > 0u) add("RTT dasar" to "${s.baseRttMs} ms")
-        add("Batas unduh" to if (s.targetDown > 0uL) kbit(s.targetDown) else "Tidak membatasi")
-        add("Batas unggah" to if (s.targetUp > 0uL) kbit(s.targetUp) else "Tidak membatasi")
+        add(str(R.string.s_rate_down) to kbit(s.rateDown))
+        add(str(R.string.s_rate_up) to kbit(s.rateUp))
+        add(str(R.string.s_cap_down) to capacity(ctx, s.capDown, s.confDown))
+        add(str(R.string.s_cap_up) to capacity(ctx, s.capUp, s.confUp))
+        if (s.baseRttMs > 0u) add(str(R.string.s_base_rtt) to "${s.baseRttMs} ms")
+        add(str(R.string.s_limit_down) to if (s.targetDown > 0uL) kbit(s.targetDown) else noLimit)
+        add(str(R.string.s_limit_up) to if (s.targetUp > 0uL) kbit(s.targetUp) else noLimit)
     }
     val traffic = buildList {
-        add("Unduh" to mb(s.bytesDown))
-        add("Unggah" to mb(s.bytesUp))
-        add("Koneksi TCP / UDP" to "${s.tcpOpen} / ${s.udpOpen}")
-        add("Total koneksi" to "${s.flowsTotal}")
-        add("Paket masuk / keluar" to "${s.packetsIn} / ${s.packetsOut}")
+        add(str(R.string.s_downloaded) to mb(s.bytesDown))
+        add(str(R.string.s_uploaded) to mb(s.bytesUp))
+        add(str(R.string.s_tcp_udp) to "${s.tcpOpen} / ${s.udpOpen}")
+        add(str(R.string.s_total_conn) to "${s.flowsTotal}")
+        add(str(R.string.s_packets) to "${s.packetsIn} / ${s.packetsOut}")
         val asked = s.uidKnown + s.uidUnknown
         if (asked > 0uL) {
-            add("Koneksi dikenali" to "%.1f%%".format(s.uidKnown.toDouble() * 100 / asked.toDouble()))
-            add("Waktu mengenali" to "${s.uidUsTotal / asked} µs, maks ${s.uidUsMax}")
+            add(str(R.string.s_identified) to "%.1f%%".format(locale(ctx), s.uidKnown.toDouble() * 100 / asked.toDouble()))
+            add(str(R.string.s_identify_time) to str(R.string.s_identify_value, (s.uidUsTotal / asked).toString(), s.uidUsMax.toString()))
         }
-        if (s.flowsBlocked > 0uL) add("Koneksi diblokir" to "${s.flowsBlocked}")
-        if (s.tunWriteErrors > 0uL) add("Gagal tulis TUN" to "${s.tunWriteErrors}")
+        if (s.flowsBlocked > 0uL) add(str(R.string.s_conn_blocked) to "${s.flowsBlocked}")
+        if (s.tunWriteErrors > 0uL) add(str(R.string.s_tun_errors) to "${s.tunWriteErrors}")
     }
-    return listOf("Jaringan" to net, "Lalu lintas" to traffic)
+    return listOf(str(R.string.s_network) to net, str(R.string.s_traffic) to traffic)
 }
 
 @Composable

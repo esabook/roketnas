@@ -38,9 +38,9 @@ class QuickTile : TileService() {
                 ) { active, paused, call, meter ->
                     when {
                         !active -> null
-                        call -> "Jeda saat telepon"
-                        paused -> "Jeda"
-                        else -> meter.busyMs?.let { "Ping ${ms(this@QuickTile, it)}" } ?: "Menyala"
+                        call -> getString(R.string.tile_paused_call)
+                        paused -> getString(R.string.tile_paused)
+                        else -> meter.busyMs?.let { getString(R.string.tile_ping, ms(this@QuickTile, it)) } ?: getString(R.string.tile_on)
                     }
                 }.collect(::show)
             }
@@ -58,7 +58,7 @@ class QuickTile : TileService() {
         t.state = if (state != null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         t.label = getString(R.string.app_name)
         t.icon = Icon.createWithResource(this, R.drawable.ic_stat)
-        if (Build.VERSION.SDK_INT >= 29) t.subtitle = state ?: "Mati"
+        if (Build.VERSION.SDK_INT >= 29) t.subtitle = state ?: getString(R.string.tile_off)
         t.updateTile()
     }
 

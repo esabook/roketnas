@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -113,13 +114,13 @@ internal fun PriorityCard(openApps: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(c.cell)
-            .clickable(role = Role.Button, onClickLabel = "Buka prioritas aplikasi", onClick = openApps),
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.card_open_apps), onClick = openApps),
     ) {
         Column {
-            Half(top.size, "didahulukan", top, grey = false, raised = up, ring = c.cell)
+            Half(top.size, stringResource(R.string.card_going_first), top, grey = false, raised = up, ring = c.cell)
             Wave()
             Box(Modifier.fillMaxWidth().background(lower)) {
-                Half(bottom.size, "mengalah", bottom, grey = true, raised = null, ring = lower.compositeOver(c.cell))
+                Half(bottom.size, stringResource(R.string.c_yielding), bottom, grey = true, raised = null, ring = lower.compositeOver(c.cell))
             }
         }
         Box(
@@ -128,10 +129,10 @@ internal fun PriorityCard(openApps: () -> Unit) {
                 .padding(6.dp)
                 .size(36.dp)
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Penjelasan", onClick = { info = true }),
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.c_more_info), onClick = { info = true }),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Glyphs.info, "Penjelasan kotak ini", Modifier.size(20.dp), tint = c.secondaryLabel)
+            Icon(Glyphs.info, stringResource(R.string.card_info), Modifier.size(20.dp), tint = c.secondaryLabel)
         }
     }
     if (info) InfoSheet(top.size, bottom.size, onApps = { info = false; openApps() }, onDismiss = { info = false })
@@ -312,43 +313,43 @@ private fun Wave() {
 private fun InfoSheet(top: Int, bottom: Int, onApps: () -> Unit, onDismiss: () -> Unit) {
     val c = LocalIos.current
     val link by rememberLink()
-    IosSheet("Prioritas Komunikasi", onDismiss) {
+    val ctx = LocalContext.current
+    val now = stringResource(
+        when (link) {
+            LinkState.IDLE -> R.string.card_quiet
+            LinkState.ACTIVE -> R.string.card_smooth
+            LinkState.CONGESTED -> R.string.card_congested
+        },
+    )
+    IosSheet(stringResource(R.string.card_title), onDismiss) {
         run {
             group {
                 Row(
-                    "Atas: didahulukan sekarang ($top)",
+                    ctx.getString(R.string.card_top, top),
                     Glyphs.star,
                     c.orange,
-                    subtitle = "Aplikasi Utama yang sedang memakai internet. Aplikasi yang sedang Anda buka ikut " +
-                        "naik ke sini (tanda panah biru).",
+                    subtitle = ctx.getString(R.string.card_top_sub),
                 )
                 Row(
-                    "Garis ombak: jaringan sekarang",
+                    ctx.getString(R.string.card_wave),
                     Glyphs.chart,
                     c.blue,
-                    subtitle = "Datar: sepi. Ombak biru: lancar. Ombak oranye tinggi: sibuk, aplikasi Mengalah dan " +
-                        "Biasa sedang ditahan. Sekarang: " + when (link) {
-                            LinkState.IDLE -> "sepi."
-                            LinkState.ACTIVE -> "lancar."
-                            LinkState.CONGESTED -> "sibuk."
-                        },
+                    subtitle = ctx.getString(R.string.card_wave_sub, now),
                 )
                 Row(
-                    "Bawah: sedang mengalah ($bottom)",
+                    ctx.getString(R.string.card_bottom, bottom),
                     Glyphs.moon,
                     c.indigo,
-                    subtitle = "Aplikasi yang saat ini ditahan agar yang didahulukan lancar. Jalan lagi saat " +
-                        "jaringan sepi. Kosong berarti tidak ada yang perlu ditahan.",
+                    subtitle = ctx.getString(R.string.card_bottom_sub),
                 )
                 Row(
-                    "Angka di kiri",
+                    ctx.getString(R.string.card_numbers),
                     Glyphs.doc,
                     c.indigo,
-                    subtitle = "Jumlah aplikasi di tiap baris saat ini, bukan jumlah yang Anda tetapkan (itu ada di " +
-                        "Prioritas aplikasi). Ikon yang tidak muat diringkas jadi \"+N\"; \"•••\" berarti kosong.",
+                    subtitle = ctx.getString(R.string.card_numbers_sub),
                 )
             }
-            group { ActionRow("Atur prioritas aplikasi", onApps) }
+            group { ActionRow(ctx.getString(R.string.card_set_priority), onApps) }
         }
     }
 }

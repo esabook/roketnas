@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_title">Help</string>
+    <string name="help_about">About Roketnas</string>
+    <string name="help_limits">Limits</string>
+    <string name="help_trouble">If something goes wrong</string>
+    <string name="help_expand">Open</string>
+    <string name="help_how_t">How it works</string>
+    <string name="help_how_b">Roketnas runs a local VPN on this phone. All app traffic passes through it and goes straight to the internet. There is no Roketnas server, and your data is not sent anywhere. When the network is full, Yield apps wait first, then Normal apps, so First apps like calls, chat, and games stay smooth.</string>
+    <string name="help_prio_t">App priority</string>
+    <string name="help_prio_b">First (star) always goes first. Normal (eye) works as usual and is the default for every app. Yield (moon) waits when the network is busy, which suits downloads, updates, and photo backups. Blocked (cross) cannot use the internet. Android system services and DNS are always First.</string>
+    <string name="help_open_t">The app you have open</string>
+    <string name="help_open_b">The app on screen moves up 1 level while it is open. Yield becomes Normal, and Normal becomes First. So you can set TikTok or YouTube to Yield. Videos still play while you watch, and the app stops taking the network when you leave it. It moves back down 2 seconds after you leave it or the screen turns off. This needs Usage access, and you can turn it off in Settings.</string>
+    <string name="help_ping_t">Ping when busy</string>
+    <string name="help_ping_b">It is how long chat or game data waits while something downloads in the background. Roketnas measures it with small pings to the download server, not with a speed test. On the 256 kbit network we tested, ping without Roketnas kept rising during a download. It reached 1.3 seconds after 3 seconds, 6.5 seconds after 20 seconds, and over 20 seconds after 1 minute. With Roketnas it stayed around 0.2 to 0.3 seconds.</string>
+    <string name="help_vpn_t">Only 1 VPN</string>
+    <string name="help_vpn_b">Android runs only 1 VPN at a time. Turning on another VPN turns off Roketnas, and the other way around.</string>
+    <string name="help_profiles_t">Dual apps and work profiles</string>
+    <string name="help_profiles_b">Roketnas does not manage dual apps, Second Space, Secure Folder, or work profiles. Apps there count as another user.</string>
+    <string name="help_shared_t">System apps that share an ID</string>
+    <string name="help_shared_b">Some built-in apps share 1 ID, so you can only set them together.</string>
+    <string name="help_hotspot_t">Hotspot and tethering</string>
+    <string name="help_hotspot_b">Traffic from phones or laptops on this phone’s hotspot does not pass through Roketnas, so Roketnas does not manage it.</string>
+    <string name="help_wifi_call_t">Wi-Fi calling</string>
+    <string name="help_wifi_call_b">Wi-Fi calling (VoWiFi) and some internet calls use IPsec and can fail through a VPN. Turn on Pause during calls, and Roketnas turns off for the length of each call.</string>
+    <string name="help_always_on_t">Always-on VPN with blocking</string>
+    <string name="help_always_on_b">If Block connections without VPN is on in Android settings, you have no internet while Roketnas is off or paused, including during calls.</string>
+    <string name="help_killed_t">Turned off by the system</string>
+    <string name="help_killed_b">Some phones close apps in the background. Roketnas checks every 15 minutes and turns back on. Force stop or a memory cleaner can still stop it until you open the app again. Follow the Keep running guide for your phone.</string>
+    <string name="help_passed_t">What gets through</string>
+    <string name="help_passed_b">Only TCP, UDP, and ping get through. Incoming connections, with the phone as a server, are not supported.</string>
+    <string name="help_network_t">Network limits still apply</string>
+    <string name="help_network_b">Roketnas does not make the network faster. It shares the speed you have. If the signal is very weak or the cell tower is crowded, every app stays slow.</string>
+    <string name="help_yield_slow_t">Yield apps download slower</string>
+    <string name="help_yield_slow_b">This is on purpose. Yield apps wait while other apps need the network. Move an app to Normal when you are waiting for its download.</string>
+    <string name="help_no_net_t">Internet not working?</string>
+    <string name="help_no_net_b">Turn off Roketnas in the app or from its notification. The internet then works as it does without Roketnas. If Roketnas stops because of a problem, it turns off its VPN by itself, so the internet keeps working.</string>
+    <string name="help_app_fails_t">An app cannot connect?</string>
+    <string name="help_app_fails_b">Check whether the app is blocked or Strict mode is on. Strict mode also blocks apps that Roketnas does not recognize.</string>
+    <string name="help_battery_t">Uses a lot of battery?</string>
+    <string name="help_battery_b">Roketnas handles every packet, so it uses a little CPU in step with how much data you use. When the network is idle, Roketnas is idle too.</string>
+</resources>

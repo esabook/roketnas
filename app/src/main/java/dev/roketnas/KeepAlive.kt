@@ -173,8 +173,8 @@ object KeepAlive {
         if (now - p.getLong(NOTIFIED, 0) < 24 * 3600_000L) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Dimatikan sistem", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Saat sistem HP mematikan Roketnas."
+            NotificationChannel(CHANNEL, ctx.getString(R.string.keep_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = ctx.getString(R.string.keep_channel_desc)
             })
         val open = PendingIntent.getActivity(
             ctx, 5, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -182,8 +182,8 @@ object KeepAlive {
         )
         val n = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("Roketnas sempat dimatikan sistem HP")
-            .setContentText("Ketuk untuk melihat cara mencegahnya.")
+            .setContentTitle(ctx.getString(R.string.keep_killed_title))
+            .setContentText(ctx.getString(R.string.keep_killed_text))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

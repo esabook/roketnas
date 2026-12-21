@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="svc_no_permission">Izinkan VPN untuk menyalakan Roketnas</string>
+    <string name="svc_start_failed">Roketnas gagal menyala (%1$s)</string>
+    <string name="svc_engine_stopped">Roketnas berhenti sendiri. VPN dimatikan agar internet Anda tetap berjalan.</string>
+
+    <string name="notice_channel">Status</string>
+    <string name="notice_channel_desc">Tampil selama Roketnas menyala. Anda melihat aplikasi yang didahulukan dan yang menunggu, beserta tombol untuk menjeda atau mematikan.</string>
+    <string name="notice_on_quiet">Aktif · Jaringan sepi</string>
+    <string name="notice_on_active">Aktif · Jaringan lancar</string>
+    <string name="notice_on_busy">Aktif · Jaringan sibuk</string>
+    <string name="notice_paused">Dijeda</string>
+    <string name="notice_paused_call">Dijeda selama panggilan</string>
+    <string name="notice_yielding">%1$d mengalah</string>
+    <string name="notice_busy_ping">Ping saat sibuk %1$d ms</string>
+    <string name="notice_paused_text">Lalu lintas berjalan tanpa prioritas. Ketuk Lanjutkan untuk menyalakannya lagi.</string>
+    <string name="notice_call_text">Roketnas menyala lagi setelah panggilan selesai.</string>
+    <string name="notice_first">Didahulukan</string>
+    <string name="notice_pause">Jeda</string>
+    <string name="notice_resume">Lanjutkan</string>
+    <string name="notice_turn_off">Matikan</string>
+
+    <string name="tile_paused_call">Dijeda karena panggilan</string>
+    <string name="tile_paused">Dijeda</string>
+    <string name="tile_ping">Ping %1$s</string>
+    <string name="tile_on">Aktif</string>
+    <string name="tile_off">Mati</string>
+
+    <string name="log_subject">Catatan lapangan Roketnas</string>
+    <string name="log_share">Bagikan catatan lapangan</string>
+</resources>

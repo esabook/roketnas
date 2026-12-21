@@ -116,7 +116,7 @@ class PriorityVpnService : VpnService() {
             // null: restarted by the system (always-on VPN), bring the tunnel back.
             ACTION_START, null -> {
                 // Restarted by the system after it killed us: tell, once a day.
-                if (intent == null && KeepAlive.noticeKill(this, "dimulai ulang sistem")) KeepAlive.notifyKilled(this)
+                if (intent == null && KeepAlive.noticeKill(this, "restarted by the system")) KeepAlive.notifyKilled(this)
                 _paused.value = false
                 goForeground()
                 _active.value = true
@@ -182,7 +182,7 @@ class PriorityVpnService : VpnService() {
             Log.e(TAG, "establish failed", e)
             null
         } ?: run {
-            _lastError.value = "Izin VPN belum diberikan"
+            _lastError.value = getString(R.string.svc_no_permission)
             return false
         }
         tunnel = try {
@@ -190,7 +190,7 @@ class PriorityVpnService : VpnService() {
         } catch (e: Throwable) { // also the native library failing to load
             Log.e(TAG, "engine failed to start", e)
             runCatching { fd.close() }
-            _lastError.value = "Mesin gagal berjalan: ${e.message}"
+            _lastError.value = getString(R.string.svc_start_failed, e.message ?: e.javaClass.simpleName)
             return false
         }
         Log.i(TAG, "tunnel up, network IPv6: $ipv6")
@@ -204,7 +204,7 @@ class PriorityVpnService : VpnService() {
 
     private fun died() {
         if (tunnel == null) return
-        _lastError.value = "Mesin berhenti sendiri; VPN dimatikan agar internet tetap jalan"
+        _lastError.value = getString(R.string.svc_engine_stopped)
         exit()
     }
 

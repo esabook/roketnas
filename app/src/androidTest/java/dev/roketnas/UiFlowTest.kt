@@ -43,18 +43,18 @@ class UiFlowTest {
     companion object {
         /** Settings rows and the title of the page each opens (null: the page shows none). */
         private val PAGES = listOf(
-            "Profil" to "Profil",
-            "Prioritas aplikasi" to "Prioritas aplikasi",
-            "Notifikasi" to "Notifikasi",
-            "Panduan aktif" to "Tetap menyala",
-            "Catatan" to "Catatan",
-            "Rincian jaringan" to "Rincian jaringan",
-            "Bantuan dan batasan" to "Bantuan",
-            "Tentang Roketnas" to null,
+            R.string.prof_profile to R.string.prof_profile,
+            R.string.s_app_priority to R.string.s_app_priority,
+            R.string.s_notifications to R.string.s_notifications,
+            R.string.s_setup_steps to R.string.s_keep_header,
+            R.string.s_logs to R.string.s_logs,
+            R.string.s_details to R.string.s_details,
+            R.string.s_help_limits to R.string.help_title,
+            R.string.s_about_roketnas to null,
         )
 
         /** Settings groups with an (i). */
-        private val INFOS = listOf("Prioritas Komunikasi", "Aplikasi", "Hemat data", "Tetap menyala")
+        private val INFOS = listOf(R.string.s_comm_header, R.string.s_apps_header, R.string.s_data_header, R.string.s_keep_header)
     }
 
     @Before
@@ -76,7 +76,9 @@ class UiFlowTest {
     @Test
     fun everySettingsPageOpensAndGoesBack() {
         toSettings()
-        for ((row, title) in PAGES) {
+        for ((rowId, titleId) in PAGES) {
+            val row = s(rowId)
+            val title = titleId?.let { s(it) }
             scrollTo(row)
             compose.onAllNodesWithText(row).onFirst().performClick()
             compose.waitForIdle()
@@ -87,28 +89,31 @@ class UiFlowTest {
         }
         Espresso.pressBack()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Pengaturan").assertExistsOrFail("home after Pengaturan")
+        compose.onNodeWithContentDescription(s(R.string.c_settings)).assertExistsOrFail("home after Settings")
     }
 
     @Test
     fun everySheetCloses() {
         // Home: the priority box's (i), closed by ✕ then by Back. The box shows once the VPN
         // runs (tools/uitest.py wants it on; the watchdog starts it with the app).
-        compose.waitUntil(15_000) { compose.count("Penjelasan kotak ini") > 0 }
+        compose.waitUntil(15_000) { compose.count(s(R.string.card_info)) > 0 }
         for (byBack in listOf(false, true)) {
-            compose.onNodeWithContentDescription("Penjelasan kotak ini").performClick()
+            compose.onNodeWithContentDescription(s(R.string.card_info)).performClick()
             closeSheet(byBack)
         }
         toSettings()
         for (group in INFOS) for (byBack in listOf(false, true)) {
-            scrollTo(group)
-            compose.onNodeWithContentDescription("Penjelasan $group").performClick()
+            scrollTo(s(group))
+            compose.onNodeWithContentDescription(s(R.string.ui_more_info_about, s(group))).performClick()
             closeSheet(byBack)
         }
     }
 
+    /** A string in the language the app shows now. */
+    private fun s(id: Int, vararg args: Any): String = compose.activity.getString(id, *args)
+
     private fun toSettings() {
-        compose.onNodeWithContentDescription("Pengaturan").performClick()
+        compose.onNodeWithContentDescription(s(R.string.c_settings)).performClick()
         compose.waitForIdle()
     }
 
@@ -118,10 +123,10 @@ class UiFlowTest {
 
     private fun closeSheet(byBack: Boolean) {
         compose.waitForIdle()
-        compose.onAllNodesWithContentDescription("Tutup").onFirst().assertExistsOrFail("an open sheet")
-        if (byBack) Espresso.pressBack() else compose.onAllNodesWithContentDescription("Tutup").onFirst().performClick()
+        compose.onAllNodesWithContentDescription(s(R.string.c_close)).onFirst().assertExistsOrFail("an open sheet")
+        if (byBack) Espresso.pressBack() else compose.onAllNodesWithContentDescription(s(R.string.c_close)).onFirst().performClick()
         compose.waitForIdle()
-        assertTrue("the sheet closed (${if (byBack) "Back" else "✕"})", compose.count("Tutup") == 0)
+        assertTrue("the sheet closed (${if (byBack) "Back" else "✕"})", compose.count(s(R.string.c_close)) == 0)
     }
 
     private fun SemanticsNodeInteractionsProvider.count(desc: String) =

@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,14 +66,15 @@ private fun profilesNow(): ProfilesView? {
 }
 
 /** The name shown for the rules in force: the profile's, or Custom. */
-private val ProfilesView?.shownName get() = this?.let { if (it.changed) CUSTOM else it.selected.name }.orEmpty()
+@Composable
+private fun ProfilesView?.shownName(): String = this?.let { if (it.changed) stringResource(R.string.prof_custom) else it.selected.name }.orEmpty()
 
 /** Icon, "Profil", the selected profile's name (or Custom when the rules differ from it), arrow. */
 @Composable
 internal fun GroupScope.ProfileRow(onClick: () -> Unit) {
     val c = LocalIos.current
     val v = profilesNow()
-    Row("Profil", Glyphs.layers, c.indigo, chevron = true, onClick = onClick, value = v.shownName)
+    Row(stringResource(R.string.prof_profile), Glyphs.layers, c.indigo, chevron = true, onClick = onClick, value = v.shownName())
 }
 
 /** The profile in force (or Custom) in the dial's opening; a tap opens the Profil page. */
@@ -81,13 +83,13 @@ internal fun ProfilePicker(onManage: () -> Unit) {
     val c = LocalIos.current
     val v = profilesNow()
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Pilih profil", onClick = onManage)
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.prof_choose), onClick = onManage)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                v.shownName, Modifier.widthIn(max = 120.dp),
+                v.shownName(), Modifier.widthIn(max = 120.dp),
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.label, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
@@ -96,9 +98,6 @@ internal fun ProfilePicker(onManage: () -> Unit) {
         }
     }
 }
-
-/** What the rules are called once they differ from every saved profile's. */
-private const val CUSTOM = "Custom"
 
 /**
  * The toolbar's save button, shown while the rules are Custom: a menu to save them into the
@@ -116,23 +115,23 @@ internal fun ProfileSaveButton(shape: androidx.compose.ui.graphics.Shape = Circl
     if (saving) SaveProfileSheet(remember { Policy.state.value }) { saving = false }
     val saveNew = {
         menu = false
-        if (Profiles.full(ctx)) TopToast.show("Sudah ${Profiles.MAX} profil. Hapus satu dulu di halaman Profil.", ToastType.WARNING)
+        if (Profiles.full(ctx)) TopToast.show(ctx.getString(R.string.prof_full, Profiles.MAX), ToastType.WARNING)
         else saving = true
     }
     Box {
         GlassButton(
-            Glyphs.save, "Simpan profil",
+            Glyphs.save, stringResource(R.string.prof_save),
             { if (selected.id == Profiles.SARAN) saveNew() else menu = true },
             tint = Color.White, fill = c.blue, shape = shape,
         )
         IosMenu(menu, onDismiss = { menu = false }) {
-            IosMenuItem("Simpan ke \"${selected.name}\"", {
+            IosMenuItem(stringResource(R.string.prof_save_to, selected.name), {
                 menu = false
                 Profiles.replace(ctx, Policy.state.value)
-                TopToast.show("Disimpan ke \"${selected.name}\"", ToastType.SUCCESS)
+                TopToast.show(ctx.getString(R.string.prof_saved_to, selected.name), ToastType.SUCCESS)
             })
             IosMenuDivider()
-            IosMenuItem("Simpan sebagai profil baru", saveNew)
+            IosMenuItem(stringResource(R.string.prof_save_new), saveNew)
         }
     }
 }
@@ -142,11 +141,11 @@ internal fun ProfileSaveButton(shape: androidx.compose.ui.graphics.Shape = Circl
 private fun SaveProfileSheet(policy: PolicyState, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     ProfileSheet(
-        "Profil baru", Profiles.nextName(ctx), "",
-        "Prioritas semua aplikasi saat ini disimpan ke profil ini, lalu profil ini yang dipakai.", onDismiss,
+        stringResource(R.string.prof_new), remember { Profiles.nextName(ctx) }, "",
+        stringResource(R.string.prof_new_footer), onDismiss,
     ) { name, desc ->
         Profiles.saveNew(ctx, name, desc, policy)
-        TopToast.show("Profil \"${name.trim()}\" disimpan dan dipakai", ToastType.SUCCESS)
+        TopToast.show(ctx.getString(R.string.prof_new_saved, name.trim()), ToastType.SUCCESS)
     }
 }
 
@@ -159,21 +158,22 @@ private fun ProfileSheet(
     title: String, name0: String, desc0: String, footer: String?, onDismiss: () -> Unit, onSave: (String, String) -> Unit,
 ) {
     val c = LocalIos.current
+    val ctx = LocalContext.current
     var name by remember { mutableStateOf(name0) }
     var desc by remember { mutableStateOf(desc0) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     IosSheet(
-        title, onDismiss, cancel = "Batal", done = "Simpan", doneEnabled = name.isNotBlank(),
+        title, onDismiss, cancel = stringResource(R.string.c_cancel), done = stringResource(R.string.c_save), doneEnabled = name.isNotBlank(),
         onShown = { runCatching { focus.requestFocus() } },
         onDone = { onSave(name, desc); onDismiss() },
     ) {
         group(footer = footer, icons = false) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp)) {
-                Labeled("Nama") {
-                    TextRow(name, { name = it.take(32) }, "Wajib diisi", single = true, padH = 0.dp, padTop = 2.dp, modifier = Modifier.focusRequester(focus))
+                Labeled(ctx.getString(R.string.prof_name)) {
+                    TextRow(name, { name = it.take(32) }, ctx.getString(R.string.prof_required), single = true, padH = 0.dp, padTop = 2.dp, modifier = Modifier.focusRequester(focus))
                 }
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
-                Labeled("Keterangan") { TextRow(desc, { desc = it.take(140) }, "Boleh kosong", single = false, padH = 0.dp, padTop = 2.dp) }
+                Labeled(ctx.getString(R.string.prof_desc)) { TextRow(desc, { desc = it.take(140) }, ctx.getString(R.string.prof_optional), single = false, padH = 0.dp, padTop = 2.dp) }
             }
         }
     }
@@ -252,33 +252,35 @@ internal fun ProfilesPage(onBack: () -> Unit) {
     var asked by remember { mutableStateOf<Profile?>(null) }
     var deleting by remember { mutableStateOf<Profile?>(null) }
     asked?.let { p ->
-        Confirm("Pakai \"${p.name}\"?", "Prioritas Custom yang belum disimpan akan hilang.", "Pakai", { asked = null }) {
+        Confirm(stringResource(R.string.prof_use_q, p.name), stringResource(R.string.prof_use_lost), stringResource(R.string.prof_use), { asked = null }) {
             Profiles.select(ctx, p.id)
         }
     }
     editing?.let { p ->
-        ProfileSheet("Ubah profil", p.name, p.desc, null, { editing = null }) { n, d ->
+        ProfileSheet(stringResource(R.string.prof_edit), p.name, p.desc, null, { editing = null }) { n, d ->
             Profiles.rename(ctx, p.id, n, d)
-            TopToast.show("Profil disimpan", ToastType.SUCCESS)
+            TopToast.show(ctx.getString(R.string.prof_saved), ToastType.SUCCESS)
         }
     }
     deleting?.let { p ->
-        Confirm("Hapus \"${p.name}\"?", "Prioritas aplikasi yang sedang berlaku tidak berubah.", "Hapus", { deleting = null }) {
+        Confirm(
+            stringResource(R.string.prof_delete_q, p.name), stringResource(R.string.prof_delete_keeps), stringResource(R.string.c_delete),
+            { deleting = null }, destructive = true,
+        ) {
             Profiles.delete(ctx, p.id)
             open = null
-            TopToast.show("Profil \"${p.name}\" dihapus", ToastType.INFO)
+            TopToast.show(ctx.getString(R.string.prof_deleted, p.name), ToastType.INFO)
         }
     }
-    IosPage("Profil", back = "Kembali", onBack = onBack, action = if (changed) { { ProfileSaveButton() } } else null) {
+    IosPage(stringResource(R.string.prof_profile), back = stringResource(R.string.c_back), onBack = onBack, action = if (changed) { { ProfileSaveButton() } } else null) {
         group(
-            footer = "Profil menyimpan prioritas semua aplikasi (Utama, Mengalah, Blokir). Paling banyak ${Profiles.MAX} profil. " +
-                "Bila prioritas diubah, profil menjadi Custom: simpan lewat tombol simpan di atas. Default tidak bisa diubah.",
+            footer = ctx.getString(R.string.prof_footer, Profiles.MAX),
             icons = false,
         ) {
             if (changed) {
                 Row(
-                    CUSTOM,
-                    subtitle = "Diubah dari \"${v?.selected?.name}\", belum disimpan",
+                    ctx.getString(R.string.prof_custom),
+                    subtitle = ctx.getString(R.string.prof_changed_from, v?.selected?.name.orEmpty()),
                     leading = { Box(Modifier.size(32.dp), Alignment.Center) { Radio(true) } },
                 )
             }
@@ -291,7 +293,7 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                         onClick = { open = if (open == p.id) null else p.id },
                         leading = {
                             Box(
-                                Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.RadioButton, onClickLabel = "Pakai ${p.name}") {
+                                Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.RadioButton, onClickLabel = ctx.getString(R.string.prof_use_cd, p.name)) {
                                     if (!on) { if (changed) asked = p else Profiles.select(ctx, p.id) }
                                 },
                                 Alignment.Center,
@@ -300,7 +302,7 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                         trailing = {
                             androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Glyphs.chevronRight, if (open == p.id) "Lipat" else "Buka",
+                                    Glyphs.chevronRight, ctx.getString(if (open == p.id) R.string.ui_collapse else R.string.ui_expand),
                                     Modifier.size(16.dp).rotate(if (open == p.id) 90f else 0f),
                                     tint = c.tertiaryLabel,
                                 )
@@ -312,12 +314,16 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                                 Modifier.fillMaxWidth().padding(start = 62.dp, end = 16.dp, bottom = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(p.desc.ifEmpty { "Tanpa keterangan." }, fontSize = 13.sp, lineHeight = 18.sp, color = c.secondaryLabel)
                                 Text(
-                                    "Utama ${p.rules.utama.size} · Mengalah ${p.rules.latar.size} · Blokir ${p.rules.blocked.size}",
+                                    (if (p.id == Profiles.SARAN) Profiles.saranDesc(ctx) else p.desc).ifEmpty { ctx.getString(R.string.prof_no_desc) },
+                                    fontSize = 13.sp, lineHeight = 18.sp, color = c.secondaryLabel)
+                                Text(
+                                    ctx.getString(R.string.c_tier_first) + " ${p.rules.utama.size} · " +
+                                        ctx.getString(R.string.c_tier_yield) + " ${p.rules.latar.size} · " +
+                                        ctx.getString(R.string.c_tier_blocked) + " ${p.rules.blocked.size}",
                                     fontSize = 13.sp, color = c.secondaryLabel,
                                 )
-                                if (own) Buttons(Triple("Ubah", c.blue, { editing = p }), Triple("Hapus", c.red, { deleting = p }))
+                                if (own) Buttons(Triple(ctx.getString(R.string.c_edit), c.blue, { editing = p }), Triple(ctx.getString(R.string.c_delete), c.red, { deleting = p }))
                             }
                     }
                 }
@@ -327,8 +333,9 @@ internal fun ProfilesPage(onBack: () -> Unit) {
 }
 
 @Composable
-internal fun Confirm(title: String, text: String, yes: String, onDismiss: () -> Unit, onYes: () -> Unit) =
-    dev.roketnas.ui.IosAlert(title, text, yes, onYes, onDismiss, destructive = yes == "Hapus")
+internal fun Confirm(
+    title: String, text: String, yes: String, onDismiss: () -> Unit, destructive: Boolean = false, onYes: () -> Unit,
+) = dev.roketnas.ui.IosAlert(title, text, yes, onYes, onDismiss, destructive = destructive, cancel = stringResource(R.string.c_cancel))
 
 /** The iOS-style radio: a ring, filled blue with a white dot when on. */
 @Composable

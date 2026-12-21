@@ -86,8 +86,8 @@ object Watchdog {
     private fun notifyStopped(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Dimatikan sistem", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Saat sistem HP mematikan Roketnas dan Roketnas tidak bisa menyala sendiri."
+            NotificationChannel(CHANNEL, ctx.getString(R.string.keep_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = ctx.getString(R.string.keep_channel_desc)
             })
         val open = PendingIntent.getActivity(
             ctx, 4, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -95,8 +95,8 @@ object Watchdog {
         )
         val n = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(ctx.getString(R.string.app_name) + " dimatikan sistem")
-            .setContentText("Ketuk untuk menyalakan lagi.")
+            .setContentTitle(ctx.getString(R.string.keep_stopped_title))
+            .setContentText(ctx.getString(R.string.keep_stopped_text))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

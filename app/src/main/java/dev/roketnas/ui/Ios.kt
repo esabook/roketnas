@@ -1,5 +1,7 @@
 package dev.roketnas.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.roketnas.R
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
@@ -443,10 +445,10 @@ fun LazyListScope.group(
                             Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .clickable(role = Role.Button, onClickLabel = "Penjelasan $it") { explain = true },
+                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.ui_more_info_about, it)) { explain = true },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Glyphs.info, "Penjelasan $it", Modifier.size(18.dp), tint = c.secondaryLabel)
+                            Icon(Glyphs.info, stringResource(R.string.ui_more_info_about, it), Modifier.size(18.dp), tint = c.secondaryLabel)
                         }
                     }
                 }
@@ -800,9 +802,9 @@ fun IosSheet(
                 Box(
                     Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(30.dp).clip(CircleShape)
                         .background(c.secondaryLabel.copy(alpha = 0.14f))
-                        .clickable(role = Role.Button, onClickLabel = "Tutup", onClick = onDismiss),
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.c_close), onClick = onDismiss),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Glyphs.cross, "Tutup", Modifier.size(12.dp), tint = c.secondaryLabel) }
+                ) { Icon(Glyphs.cross, stringResource(R.string.c_close), Modifier.size(12.dp), tint = c.secondaryLabel) }
             }
         }
         LazyColumn(Modifier.fillMaxWidth()) {
@@ -825,7 +827,7 @@ fun IosSheet(
 @Composable
 fun IosAlert(
     title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
-    destructive: Boolean = false, cancel: String = "Batal",
+    destructive: Boolean = false, cancel: String = stringResource(R.string.c_cancel),
 ) {
     val c = LocalIos.current
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
@@ -905,7 +907,7 @@ fun <T> LazyListScope.groupItems(
                     // The tap area is the header line itself (a rounded band), not the gap above it.
                     .padding(start = 20.dp, end = 20.dp, top = if (onHeader != null) 12.dp else 24.dp, bottom = if (onHeader != null) 2.dp else 0.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .then(if (onHeader != null) Modifier.clickable(role = Role.Button, onClickLabel = if (collapsed) "Buka" else "Lipat", onClick = onHeader) else Modifier)
+                    .then(if (onHeader != null) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(if (collapsed) R.string.ui_expand else R.string.ui_collapse), onClick = onHeader) else Modifier)
                     .padding(start = 16.dp, end = 16.dp, top = if (onHeader != null) 8.dp else 0.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -130,6 +130,13 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   tiap komponen). Log lapangan: ditulis di thread `field-log` dengan file hari itu tetap terbuka, kolom jaringan dibaca
   tiap 5 dtk (dulu buka-baca header-tutup dan ±6 binder per detik di `np-bridge`); thread ditutup saat tunnel berhenti.
   `onResume` (prefs, Watchdog) di IO. Baseline Profile + `profileinstaller` (`tools/baseline-profile.sh`).
+- Bahasa (2026-12-21): semua teks UI di resource, Inggris dulu (`values/strings_*.xml`, gaya UX writing Material 3 dan
+  Grafana) lalu Indonesia (`values-in/`, EYD, "Anda"); bawaan ikut sistem, non-Indonesia = Inggris. Tombol EN | ID di
+  Pengaturan (`Lang.kt`: Android 13+ `LocaleManager`, di bawahnya prefs `bahasa` + `attachBaseContext`). Glosarium bersama
+  `strings_common.xml` (`c_*`), format angka dan waktu di `Words.kt` (`ms`, `ago`, `capacity`, `tierName`). Nilai STATUS adb,
+  kolom CSV, nama grup terlipat di prefs tetap Indonesia. Tentang: tombol bagikan (rilis), Donasi, Kontak Telegram dengan
+  salam terisi (`Links.kt`); slot lonceng di layar utama = Donasi bila tidak ada peringatan. `tools/uitest.py` menjalankan uji
+  dalam bahasa Inggris (`cmd locale set-app-locales`) lalu mengembalikan pilihan pengguna; UiFlowTest memakai `R.string`.
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.
@@ -226,6 +233,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   dibuka, tapi tidak selalu sempat: benchmark mengirim START lewat shell bila kotak layar utama belum ada.
 - StrictMode di HyperOS: `NotificationManager.notify` membaca file sekali (`miui.enterprise`); pelanggaran di dalam kode
   vendor tidak dihitung `Checks` (tetap di logcat).
+- Teks UI baru: tulis di `values/strings_<area>.xml` (Inggris) dan `values-in/` (Indonesia) dengan kunci sama; jangan tulis
+  literal di Kotlin. Selector benchmark memakai teks Inggris.
 - Lane unggah: byte yang ditulis ke socket berhenti saat buffer kirim penuh, jadi "bulk" per detik bisa 0
   walau unggahan jalan: hitung juga byte ter-ACK (`Lane::carried`). Antrean socket unggah (srtt − minrtt)
   jangan dibuang saat probe ping tidak punya angka.

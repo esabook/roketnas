@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_paused_call">Dijeda selama panggilan</string>
+    <string name="home_paused">Dijeda</string>
+    <string name="home_resume">Lanjutkan</string>
+    <string name="home_back_after_call">Roketnas menyala lagi setelah panggilan selesai.</string>
+    <string name="home_intro">Chat, telepon, dan game didahulukan saat jaringan lambat. Unduhan dan pembaruan di latar menunggu giliran.</string>
+    <string name="home_down_limit">Batas unduh sekarang</string>
+    <string name="home_held_now">Ditahan sekarang</string>
+    <string name="home_and_more">Dan %1$d lainnya</string>
+    <string name="home_turn_on">Nyalakan Roketnas</string>
+    <string name="home_turn_off">Matikan Roketnas</string>
+    <string name="home_ping_busy">Ping saat sibuk</string>
+    <string name="home_ping_quiet">Ping saat sepi</string>
+    <string name="home_unknown_app">Aplikasi tidak dikenal</string>
+    <string name="home_unknown">Tidak diketahui</string>
+    <string name="home_app_id">ID aplikasi %1$d</string>
+    <string name="home_system_root">Sistem (root)</string>
+    <string name="home_android">Sistem Android</string>
+    <string name="home_dns">DNS sistem</string>
+    <string name="home_network_stack">Network stack</string>
+    <string name="home_shell">Shell (adb)</string>
+    <string name="home_other_app">Aplikasi lain</string>
+    <string name="home_system_app">%1$s · sistem</string>
+
+    <string name="card_title">Prioritas Komunikasi</string>
+    <string name="card_open_apps">Buka prioritas aplikasi</string>
+    <string name="card_going_first">Didahulukan</string>
+    <string name="card_info">Penjelasan kotak ini</string>
+    <string name="card_top">Baris atas, didahulukan sekarang (%1$d)</string>
+    <string name="card_top_sub">Aplikasi Utama yang sedang memakai internet. Aplikasi yang sedang Anda buka juga naik ke sini dengan tanda panah biru.</string>
+    <string name="card_wave">Garis ombak, keadaan jaringan sekarang</string>
+    <string name="card_wave_sub">Garis datar berarti jaringan sepi. Ombak biru berarti jaringan sibuk tetapi lancar. Ombak oranye yang tinggi berarti jaringan padat, dan aplikasi Mengalah serta Biasa sedang ditahan. Saat ini jaringan %1$s.</string>
+    <string name="card_quiet">sepi</string>
+    <string name="card_smooth">lancar</string>
+    <string name="card_congested">padat</string>
+    <string name="card_bottom">Baris bawah, sedang mengalah (%1$d)</string>
+    <string name="card_bottom_sub">Aplikasi ini sedang ditahan agar aplikasi yang didahulukan tetap lancar. Aplikasi tersebut berjalan lagi saat jaringan sepi. Baris kosong berarti tidak ada aplikasi yang perlu menunggu.</string>
+    <string name="card_numbers">Angka di kiri</string>
+    <string name="card_numbers_sub">Setiap angka menghitung aplikasi di barisnya saat ini, bukan aplikasi yang Anda atur. Pengaturannya ada di Prioritas aplikasi. Ikon yang tidak muat diringkas menjadi \"+N\", dan \"•••\" berarti baris kosong.</string>
+    <string name="card_set_priority">Atur prioritas aplikasi</string>
+
+    <string name="ui_more_info_about">Penjelasan %1$s</string>
+    <string name="ui_expand">Buka</string>
+    <string name="ui_collapse">Lipat</string>
+</resources>

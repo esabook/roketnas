@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prof_profile">Profile</string>
+    <string name="prof_choose">Choose profile</string>
+    <string name="prof_custom">Custom</string>
+    <string name="prof_default">Default</string>
+    <string name="prof_default_desc">Chat, calls, and games go first. App stores and downloads yield. Nothing is blocked.</string>
+    <string name="prof_default_desc_video">Chat, calls, and games go first. App stores, downloads, and video yield. Nothing is blocked.</string>
+    <string name="prof_numbered">Profile %1$d</string>
+    <string name="prof_full">You have %1$d profiles. Delete one on the Profile page first.</string>
+    <string name="prof_save">Save profile</string>
+    <string name="prof_save_to">Save to \"%1$s\"</string>
+    <string name="prof_saved_to">Saved to \"%1$s\"</string>
+    <string name="prof_save_new">Save as new profile</string>
+    <string name="prof_new">New profile</string>
+    <string name="prof_new_footer">This profile saves the priority of every app as it is now. Roketnas then uses this profile.</string>
+    <string name="prof_new_saved">Profile \"%1$s\" saved and in use</string>
+    <string name="prof_name">Name</string>
+    <string name="prof_required">Required</string>
+    <string name="prof_desc">Description</string>
+    <string name="prof_optional">Optional</string>
+    <string name="prof_edit">Edit profile</string>
+    <string name="prof_saved">Profile saved</string>
+    <string name="prof_use_q">Use \"%1$s\"?</string>
+    <string name="prof_use_lost">Your unsaved Custom priorities will be lost.</string>
+    <string name="prof_use">Use</string>
+    <string name="prof_use_cd">Use %1$s</string>
+    <string name="prof_delete_q">Delete \"%1$s\"?</string>
+    <string name="prof_delete_keeps">The app priorities in use now stay the same.</string>
+    <string name="prof_deleted">Profile \"%1$s\" deleted</string>
+    <string name="prof_footer">A profile saves the priority of every app. You can have up to %1$d profiles. When you change a priority, the profile becomes Custom. Save it with the save button at the top. You can\'t change Default.</string>
+    <string name="prof_changed_from">Changed from \"%1$s\", not saved</string>
+    <string name="prof_no_desc">No description</string>
+</resources>

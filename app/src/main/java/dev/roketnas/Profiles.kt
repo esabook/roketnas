@@ -96,13 +96,15 @@ object Profiles {
     fun saran(ctx: Context): Profile {
         val video = if (AppSettings.liftWorks(ctx)) TierSuggestions.video else emptySet()
         val rules = Rules(TierSuggestions.utama, TierSuggestions.latar + video).installed(ctx)
-        return Profile(
-            SARAN, "Default",
-            "Chat, telepon, dan game didahulukan; toko aplikasi, unduhan" +
-                (if (video.isEmpty()) "" else ", dan video") + " mengalah. Tidak ada yang diblokir.",
-            rules,
-        )
+        return Profile(SARAN, ctx.getString(R.string.prof_default), saranDesc(ctx, video.isNotEmpty()), rules)
     }
+
+    /**
+     * What Default does, in [ctx]'s language. The view keeps the application context's text, which
+     * can lag a language switch, so the page asks again with the activity's context.
+     */
+    fun saranDesc(ctx: Context, video: Boolean = AppSettings.liftWorks(ctx)): String =
+        ctx.getString(if (video) R.string.prof_default_desc_video else R.string.prof_default_desc)
 
     /** All profiles, Default first. */
     fun all(ctx: Context): List<Profile> = listOf(saran(ctx)) + load(ctx).custom
@@ -145,10 +147,10 @@ object Profiles {
         s.copy(custom = s.custom.filter { it.id != id }, selected = if (s.selected == id) SARAN else s.selected)
     }
 
-    /** A free name: "Profil 2", "Profil 3"... */
+    /** A free name: "Profile 2", "Profile 3"... */
     fun nextName(ctx: Context): String {
         val names = all(ctx).map { it.name }.toSet()
-        return (2..99).map { "Profil $it" }.first { it !in names }
+        return (2..99).map { ctx.getString(R.string.prof_numbered, it) }.first { it !in names }
     }
 
     private fun save(ctx: Context, change: (ProfilesState) -> ProfilesState) {
