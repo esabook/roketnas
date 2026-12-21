@@ -77,6 +77,7 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   2.296 → 1.412 ms, 256 1.297 → 863, 3G 179 → 142.
 - M5 (2026-12-21, lanjutan): bulk unggah dari byte ter-ACK, antrean socket unggah tanpa probe, pace × 0,85 saat
   antrean unggah naik. Emulator unggah p90: EDGE 1.412 → 571 ms, 256 863 → 338, 3G 142 → 146.
+- M6 (2026-12-21): notifikasi custom (`Notice.kt`, RemoteViews + DecoratedCustomViewStyle): ringkas = status, ping, 4 ikon bertumpuk (yang mengantri, kalau tidak ada yang Utama); dibuka = baris Didahulukan dan Mengantri; tombol Jeda/Lanjutkan dan Matikan; diperbarui tiap 5 dtk hanya bila isinya berubah. adb `PAUSE`/`RESUME`. Lint NewApi bersih untuk minSdk 29. Diuji di HP. Halaman Catatan, paragraf Pengaturan pindah ke (i), APK hanya arm (`-Pemu` untuk x86_64).
 - **Berikutnya:** (1) unggah EDGE p90 571 ms (maks 950: ledakan awal sebelum target), (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.

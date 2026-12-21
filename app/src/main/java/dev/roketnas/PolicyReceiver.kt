@@ -60,6 +60,10 @@ class PolicyReceiver : BroadcastReceiver() {
             "dev.roketnas.STOP" -> if (PriorityVpnService.running.value) {
                 error = runCatching { PriorityVpnService.stop(ctx) }.exceptionOrNull()?.let { "gagal berhenti: ${it.message}" }
             }
+            "dev.roketnas.PAUSE", "dev.roketnas.RESUME" -> if (PriorityVpnService.active.value) {
+                error = runCatching { PriorityVpnService.pause(ctx, intent.action == "dev.roketnas.PAUSE") }
+                    .exceptionOrNull()?.let { "gagal: ${it.message}" }
+            } else error = "Roketnas tidak menyala"
             else -> error = "aksi tidak dikenal: ${intent.action}"
         }
         val p = Policy.load(ctx)
@@ -80,6 +84,7 @@ class PolicyReceiver : BroadcastReceiver() {
             append(",\"autostart\":").append(KeepAlive.miuiAutostart(ctx)?.toString() ?: "null")
             append(",\"pause_on_call\":").append(AppSettings.pauseOnCall.value)
             append(",\"call_watch\":").append(PriorityVpnService.callWatch.value)
+            append(",\"paused\":").append(PriorityVpnService.paused.value)
             append(",\"paused_for_call\":").append(PriorityVpnService.pausedForCall.value)
             append(",\"lift_on_screen\":").append(AppSettings.liftOnScreen.value)
             append(",\"usage_access\":").append(OnScreen.allowed(ctx))

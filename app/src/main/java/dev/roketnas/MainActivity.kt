@@ -151,7 +151,9 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
     val c = LocalIos.current
     val running by PriorityVpnService.running.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val active by PriorityVpnService.active.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    val paused by PriorityVpnService.pausedForCall.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val forCall by PriorityVpnService.pausedForCall.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val byUser by PriorityVpnService.paused.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val paused = forCall || byUser
     val error by PriorityVpnService.lastError.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val stats by NpTunnel.stats.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val lifted by NpTunnel.lifted.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -197,7 +199,8 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
             Spacer(Modifier.height(4.dp))
             Text(
                 when {
-                    paused -> "Dijeda selama panggilan"
+                    forCall -> "Dijeda selama panggilan"
+                    byUser -> "Dijeda"
                     running -> "Aktif"
                     active -> "Menyalakan…"
                     else -> "Mati"
@@ -210,6 +213,18 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
                     else -> c.secondaryLabel
                 },
             )
+            if (byUser && !forCall) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Lanjutkan",
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { PriorityVpnService.pause(ctx, false) }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    fontSize = 17.sp,
+                    color = c.blue,
+                )
+            }
             if (running && !paused) {
                 Spacer(Modifier.height(20.dp))
                 PriorityCard(stats.link, policy, lifted, openApps = { open(Page.APPS) })

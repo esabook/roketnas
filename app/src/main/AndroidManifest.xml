@@ -80,6 +80,8 @@
                 <action android:name="dev.roketnas.START" />
                 <action android:name="dev.roketnas.STOP" />
                 <action android:name="dev.roketnas.CALLPAUSE" />
+                <action android:name="dev.roketnas.PAUSE" />
+                <action android:name="dev.roketnas.RESUME" />
                 <action android:name="dev.roketnas.WATCHDOG" />
                 <action android:name="dev.roketnas.LIFT" />
             </intent-filter>

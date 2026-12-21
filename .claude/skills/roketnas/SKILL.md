@@ -65,6 +65,7 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
   Utama tidak pernah ditahan, Latar mengalah ke Biasa. Sistem dan DNS selalu Utama. Uji dengan uid shell:
   paketnya `com.android.shell`.
 - Jeda saat panggilan (M6): `adb shell am broadcast -p dev.roketnas -a dev.roketnas.CALLPAUSE --ez on true|false`.
+- Jeda / lanjutkan seperti tombol di notifikasi: `-a dev.roketnas.PAUSE` / `-a dev.roketnas.RESUME` (STATUS `paused`; saat dijeda VPN ditutup).
   STATUS: `pause_on_call`, `call_watch` (status panggilan terbaca), `paused_for_call`. Di emulator:
   `adb emu gsm call <no>`, `gsm accept <no>`, `gsm cancel <no>`.
 - Tier otomatis (M6): aplikasi di layar naik satu tier (Latar→Biasa, Biasa→Utama), turun 2 dtk setelah

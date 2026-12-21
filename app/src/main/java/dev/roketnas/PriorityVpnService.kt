@@ -1,9 +1,6 @@
 package dev.roketnas
 
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -44,10 +41,11 @@ class PriorityVpnService : VpnService() {
     companion object {
         private const val TAG = "PriorityVpn"
         private const val ACTION_START = "dev.roketnas.START"
-        private const val ACTION_STOP = "dev.roketnas.STOP"
+        internal const val ACTION_STOP = "dev.roketnas.STOP"
+        internal const val ACTION_PAUSE = "dev.roketnas.PAUSE"
+        internal const val ACTION_RESUME = "dev.roketnas.RESUME"
         private const val ACTION_SETTINGS = "dev.roketnas.internal.SETTINGS"
-        private const val CHANNEL = "status"
-        private const val NOTIFICATION_ID = 1
+        private const val NOTIFICATION_ID = Notice.ID
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running
@@ -64,6 +62,10 @@ class PriorityVpnService : VpnService() {
         /** The tunnel is closed for a phone call ([AppSettings.pauseOnCall]). */
         val pausedForCall: StateFlow<Boolean> = _pausedForCall
 
+        private val _paused = MutableStateFlow(false)
+        /** Paused from the notification (Jeda): the tunnel is closed until Lanjutkan. */
+        val paused: StateFlow<Boolean> = _paused
+
         private val _callWatch = MutableStateFlow(false)
         /** Calls are being followed (the option is on and the call state can be read). */
         val callWatch: StateFlow<Boolean> = _callWatch
@@ -77,6 +79,11 @@ class PriorityVpnService : VpnService() {
             context.startService(Intent(context, PriorityVpnService::class.java).setAction(ACTION_STOP))
         }
 
+        /** Jeda (true) or Lanjutkan (false), as the notification's button. */
+        fun pause(context: Context, on: Boolean) {
+            context.startService(Intent(context, PriorityVpnService::class.java).setAction(if (on) ACTION_PAUSE else ACTION_RESUME))
+        }
+
         /** The running service picks up changed [AppSettings]. */
         fun settingsChanged(context: Context) {
             context.startService(Intent(context, PriorityVpnService::class.java).setAction(ACTION_SETTINGS))
@@ -88,6 +95,14 @@ class PriorityVpnService : VpnService() {
     private var network: Network? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var calls: CallWatcher? = null
+    private var notice: Notice? = null
+    private val refresh = object : Runnable {
+        override fun run() {
+            if (!_active.value) return
+            notice?.build(noticeState())?.let { notice?.post(it) }
+            main.postDelayed(this, Notice.EVERY_MS)
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -97,6 +112,7 @@ class PriorityVpnService : VpnService() {
             ACTION_START, null -> {
                 // Restarted by the system after it killed us: tell, once a day.
                 if (intent == null && KeepAlive.noticeKill(this, "dimulai ulang sistem")) KeepAlive.notifyKilled(this)
+                _paused.value = false
                 goForeground()
                 _active.value = true
                 if (!_pausedForCall.value && !startTunnel()) {
@@ -107,6 +123,18 @@ class PriorityVpnService : VpnService() {
                 }
             }
             ACTION_STOP -> { AppSettings.setWantOn(this, false); exit() }
+            ACTION_PAUSE -> if (_active.value && !_paused.value) {
+                Log.i(TAG, "paused from the notification")
+                _paused.value = true
+                stopTunnel()
+                goForeground()
+            }
+            ACTION_RESUME -> if (_active.value && _paused.value) {
+                Log.i(TAG, "resumed from the notification")
+                _paused.value = false
+                goForeground()
+                if (!_pausedForCall.value && !startTunnel()) exit()
+            }
             ACTION_SETTINGS -> if (_active.value) followCalls()
         }
         return START_NOT_STICKY
@@ -174,7 +202,9 @@ class PriorityVpnService : VpnService() {
         calls = null
         _callWatch.value = false
         _pausedForCall.value = false
+        _paused.value = false
         _active.value = false
+        main.removeCallbacks(refresh)
         stopTunnel()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -188,8 +218,10 @@ class PriorityVpnService : VpnService() {
 
     override fun onDestroy() {
         calls?.stop()
+        main.removeCallbacks(refresh)
         _active.value = false
         _pausedForCall.value = false
+        _paused.value = false
         _callWatch.value = false
         stopTunnel()
         super.onDestroy()
@@ -225,44 +257,28 @@ class PriorityVpnService : VpnService() {
             Log.i(TAG, "call ended: tunnel back")
             _pausedForCall.value = false
             goForeground()
-            if (!startTunnel()) exit()
+            if (!_paused.value && !startTunnel()) exit()
         }
     }
 
     // ---- notification ----
 
+    private fun noticeState() = when {
+        _pausedForCall.value -> Notice.State.CALL
+        _paused.value -> Notice.State.PAUSED
+        else -> Notice.State.ON
+    }
+
+    /** Shows the notification as things are now, and keeps it following the engine. */
     private fun goForeground() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Status", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Tampil selama Roketnas mengatur lalu lintas, dengan tombol matikan."
-                setShowBadge(false)
-            })
-        val open = PendingIntent.getActivity(this, 1,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 2,
-            Intent(this, PriorityVpnService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(getString(R.string.app_name) + if (_pausedForCall.value) " dijeda" else " aktif")
-            .setContentText(
-                if (_pausedForCall.value) "Sedang ada panggilan telepon; menyala lagi setelah selesai."
-                else "Internet bermasalah? Tekan Matikan.")
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(false)
-            .setCategory(Notification.CATEGORY_SERVICE)
-            .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Matikan", stop).build())
-            .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
-            .build()
+        val n = (notice ?: Notice(this).also { notice = it }).build(noticeState(), force = true)!!
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, n)
         }
+        main.removeCallbacks(refresh)
+        main.postDelayed(refresh, Notice.EVERY_MS)
     }
 
     // ---- the network under the tunnel ----
