@@ -594,13 +594,23 @@ fun IosSheet(
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
-        // A form sheet (with Batal | Simpan) has no handle: it closes by its buttons.
-        dragHandle = if (cancel != null || done != null) null else ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }),
+        // iOS's: no Material handle (it took 22 dp above the title). A form sheet closes by its
+        // buttons; any other has a small grabber and a round close button.
+        dragHandle = null,
         containerColor = c.groupedBackground,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
-        // The bar of a form sheet: Batal on the left, the title, the action (bold) on the right.
-        if (cancel != null || done != null) Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 8.dp)) {
+        val form = cancel != null || done != null
+        Box(Modifier.fillMaxWidth().height(if (form) 10.dp else 8.dp)) {
+            if (!form) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).size(width = 36.dp, height = 5.dp)
+                        .clip(CircleShape).background(c.tertiaryLabel.copy(alpha = 0.5f)),
+                )
+            }
+        }
+        // The bar: Batal on the left, the title, the action (bold) or the close button on the right.
+        Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp)) {
             cancel?.let {
                 Text(
                     it,
@@ -627,10 +637,18 @@ fun IosSheet(
                     color = if (doneEnabled) c.blue else c.tertiaryLabel,
                 )
             }
+            if (!form) {
+                Box(
+                    Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(30.dp).clip(CircleShape)
+                        .background(c.secondaryLabel.copy(alpha = 0.14f))
+                        .clickable(role = Role.Button, onClickLabel = "Tutup", onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Glyphs.cross, "Tutup", Modifier.size(12.dp), tint = c.secondaryLabel) }
+            }
         }
         LazyColumn(Modifier.fillMaxWidth()) {
             content()
-            item { Spacer(Modifier.height(32.dp)) }
+            item { Spacer(Modifier.height(20.dp)) }
         }
     }
 }
@@ -681,7 +699,7 @@ fun InfoSheet(title: String, text: String, onDismiss: () -> Unit) {
     val c = LocalIos.current
     IosSheet(title, onDismiss) {
         // As a group's footer: the same size and grey as the paragraphs under the settings.
-        item { Text(text, Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp), fontSize = 13.sp, lineHeight = 18.sp, color = c.secondaryLabel) }
+        item { Text(text, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp), fontSize = 13.sp, lineHeight = 18.sp, color = c.secondaryLabel) }
     }
 }
 
