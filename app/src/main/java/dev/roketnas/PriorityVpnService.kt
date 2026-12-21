@@ -38,6 +38,9 @@ import java.net.Inet6Address
  */
 class PriorityVpnService : VpnService() {
 
+    // Before Android 13 the notification follows the language picked in Settings (Lang).
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(Lang.wrap(newBase))
+
     companion object {
         private const val TAG = "PriorityVpn"
         private const val ACTION_START = "dev.roketnas.START"

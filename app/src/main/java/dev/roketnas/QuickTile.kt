@@ -40,7 +40,7 @@ class QuickTile : TileService() {
                         !active -> null
                         call -> "Jeda saat telepon"
                         paused -> "Jeda"
-                        else -> meter.busyMs?.let { "Ping ${ms(it)}" } ?: "Menyala"
+                        else -> meter.busyMs?.let { "Ping ${ms(this@QuickTile, it)}" } ?: "Menyala"
                     }
                 }.collect(::show)
             }

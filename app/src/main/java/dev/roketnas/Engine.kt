@@ -83,6 +83,7 @@ private fun colorAt(f: Float) = BANDS.first { f <= it.first }.second
 @Composable
 internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onClick: () -> Unit, opening: @Composable () -> Unit = {}) {
     val c = LocalIos.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
     val press = {
         // A firm click, as a car's button.
@@ -180,8 +181,8 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
     // The two numbers under the dial.
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
-        Reading("ping saat sibuk", busy?.let(::ms) ?: "—", busy?.let { colorAt(share(it)) } ?: c.label)
-        Reading("ping saat sepi", idle?.let(::ms) ?: "—", c.label)
+        Reading("ping saat sibuk", busy?.let { ms(ctx, it) } ?: "—", busy?.let { colorAt(share(it)) } ?: c.label)
+        Reading("ping saat sepi", idle?.let { ms(ctx, it) } ?: "—", c.label)
     }
 }
 

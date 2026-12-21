@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,19 +111,22 @@ private fun granted(ctx: Context, permission: String) =
 @Composable
 internal fun HomeButtons(alerts: List<Alert>, onAlerts: () -> Unit, onSettings: () -> Unit) {
     val c = LocalIos.current
+    val ctx = LocalContext.current
     val first = alerts.firstOrNull()
-    val n = if (first != null) 2 else 1
     Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
-        if (first != null) {
+        if (first == null) {
+            // Nothing needs the user: the slot offers a way to support Roketnas instead.
+            GlassButton(Glyphs.heart, stringResource(R.string.l_donate_hint), { Links.open(ctx, Links.DONATE) }, tint = c.red, shape = joinedShape(0, 2))
+        } else {
             Box {
-                GlassButton(Glyphs.bell, "Perlu tindakan: ${alerts.size}", onAlerts, shape = joinedShape(0, n))
+                GlassButton(Glyphs.bell, "Perlu tindakan: ${alerts.size}", onAlerts, shape = joinedShape(0, 2))
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(10.dp)
                         .clip(CircleShape).background(c.cell).padding(1.5.dp).clip(CircleShape).background(first.color),
                 )
             }
         }
-        GlassButton(Glyphs.gear, "Pengaturan", onSettings, shape = joinedShape(n - 1, n))
+        GlassButton(Glyphs.gear, stringResource(R.string.c_settings), onSettings, shape = joinedShape(1, 2))
     }
 }
 

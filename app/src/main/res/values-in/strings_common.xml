@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="c_back">Kembali</string>
+    <string name="c_close">Tutup</string>
+    <string name="c_cancel">Batal</string>
+    <string name="c_save">Simpan</string>
+    <string name="c_delete">Hapus</string>
+    <string name="c_edit">Ubah</string>
+    <string name="c_done">Selesai</string>
+    <string name="c_share">Bagikan</string>
+    <string name="c_more_info">Penjelasan</string>
+    <string name="c_settings">Pengaturan</string>
+    <string name="c_help">Bantuan</string>
+    <string name="c_about">Tentang</string>
+    <string name="c_donate">Donasi</string>
+    <string name="c_language">Bahasa</string>
+
+    <string name="c_tier_first">Utama</string>
+    <string name="c_tier_first_meaning">Selalu didahulukan</string>
+    <string name="c_tier_normal">Biasa</string>
+    <string name="c_tier_normal_meaning">Berjalan seperti biasa</string>
+    <string name="c_tier_yield">Mengalah</string>
+    <string name="c_tier_yield_meaning">Menunggu saat jaringan sibuk</string>
+    <string name="c_tier_blocked">Blokir</string>
+    <string name="c_tier_blocked_meaning">Tidak bisa memakai internet</string>
+    <string name="c_yielding">Mengalah</string>
+
+    <string name="c_seconds">%1$s dtk</string>
+    <string name="c_just_now">Baru saja</string>
+    <string name="c_minutes_ago">%1$d mnt lalu</string>
+    <string name="c_hours_ago">%1$d jam lalu</string>
+    <string name="c_days_ago">%1$d hari lalu</string>
+    <string name="c_at_least">Minimal %1$s</string>
+    <string name="c_sure">%1$s (yakin %2$d%%)</string>
+    <string name="c_unknown_yet">Belum diketahui</string>
+</resources>

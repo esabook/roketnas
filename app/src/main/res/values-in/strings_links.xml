@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="l_telegram_hello">Halo, saya suka aplikasi Roketnas. Salam semangat! 🚀💪</string>
+    <string name="l_share_text">Roketnas mendahulukan chat, telepon, dan game di jaringan lambat. Unduh di %1$s</string>
+    <string name="l_share_app">Bagikan Roketnas</string>
+    <string name="l_donate_hint">Dukung Roketnas</string>
+</resources>

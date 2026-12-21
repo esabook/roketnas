@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ab_version">Versi %1$s (%2$d)</string>
+    <string name="ab_tagline">Chat, telepon, dan game didahulukan di jaringan lambat. Tanpa root, tanpa server.</string>
+    <string name="ab_updates">Pembaruan</string>
+    <string name="ab_update_check">Periksa pembaruan</string>
+    <string name="ab_update_checking">Memeriksa</string>
+    <string name="ab_update_current">Anda memakai versi terbaru</string>
+    <string name="ab_update_failed">GitHub tidak dapat dihubungi. Ketuk untuk mencoba lagi.</string>
+    <string name="ab_update_get">Unduh versi %1$s</string>
+    <string name="ab_update_get_sub">Browser mengunduh APK. Buka file tersebut untuk memasang pembaruan.</string>
+    <string name="ab_how">Cara kerja</string>
+    <string name="ab_how_info">Roketnas mengukur antrean jaringan dengan 2 ping kecil per detik. Roketnas menurunkan target kecepatan saat antrean memanjang. Target naik lagi saat antrean kosong. Aplikasi Mengalah hanya memakai sisa dari aplikasi Biasa, dan aplikasi Utama tidak pernah ditahan. Roketnas memperlambat unduhan dengan buffer terima yang kecil dan unggahan dengan pacing kernel, sehingga tidak ada paket TCP yang dibuang.</string>
+    <string name="ab_help">Bantuan dan batasan</string>
+    <string name="ab_help_sub">Arti angka dan fitur yang belum tersedia</string>
+    <string name="ab_results">Hasil uji</string>
+    <string name="ab_results_sub">Ping dengan dan tanpa Roketnas, di GitHub</string>
+    <string name="ab_privacy">Privasi</string>
+    <string name="ab_privacy_sub">Roketnas tidak memiliki server. Lalu lintas dan catatan Anda tetap di HP ini.</string>
+    <string name="ab_source">Kode sumber</string>
+    <string name="ab_source_sub">GitHub esabook/roketnas, GPL-3.0-only</string>
+    <string name="ab_engine">Mesin jaringan</string>
+    <string name="ab_engine_sub">tunnel-core dari clumsy-droid (GPL-3.0)</string>
+    <string name="ab_support">Dukungan</string>
+    <string name="ab_contact">Kontak</string>
+    <string name="ab_contact_sub">Telegram @egitsptr</string>
+    <string name="ab_donate_sub">Bantu Roketnas terus berkembang</string>
+    <string name="ab_footer">Dibuat untuk jaringan pedalaman yang lambat.</string>
+</resources>

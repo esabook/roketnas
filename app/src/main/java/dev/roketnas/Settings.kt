@@ -45,6 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import dev.roketnas.ui.Segmented
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +58,7 @@ import dev.roketnas.ui.ActionRow
 import dev.roketnas.ui.Block
 import dev.roketnas.ui.GroupScope
 import dev.roketnas.ui.GlassButton
+import androidx.compose.ui.res.stringResource
 import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.IosPage
 import dev.roketnas.ui.IosSheet
@@ -74,7 +78,6 @@ import dev.roketnas.ui.groupItems
 import dev.roketnas.vpn.LastSeen
 import dev.roketnas.vpn.NpTunnel
 import dev.roketnas.vpn.Usage
-import dev.roketnas.vpn.ago
 import dev.roketnas.vpn.OnScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
@@ -133,7 +136,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         if (granted) AppSettings.setPauseOnCall(ctx, true)
     }
 
-    IosPage("Pengaturan", back = "Roketnas", onBack = onBack) {
+    IosPage("Pengaturan", back = "Roketnas", onBack = onBack, action = { LanguageSwitch() }) {
         group(
             header = "Prioritas Komunikasi",
             info = "Aplikasi yang sedang Anda buka naik satu tingkat (Mengalah ke Biasa, Biasa ke Utama), jadi " +
@@ -256,6 +259,19 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
             )
         }
     }
+}
+
+/** EN | ID in the toolbar: the app's language, whatever the system's. */
+@Composable
+private fun LanguageSwitch() {
+    val ctx = LocalContext()
+    val activity = ctx as? android.app.Activity ?: return
+    val now = Lang.current(ctx)
+    Segmented(
+        listOf("EN", "ID"), if (now == "id") 1 else 0,
+        { Lang.set(activity, if (it == 1) "id" else "en") },
+        Modifier.width(96.dp).semantics { contentDescription = ctx.getString(R.string.c_language) },
+    )
 }
 
 /**
@@ -404,9 +420,12 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val c = LocalIos.current
     val version = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
-            ?.let { "Versi ${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } ?: ""
+            ?.let { ctx.getString(R.string.ab_version, it.versionName, androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)) } ?: ""
     }
-    IosPage("Tentang", back = "Pengaturan", onBack = onBack, showTitle = false) {
+    IosPage(
+        stringResource(R.string.c_about), back = stringResource(R.string.c_settings), onBack = onBack, showTitle = false,
+        action = { GlassButton(Glyphs.share, stringResource(R.string.l_share_app), { Links.shareReleases(ctx) }) },
+    ) {
         item {
             Column(
                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
@@ -422,7 +441,7 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 Text("Roketnas", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.label)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Mendahulukan chat, telepon, dan game di jaringan lambat, tanpa root dan tanpa server.",
+                    stringResource(R.string.ab_tagline),
                     Modifier.padding(horizontal = 40.dp),
                     fontSize = 15.sp,
                     color = c.secondaryLabel,
@@ -432,30 +451,28 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 Text(version, fontSize = 13.sp, color = c.tertiaryLabel)
             }
         }
-        group(header = "Pembaruan") { UpdateRow() }
-        group(
-            header = "Cara kerja",
-            footer = "Roketnas mengukur antrean jaringan dengan dua ping kecil per detik. Laju target turun saat antrean " +
-                "memanjang dan naik lagi saat antrean kosong. Aplikasi Mengalah hanya memakai sisa yang tidak dipakai " +
-                "aplikasi Biasa, dan aplikasi Utama tidak pernah ditahan. Unduhan ditahan lewat buffer terima yang kecil " +
-                "dan unggahan lewat pacing kernel, sehingga tidak ada paket TCP yang dibuang.",
-        ) {
-            Row("Bantuan dan batasan", Glyphs.question, c.blue, subtitle = "Arti angka dan hal yang belum bisa", chevron = true, onClick = { open(Page.HELP) })
-            Row("Hasil uji", Glyphs.chart, c.indigo, subtitle = "Ping dengan dan tanpa Roketnas, di GitHub", chevron = true,
-                onClick = { openLink(ctx, RESULTS_URL) })
+        group(header = ctx.getString(R.string.ab_updates)) { UpdateRow() }
+        group(header = ctx.getString(R.string.ab_how), info = ctx.getString(R.string.ab_how_info)) {
+            Row(stringResource(R.string.ab_help), Glyphs.question, c.blue, subtitle = stringResource(R.string.ab_help_sub), chevron = true, onClick = { open(Page.HELP) })
+            Row(stringResource(R.string.ab_results), Glyphs.chart, c.indigo, subtitle = stringResource(R.string.ab_results_sub), chevron = true,
+                onClick = { Links.open(ctx, Links.results(ctx)) })
         }
-        group(header = "Tentang") {
-            Row("Privasi", Glyphs.shield, c.green, subtitle = "Tidak ada server Roketnas. Lalu lintas dan catatan tetap di HP ini.")
-            Row("Kode sumber", Glyphs.code, c.gray, subtitle = "GitHub esabook/roketnas, lisensi GPL-3.0-only", chevron = true,
-                onClick = { openLink(ctx, SOURCE_URL) })
-            Row("Mesin jaringan", Glyphs.layers, c.teal, subtitle = "tunnel-core dari clumsy-droid (GPL-3.0)", chevron = true,
-                onClick = { openLink(ctx, ENGINE_URL) })
-            Row("Kontak", Glyphs.send, c.blue, subtitle = "Telegram @egitsptr", chevron = true,
-                onClick = { openLink(ctx, CONTACT_URL) })
+        group(header = ctx.getString(R.string.c_about)) {
+            Row(stringResource(R.string.ab_privacy), Glyphs.shield, c.green, subtitle = stringResource(R.string.ab_privacy_sub))
+            Row(stringResource(R.string.ab_source), Glyphs.code, c.gray, subtitle = stringResource(R.string.ab_source_sub), chevron = true,
+                onClick = { Links.open(ctx, Links.SOURCE) })
+            Row(stringResource(R.string.ab_engine), Glyphs.layers, c.teal, subtitle = stringResource(R.string.ab_engine_sub), chevron = true,
+                onClick = { Links.open(ctx, Links.ENGINE) })
+        }
+        group(header = ctx.getString(R.string.ab_support)) {
+            Row(stringResource(R.string.ab_contact), Glyphs.send, c.blue, subtitle = stringResource(R.string.ab_contact_sub), chevron = true,
+                onClick = { Links.open(ctx, Links.telegram(ctx)) })
+            Row(stringResource(R.string.c_donate), Glyphs.heart, c.red, subtitle = stringResource(R.string.ab_donate_sub), chevron = true,
+                onClick = { Links.open(ctx, Links.DONATE) })
         }
         item {
             Text(
-                "Dibuat untuk jaringan pedalaman yang lambat.",
+                stringResource(R.string.ab_footer),
                 Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 32.dp),
                 fontSize = 13.sp,
                 color = c.tertiaryLabel,
@@ -464,11 +481,6 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
         }
     }
 }
-
-private const val SOURCE_URL = "https://github.com/esabook/roketnas"
-private const val ENGINE_URL = "https://github.com/esabook/clumsy-droid"
-private const val CONTACT_URL = "https://t.me/egitsptr"
-private const val RESULTS_URL = "$SOURCE_URL/blob/main/README.id.md#hasil-uji-dengan-dan-tanpa-roketnas"
 
 /**
  * The update row: checked against GitHub's latest release when the page opens; a newer one is
@@ -482,22 +494,15 @@ private fun GroupScope.UpdateRow() {
     val state by Update.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { Update.check(ctx) }
     val again = { scope.launch { Update.check(ctx, force = true) }; Unit }
+    val check = stringResource(R.string.ab_update_check)
     when (val s = state) {
         is Update.State.Available -> Row(
-            "Unduh versi ${s.version}", Glyphs.download, c.green, titleColor = c.blue,
-            subtitle = "File APK diunduh lewat browser. Buka file itu untuk memasang pembaruan.",
-            chevron = true, onClick = { openLink(ctx, s.url) },
+            stringResource(R.string.ab_update_get, s.version), Glyphs.download, c.green, titleColor = c.blue,
+            subtitle = stringResource(R.string.ab_update_get_sub), chevron = true, onClick = { Links.open(ctx, s.url) },
         )
-        Update.State.Current -> Row("Periksa pembaruan", Glyphs.download, c.green, subtitle = "Versi terbaru sudah terpasang", onClick = again)
-        is Update.State.Failed -> Row("Periksa pembaruan", Glyphs.download, c.green, subtitle = "${s.why}. Ketuk untuk mencoba lagi.", onClick = again)
-        Update.State.Idle, Update.State.Checking -> Row("Periksa pembaruan", Glyphs.download, c.green, value = "Memeriksa")
-    }
-}
-
-/** Opens [url] in the browser; nothing when no app can. */
-private fun openLink(ctx: Context, url: String) {
-    runCatching {
-        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        Update.State.Current -> Row(check, Glyphs.download, c.green, subtitle = stringResource(R.string.ab_update_current), onClick = again)
+        is Update.State.Failed -> Row(check, Glyphs.download, c.green, subtitle = stringResource(R.string.ab_update_failed), onClick = again)
+        Update.State.Idle, Update.State.Checking -> Row(check, Glyphs.download, c.green, value = stringResource(R.string.ab_update_checking))
     }
 }
 
@@ -661,7 +666,7 @@ private fun appsView(
             total == null -> row.detail
             else -> "↓ ${mb(total.first.toULong())} · ↑ ${mb(total.second.toULong())}" +
                 (if (t != null && t.flowsBlocked > 0uL) " · ${t.flowsBlocked} diblokir" else "")
-        } + (seen?.get(row.uid)?.let { " · ${ago(it, now)}" } ?: "")
+        } + (seen?.get(row.uid)?.let { " · ${ago(ctx, it, now)}" } ?: "")
         val rate = t?.let { rates[it.uid] }
         // Held back now and still moving at least 1 kbit/s (as NpTunnel.heldNow).
         val held = if (t != null && t.held && (rate ?: 0L) * 8 >= 1000) "Ditahan · ${kbit(rate!!.toULong())}" else null
@@ -962,7 +967,7 @@ private fun Tick(on: Boolean, onChange: (Boolean) -> Unit) {
 internal fun DetailsPage(onBack: () -> Unit) {
     val ctx = LocalContext()
     val s by NpTunnel.stats.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    val sections = details(s)
+    val sections = details(ctx, s)
     IosPage(
         "Rincian jaringan",
         back = "Pengaturan",
@@ -988,7 +993,7 @@ internal fun DetailsPage(onBack: () -> Unit) {
 }
 
 /** What Rincian jaringan shows, as headed lists of key and value (also its shared text). */
-private fun details(s: Snapshot): List<Pair<String, List<Pair<String, String>>>> {
+private fun details(ctx: Context, s: Snapshot): List<Pair<String, List<Pair<String, String>>>> {
     val net = buildList {
         add("Keadaan" to when (s.link) {
             LinkState.IDLE -> "Diam"
@@ -997,8 +1002,8 @@ private fun details(s: Snapshot): List<Pair<String, List<Pair<String, String>>>>
         })
         add("Laju unduh" to kbit(s.rateDown))
         add("Laju unggah" to kbit(s.rateUp))
-        add("Kapasitas unduh" to capacity(s.capDown, s.confDown))
-        add("Kapasitas unggah" to capacity(s.capUp, s.confUp))
+        add("Kapasitas unduh" to capacity(ctx, s.capDown, s.confDown))
+        add("Kapasitas unggah" to capacity(ctx, s.capUp, s.confUp))
         if (s.baseRttMs > 0u) add("RTT dasar" to "${s.baseRttMs} ms")
         add("Batas unduh" to if (s.targetDown > 0uL) kbit(s.targetDown) else "Tidak membatasi")
         add("Batas unggah" to if (s.targetUp > 0uL) kbit(s.targetUp) else "Tidak membatasi")

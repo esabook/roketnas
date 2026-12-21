@@ -46,14 +46,3 @@ object LastSeen {
         savedAt = System.currentTimeMillis()
     }
 }
-
-/** "baru saja", "5 mnt lalu", "3 jam lalu", "2 hari lalu". */
-fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
-    val s = (now - at).coerceAtLeast(0) / 1000
-    return when {
-        s < 60 -> "baru saja"
-        s < 3600 -> "${s / 60} mnt lalu"
-        s < 86_400 -> "${s / 3600} jam lalu"
-        else -> "${s / 86_400} hari lalu"
-    }
-}

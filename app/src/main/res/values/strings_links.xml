@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="l_telegram_hello">Hi, I like the Roketnas app. Keep it up! 🚀💪</string>
+    <string name="l_share_text">Roketnas puts chat, calls, and games first on slow networks. Get it here %1$s</string>
+    <string name="l_share_app">Share Roketnas</string>
+    <string name="l_donate_hint">Support Roketnas</string>
+</resources>

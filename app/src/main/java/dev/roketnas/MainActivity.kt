@@ -84,6 +84,9 @@ internal enum class Page { HOME, SETTINGS, APPS, KEEP_ALIVE, DETAILS, HELP, ABOU
 
 class MainActivity : ComponentActivity() {
 
+    // Before Android 13 the language picked in Settings is applied here (Lang).
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(Lang.wrap(newBase))
+
     private val askVpn = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (VpnService.prepare(this) == null) PriorityVpnService.start(this)
     }
@@ -343,20 +346,12 @@ private data class HeldLine(val uid: Int, val name: String, val rate: String)
 
 internal fun appLabel(ctx: Context, pkg: String): String = Pkgs.label(ctx, pkg)
 
-internal fun ms(v: Int) = if (v < 1000) "$v ms" else "%.1f dtk".format(java.util.Locale.forLanguageTag("id"), v / 1000.0)
 
 /** An app's name for a uid: its label if one package has it, else [uidName]. */
 private fun uidLabel(ctx: Context, uid: Int): String =
     Pkgs.packages(ctx, uid).singleOrNull()?.let { appLabel(ctx, it) } ?: uidName(ctx, uid)
 
 internal fun kbit(bytesPerSecond: ULong) = "${bytesPerSecond.toLong() * 8 / 1000} kbit/s"
-
-/** A capacity and how sure: confident once the link was seen full, else only "at least". */
-internal fun capacity(bytesPerSecond: ULong, confidence: UByte) = when {
-    bytesPerSecond == 0uL -> "Belum tahu"
-    confidence == 0.toUByte() -> "≥ ${kbit(bytesPerSecond)}"
-    else -> "${kbit(bytesPerSecond)} (yakin $confidence%)"
-}
 
 internal fun mb(bytes: ULong) = "%.1f MB".format(bytes.toDouble() / (1 shl 20))
 
@@ -397,8 +392,3 @@ private fun uidName(ctx: Context, uid: Int): String = when (uid) {
     else -> Pkgs.nameForUid(ctx, uid) ?: "Aplikasi lain"
 }
 
-internal fun tierName(t: Tier) = when (t) {
-    Tier.UTAMA -> "Utama"
-    Tier.BIASA -> "Biasa"
-    Tier.LATAR -> "Mengalah"
-}

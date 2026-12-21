@@ -35,7 +35,7 @@ object Update {
         val now = _state.value
         if (!force && (now is State.Checking || now is State.Current || now is State.Available)) return
         _state.value = State.Checking
-        _state.value = withContext(Dispatchers.IO) { runCatching { latest(ctx) }.getOrElse { State.Failed("Tidak tersambung ke GitHub") } }
+        _state.value = withContext(Dispatchers.IO) { runCatching { latest(ctx) }.getOrElse { State.Failed("no connection") } }
     }
 
     private fun latest(ctx: Context): State {
@@ -47,7 +47,7 @@ object Update {
             when (conn.responseCode) {
                 404 -> return State.Current // no release yet
                 200 -> Unit
-                else -> return State.Failed("GitHub menjawab ${conn.responseCode}")
+                else -> return State.Failed("HTTP ${conn.responseCode}")
             }
             val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val tag = json.getString("tag_name")
