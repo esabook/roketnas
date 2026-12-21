@@ -239,6 +239,8 @@ pub struct CountingHooks {
     up_queue_ms: u32,
     /// The download capacity the estimator is sure of (bytes/s; 0: not sure).
     cap_down: u64,
+    /// What the uplink carried last second (bytes/s, acknowledged), from the estimator.
+    rate_up: u64,
     /// The lowest RTT on this network (ms), from the estimator: a new flow's RTT until its
     /// handshake tells.
     base_rtt_ms: u32,
@@ -284,6 +286,7 @@ impl CountingHooks {
             up_ramp: 0,
             base_rtt_ms: 0,
             cap_down: 0,
+            rate_up: 0,
             up_queue_ms: 0,
         }
     }
@@ -329,6 +332,7 @@ impl CountingHooks {
             self.ewma_up = e.ewma_up;
             self.base_rtt_ms = e.base_rtt_ms;
             self.cap_down = if e.conf_down > 0 { e.cap_down } else { 0 };
+            self.rate_up = e.rate_up;
             let probed = self.prober.queue_ms(now);
             // Downloads that started before a target grow their window while the queue stays
             // low; with a target, the target sizes them.
@@ -558,6 +562,11 @@ const RAMP_DONE: u64 = u64::MAX;
 /// target itself, uploads at 256 kbit got stuck at 74% of the link).
 const PACE_OVER_TARGET: f64 = 1.25;
 
+/// With a target, the pace stays under what the uplink carried last second times this, but
+/// not under the target times [`PACE_FLOOR`].
+const PACE_OVER_RATE: f64 = 1.1;
+const PACE_FLOOR: f64 = 0.9;
+
 /// No flow is paced below this (bytes/s): two full packets a second.
 const MIN_PACE: u64 = 3000;
 
@@ -565,10 +574,17 @@ const MIN_PACE: u64 = 3000;
 /// target (each flow near the whole target: the write budget shares it among tiers; the pace
 /// only keeps the send buffer from going out faster than the link), a Latar one before any
 /// target to its share of the ramp, any other is not paced. Set again when it moved by a tenth.
-fn pace_upload(e: &mut Entry, fd: RawFd, target: Option<f64>, ramp: u64, bulk: usize) {
+fn pace_upload(e: &mut Entry, fd: RawFd, target: Option<f64>, ramp: u64, bulk: usize, rate: u64) {
     let want = match (e.tier, target) {
         (Tier::Utama, _) => 0,
-        (_, Some(t)) => (t * PACE_OVER_TARGET) as u64,
+        // Not far over what the link carried either: a target above the link's rate (the
+        // scheduler probing up) let a quarter more than the link into its queue (EDGE: 136 kbit
+        // paced on 100). Never under most of the target: an upload that sent little last
+        // second must be able to grow.
+        (_, Some(t)) => {
+            let carried = if rate > 0 { (rate as f64 * PACE_OVER_RATE).max(t * PACE_FLOOR) } else { f64::MAX };
+            (t * PACE_OVER_TARGET).min(carried) as u64
+        }
         (Tier::Latar, None) if ramp != 0 && ramp != RAMP_DONE => (ramp / bulk as u64).max(MIN_PACE),
         _ => 0,
     };
@@ -721,6 +737,7 @@ impl FlowHooks for CountingHooks {
             self.sched.reset();
             self.prober.reset();
             self.up_ramp = 0;
+            self.rate_up = 0;
             self.bulk_server = None;
         }
         let server = self.bulk_server.filter(|&(_, at)| now < at + 2000).map(|s| s.0);
@@ -839,7 +856,7 @@ impl FlowHooks for CountingHooks {
         if self.up_ramp == 0 && self.sched.up.target().is_none() {
             self.up_ramp = RAMP_PACE;
         }
-        pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up + 1);
+        pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up + 1, self.rate_up);
         if self.cap_down < FAST_DOWN {
             let want = match self.sched.down.target() {
                 Some(t) => ((t / (self.bulk_down + 1) as f64 * rtt_s) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF),
@@ -894,7 +911,7 @@ impl FlowHooks for CountingHooks {
             if self.up_ramp == 0 && e.tier == Tier::Latar && self.sched.up.target().is_none() {
                 self.up_ramp = RAMP_PACE; // the first Latar upload before a target
             }
-            pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up);
+            pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up, self.rate_up);
         }
         let budget = self.sched.up.budget(e.tier, now);
         e.note_held(budget, now);
