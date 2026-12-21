@@ -56,6 +56,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -268,9 +270,19 @@ fun IosPage(
     val c = LocalIos.current
     val list = rememberLazyListState()
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 1 || (list.firstVisibleItemIndex == 1 && list.firstVisibleItemScrollOffset > 0) } }
+    // The page is recorded once a frame; the bar draws it again blurred under itself (iOS's
+    // material). RenderEffect needs Android 12: before it the bar is a plain fill.
+    val page = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val frosted = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val blur = android.os.Build.VERSION.SDK_INT >= 31
     Box(Modifier.fillMaxSize().background(c.groupedBackground)) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().then(
+                if (blur) Modifier.drawWithContent {
+                    page.record { this@drawWithContent.drawContent() }
+                    drawLayer(page)
+                } else Modifier,
+            ),
             state = list,
             contentPadding = PaddingValues(bottom = 40.dp),
         ) {
@@ -281,8 +293,19 @@ fun IosPage(
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(if (scrolled) c.groupedBackground else Color.Transparent)
                 .drawWithContent {
+                    if (scrolled) {
+                        if (blur) {
+                            frosted.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                30.dp.toPx(), 30.dp.toPx(), androidx.compose.ui.graphics.TileMode.Decal,
+                            )
+                            frosted.record(size = page.size) { drawLayer(page) }
+                            clipRect { drawLayer(frosted) }
+                            drawRect(c.groupedBackground.copy(alpha = 0.8f))
+                        } else {
+                            drawRect(c.groupedBackground)
+                        }
+                    }
                     drawContent()
                     if (scrolled) drawRect(c.separator, Offset(0f, size.height - 0.5.dp.toPx()), Size(size.width, 0.5.dp.toPx()))
                 }
@@ -524,9 +547,9 @@ fun InfoSheet(title: String, text: String, onDismiss: () -> Unit) {
         containerColor = c.groupedBackground,
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
-            Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.label)
-            Spacer(Modifier.height(12.dp))
-            Text(text, fontSize = 17.sp, lineHeight = 24.sp, color = c.label)
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.label)
+            Spacer(Modifier.height(8.dp))
+            Text(text, fontSize = 15.sp, lineHeight = 20.sp, color = c.label)
         }
     }
 }

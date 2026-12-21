@@ -82,7 +82,7 @@ internal class Notice(private val ctx: Context) {
         }
         val text = when (state) {
             State.ON -> listOfNotNull(
-                if (held.isEmpty()) "Tidak ada yang mengantri" else "${held.size} mengantri",
+                "Antrian: ${held.size}",
                 ping?.let { "ping sibuk $it ms" },
             ).joinToString(" · ")
             State.PAUSED -> "Lalu lintas berjalan tanpa diatur. Ketuk Lanjutkan untuk menyalakan lagi."
@@ -110,8 +110,10 @@ internal class Notice(private val ctx: Context) {
         val big = RemoteViews(ctx.packageName, R.layout.notice_big).apply {
             setTextViewText(R.id.title, title)
             setTextViewText(R.id.text, text)
-            setTextViewText(R.id.first_label, "Didahulukan")
-            setTextViewText(R.id.waiting_label, if (held.isEmpty()) "Latar" else "Mengantri")
+            setImageViewResource(R.id.first_label, R.drawable.ic_tier_utama)
+            setContentDescription(R.id.first_label, "Didahulukan")
+            setImageViewResource(R.id.waiting_label, R.drawable.ic_tier_latar)
+            setContentDescription(R.id.waiting_label, if (held.isEmpty()) "Latar" else "Mengantri")
             val on = state == State.ON && showIcons
             val f = firstBitmap
             if (on && f != null) setImageViewBitmap(R.id.first, f) else setViewVisibility(R.id.first_row, android.view.View.GONE)
@@ -156,9 +158,9 @@ internal class Notice(private val ctx: Context) {
     private fun stack(pkgs: List<String>, grey: Boolean, max: Int = MAX): Bitmap? {
         if (pkgs.isEmpty()) return null
         val d = ctx.resources.displayMetrics.density
-        val size = (28 * d).toInt()
-        val step = (20 * d).toInt()
-        val ring = 2.5f * d
+        val size = (24 * d).toInt()
+        val step = (17 * d).toInt()
+        val ring = 2f * d
         val shown = if (pkgs.size > max) pkgs.take(max - 1) else pkgs
         val more = pkgs.size - shown.size
         val count = shown.size + if (more > 0) 1 else 0
@@ -185,7 +187,7 @@ internal class Notice(private val ctx: Context) {
                 if (i == count - 1 && more > 0) {
                     val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = 0xFFFFFFFF.toInt()
-                        textSize = 11 * d
+                        textSize = 10 * d
                         textAlign = Paint.Align.CENTER
                         isFakeBoldText = true
                     }

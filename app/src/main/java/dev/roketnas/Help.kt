@@ -138,10 +138,10 @@ private fun LazyListScope.section(title: String, entries: List<Entry>, open: Lis
                 androidx.compose.ui.Modifier
                     .fillMaxWidth()
                     .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (shown) "Tutup" else "Buka") { toggle(e.title) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
             ) {
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(e.title, androidx.compose.ui.Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.label)
+                    Text(e.title, androidx.compose.ui.Modifier.weight(1f), fontSize = 15.sp, color = c.label)
                     androidx.compose.material3.Icon(
                         dev.roketnas.ui.Glyphs.chevronRight, null,
                         androidx.compose.ui.Modifier.size(14.dp).rotate(if (shown) 90f else 0f),
@@ -149,7 +149,7 @@ private fun LazyListScope.section(title: String, entries: List<Entry>, open: Lis
                     )
                 }
                 if (shown) {
-                    Text(e.body, androidx.compose.ui.Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 20.sp, color = c.secondaryLabel)
+                    Text(e.body, androidx.compose.ui.Modifier.padding(top = 6.dp), fontSize = 14.sp, lineHeight = 19.sp, color = c.secondaryLabel)
                 }
             }
         }

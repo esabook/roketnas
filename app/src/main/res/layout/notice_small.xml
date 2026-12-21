@@ -32,7 +32,7 @@
     <ImageView
         android:id="@+id/stack"
         android:layout_width="wrap_content"
-        android:layout_height="28dp"
+        android:layout_height="24dp"
         android:layout_marginStart="8dp"
         android:adjustViewBounds="true"
         android:importantForAccessibility="no"
