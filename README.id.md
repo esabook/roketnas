@@ -4,6 +4,10 @@
 
 Roketnas menjaga chat, telepon, dan game tetap lancar di jaringan pedalaman yang lambat. Aplikasi Android ini menjalankan VPN lokal di HP dan menentukan aplikasi yang didahulukan untuk setiap paket. Unduhan, pembaruan, dan cadangan menunggu giliran selama jaringan sibuk, sehingga pesan atau paket game tidak lagi tertahan di belakang antrean data berdetik-detik. Aplikasi ini tidak membutuhkan root maupun server, dan lalu lintasnya tidak pernah keluar dari HP melalui pihak lain.
 
+## Unduh
+
+APK terbaru dilampirkan pada setiap [rilis](https://github.com/esabook/roketnas/releases). Aplikasi memeriksa rilis yang lebih baru di halaman Tentang dan membuka APK-nya di browser, sehingga Android memasangnya dari unduhan.
+
 ## Hasil uji dengan dan tanpa Roketnas
 
 Roketnas memangkas waktu tunggu paket chat atau game dari beberapa detik menjadi beberapa ratus milidetik. Setiap uji di bawah mengukur ping ke server tersibuk selama satu aplikasi bertingkat Mengalah mengunduh atau mengunggah. Unduhan tersebut tetap memakai sebagian besar kapasitas jaringan, sehingga waktu tunggu yang turun tidak mengorbankan kecepatan aplikasi di latar.
@@ -60,6 +64,10 @@ Proyek ini membutuhkan Android SDK, NDK 28.2, Rust dengan [cargo-ndk](https://gi
 - [app](app) berisi aplikasi Android (Compose, `PriorityVpnService`).
 - [tools/README.md](tools/README.md) menjelaskan uji di HP, testbed emulator, uji UI, dan baseline profile.
 - Inti jaringan `tunnel-core` berasal dari [clumsy-droid](https://github.com/esabook/clumsy-droid) (branch `rust-engine`).
+
+## Kontak
+
+Pertanyaan dan laporan lapangan dapat dikirim melalui Telegram di [t.me/egitsptr](https://t.me/egitsptr).
 
 ## Lisensi
 

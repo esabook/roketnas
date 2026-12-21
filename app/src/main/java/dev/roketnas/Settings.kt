@@ -432,18 +432,7 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 Text(version, fontSize = 13.sp, color = c.tertiaryLabel)
             }
         }
-        group(
-            header = "Hasil uji",
-            footer = "Ping ke server tersibuk selama satu aplikasi Mengalah mengunduh atau mengunggah, di HP dengan " +
-                "Wi-Fi yang dibatasi 256 kbit unduh dan 128 kbit unggah. Rincian dan uji lain ada di kode sumber.",
-            icons = false,
-        ) {
-            CompactRow("Unduh tanpa Roketnas", "7,9 detik")
-            CompactRow("Unduh dengan Roketnas", "0,3 detik")
-            CompactRow("Unggah tanpa Roketnas", "14 detik")
-            CompactRow("Unggah dengan Roketnas", "0,37 detik")
-            CompactRow("Kecepatan unduh yang tetap didapat", "73 sampai 89%")
-        }
+        group(header = "Pembaruan") { UpdateRow() }
         group(
             header = "Cara kerja",
             footer = "Roketnas mengukur antrean jaringan dengan dua ping kecil per detik. Laju target turun saat antrean " +
@@ -452,13 +441,17 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 "dan unggahan lewat pacing kernel, sehingga tidak ada paket TCP yang dibuang.",
         ) {
             Row("Bantuan dan batasan", Glyphs.question, c.blue, subtitle = "Arti angka dan hal yang belum bisa", chevron = true, onClick = { open(Page.HELP) })
+            Row("Hasil uji", Glyphs.chart, c.indigo, subtitle = "Ping dengan dan tanpa Roketnas, di GitHub", chevron = true,
+                onClick = { openLink(ctx, RESULTS_URL) })
         }
         group(header = "Tentang") {
             Row("Privasi", Glyphs.shield, c.green, subtitle = "Tidak ada server Roketnas. Lalu lintas dan catatan tetap di HP ini.")
-            Row("Kode sumber", Glyphs.doc, c.gray, subtitle = "GitHub esabook/roketnas, lisensi GPL-3.0-only", chevron = true,
+            Row("Kode sumber", Glyphs.code, c.gray, subtitle = "GitHub esabook/roketnas, lisensi GPL-3.0-only", chevron = true,
                 onClick = { openLink(ctx, SOURCE_URL) })
-            Row("Mesin jaringan", Glyphs.chart, c.teal, subtitle = "tunnel-core dari clumsy-droid (GPL-3.0)", chevron = true,
+            Row("Mesin jaringan", Glyphs.layers, c.teal, subtitle = "tunnel-core dari clumsy-droid (GPL-3.0)", chevron = true,
                 onClick = { openLink(ctx, ENGINE_URL) })
+            Row("Kontak", Glyphs.send, c.blue, subtitle = "Telegram @egitsptr", chevron = true,
+                onClick = { openLink(ctx, CONTACT_URL) })
         }
         item {
             Text(
@@ -474,6 +467,32 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
 
 private const val SOURCE_URL = "https://github.com/esabook/roketnas"
 private const val ENGINE_URL = "https://github.com/esabook/clumsy-droid"
+private const val CONTACT_URL = "https://t.me/egitsptr"
+private const val RESULTS_URL = "$SOURCE_URL/blob/main/README.id.md#hasil-uji-dengan-dan-tanpa-roketnas"
+
+/**
+ * The update row: checked against GitHub's latest release when the page opens; a newer one is
+ * downloaded by the browser (the .apk), and Android installs it from there.
+ */
+@Composable
+private fun GroupScope.UpdateRow() {
+    val ctx = LocalContext()
+    val c = LocalIos.current
+    val scope = rememberCoroutineScope()
+    val state by Update.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { Update.check(ctx) }
+    val again = { scope.launch { Update.check(ctx, force = true) }; Unit }
+    when (val s = state) {
+        is Update.State.Available -> Row(
+            "Unduh versi ${s.version}", Glyphs.download, c.green, titleColor = c.blue,
+            subtitle = "File APK diunduh lewat browser. Buka file itu untuk memasang pembaruan.",
+            chevron = true, onClick = { openLink(ctx, s.url) },
+        )
+        Update.State.Current -> Row("Periksa pembaruan", Glyphs.download, c.green, subtitle = "Versi terbaru sudah terpasang", onClick = again)
+        is Update.State.Failed -> Row("Periksa pembaruan", Glyphs.download, c.green, subtitle = "${s.why}. Ketuk untuk mencoba lagi.", onClick = again)
+        Update.State.Idle, Update.State.Checking -> Row("Periksa pembaruan", Glyphs.download, c.green, value = "Memeriksa")
+    }
+}
 
 /** Opens [url] in the browser; nothing when no app can. */
 private fun openLink(ctx: Context, url: String) {

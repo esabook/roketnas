@@ -4,6 +4,10 @@
 
 Roketnas keeps chat, calls and games responsive on slow rural networks. The Android app runs a local VPN on the phone and decides, packet by packet, which app goes first. Downloads, updates and backups wait their turn while the link is busy, so a message or a game packet no longer sits behind seconds of queued data. The app needs no root and no server, and the traffic never leaves the phone through anyone else.
 
+## Download
+
+The latest APK is attached to each [release](https://github.com/esabook/roketnas/releases). The app checks for a newer release on its About page and opens the APK in the browser, so Android installs it from the download.
+
 ## Results with and without Roketnas
 
 Roketnas cuts the delay that a waiting chat or game packet sees from several seconds to a few hundred milliseconds. Each test below measures the ping to the busiest server while one app in the Mengalah (background) tier downloads or uploads. The download keeps most of the link, so the gain in delay does not cost the background app its speed.
@@ -60,6 +64,10 @@ The project needs the Android SDK, NDK 28.2, Rust with [cargo-ndk](https://githu
 - [app](app) holds the Android app (Compose, `PriorityVpnService`).
 - [tools/README.md](tools/README.md) explains testing on a phone, the emulator testbed, UI tests and the baseline profile.
 - The network core `tunnel-core` comes from [clumsy-droid](https://github.com/esabook/clumsy-droid) (branch `rust-engine`).
+
+## Contact
+
+Questions and field reports are welcome on Telegram at [t.me/egitsptr](https://t.me/egitsptr).
 
 ## License
 

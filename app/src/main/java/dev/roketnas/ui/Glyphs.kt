@@ -63,6 +63,10 @@ object Glyphs {
     val pencil = line("pencil", "M4.5 19.5L5.3 15.6L15.8 5.1A1.8 1.8 0 0 1 18.4 5.1L18.9 5.6A1.8 1.8 0 0 1 18.9 8.2L8.4 18.7Z", "M13.8 7.1L16.9 10.2")
     val question = line("question", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9.5 9.5A2.5 2.5 0 1 1 13 11.8C12.3 12.2 12 12.7 12 13.5", "M12 17V17.1")
     val share = line("share", "M12 3V14", "M8 7L12 3L16 7", "M6 11V20H18V11")
+    val download = line("download", "M12 4V15", "M7 10L12 15L17 10", "M5 20H19")
+    /** A paper plane: messages (Telegram). */
+    val send = line("send", "M21 3L10 14", "M21 3L14.5 21L10 14L3 9.5Z")
+    val code = line("code", "M8.5 7L3.5 12L8.5 17", "M15.5 7L20.5 12L15.5 17")
     val check = line("check", "M5 12.5L10 17.5L19 7", width = 2.6f)
     /** Data up and down: metering. */
     val data = line("data", "M8 19V5", "M4.5 8.5L8 5L11.5 8.5", "M16 5V19", "M12.5 15.5L16 19L19.5 15.5")
