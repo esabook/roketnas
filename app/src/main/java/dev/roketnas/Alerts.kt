@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roketnas.ui.ActionRow
 import dev.roketnas.ui.GlassButton
+import dev.roketnas.ui.JOINED_GAP
+import dev.roketnas.ui.joinedShape
 import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.Row
@@ -101,19 +103,26 @@ private fun granted(ctx: Context, permission: String) =
     ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
 /**
- * One bell with a dot when something needs the user: the dot takes the most pressing alert's
- * colour. Always a bell, whatever the alert: a power or pause glyph read as a switch.
+ * The home screen's buttons, one joined group (as on the Prioritas aplikasi page): a bell with a
+ * dot when something needs the user (the dot takes the most pressing alert's colour; always a
+ * bell, whatever the alert: a power or pause glyph read as a switch), then Pengaturan.
  */
 @Composable
-internal fun AlertSlots(alerts: List<Alert>, onOpen: () -> Unit) {
-    val first = alerts.firstOrNull() ?: return
+internal fun HomeButtons(alerts: List<Alert>, onAlerts: () -> Unit, onSettings: () -> Unit) {
     val c = LocalIos.current
-    Box {
-        GlassButton(Glyphs.bell, "Perlu tindakan: ${alerts.size}", onOpen)
-        Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(10.dp)
-                .clip(CircleShape).background(c.cell).padding(1.5.dp).clip(CircleShape).background(first.color),
-        )
+    val first = alerts.firstOrNull()
+    val n = if (first != null) 2 else 1
+    Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
+        if (first != null) {
+            Box {
+                GlassButton(Glyphs.bell, "Perlu tindakan: ${alerts.size}", onAlerts, shape = joinedShape(0, n))
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(10.dp)
+                        .clip(CircleShape).background(c.cell).padding(1.5.dp).clip(CircleShape).background(first.color),
+                )
+            }
+        }
+        GlassButton(Glyphs.gear, "Pengaturan", onSettings, shape = joinedShape(n - 1, n))
     }
 }
 

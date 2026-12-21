@@ -183,16 +183,38 @@ def write_vd(res):
             "     glassy highlight along the top. Built by tools/icon/build.py. -->\n")
         + vd_layers(BG, "    ") + "\n</vector>\n")
 
-def silhouette(size, box, pad):
-    """The status bar sketch fitted into a size x size viewport, box units across, centred."""
+def silhouette(size, box, bold=0.0):
+    """The status bar sketch fitted into a size x size viewport, box units across, centred.
+    [bold] (sketch units) fattens it: each outline (not the porthole) stroked in the same white."""
     pts = [p for d in SB for p in points(d)]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    s = box / max(max(xs) - min(xs), max(ys) - min(ys))
+    s = box / (max(max(xs) - min(xs), max(ys) - min(ys)) + bold)
     tx = size / 2 - (min(xs) + max(xs)) / 2 * s
     ty = size / 2 - (min(ys) + max(ys)) / 2 * s
-    paths = "\n".join(f'        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="{d}"/>' for d in SB)
+    out = []
+    for d in SB:
+        if bold:
+            outline = d.split(" Z ")[0].rstrip(" Z") + " Z"
+            out.append(f'        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="{bold}" '
+                       f'android:strokeLineJoin="round" android:pathData="{outline}"/>')
+        out.append(f'        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="{d}"/>')
     return (f'    <group android:translateX="{tx:.3f}" android:translateY="{ty:.3f}" android:scaleX="{s:.4f}" android:scaleY="{s:.4f}">\n'
-            + paths + "\n    </group>\n")
+            + "\n".join(out) + "\n    </group>\n")
+
+STAT_BOX, STAT_BOLD = 25, 1.0
+
+def stat_preview(path):
+    """ic_stat as SVG, for a look at its size and weight (white on dark, at 24, 36 and 72 px)."""
+    import re
+    g = silhouette(24, STAT_BOX, STAT_BOLD)
+    m = re.search(r'translateX="([^"]+)" android:translateY="([^"]+)" android:scaleX="([^"]+)"', g)
+    body = "".join(
+        f'<path d="{d}" fill="{"none" if "stroke" in a else "#fff"}" '
+        + (f'stroke="#fff" stroke-width="{STAT_BOLD}" stroke-linejoin="round"' if "stroke" in a else 'fill-rule="evenodd"') + "/>"
+        for a, d in re.findall(r'<path ([^>]*?)android:pathData="([^"]*)"', g))
+    one = f'<g transform="translate({m.group(1)} {m.group(2)}) scale({m.group(3)})">{body}</g>'
+    svgs = "".join(f'<svg width="{w}" height="{w}" viewBox="0 0 24 24" style="background:#333">{one}</svg>' for w in (24, 48, 200))
+    open(path, "w").write(f'<html><body style="margin:0;background:#111;display:flex;gap:16px;padding:16px;align-items:center">{svgs}</body></html>')
 
 def write_small():
     open(f"{RES}/drawable/ic_stat.xml", "w").write(
@@ -202,7 +224,7 @@ def write_small():
         '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
         '    android:width="24dp" android:height="24dp"\n'
         '    android:viewportWidth="24" android:viewportHeight="24">\n'
-        + silhouette(24, 22, 1) + "</vector>\n")
+        + silhouette(24, STAT_BOX, STAT_BOLD) + "</vector>\n")
     open(f"{RES}/drawable/ic_launcher_mono.xml", "w").write(
         '<?xml version="1.0" encoding="utf-8"?>\n'
         "<!-- Themed icon (Android 13+): the status bar silhouette at the launcher rocket's size; the system\n"
@@ -210,7 +232,7 @@ def write_small():
         '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
         '    android:width="108dp" android:height="108dp"\n'
         '    android:viewportWidth="108" android:viewportHeight="108">\n'
-        + silhouette(108, 154 * S, 0) + "</vector>\n")
+        + silhouette(108, 154 * S) + "</vector>\n")
 
 if __name__ == "__main__":
     write_vd(RES)
@@ -219,3 +241,4 @@ if __name__ == "__main__":
         d = sys.argv[sys.argv.index("--preview") + 1]
         preview(f"{d}/p_squircle.svg", "squircle")
         preview(f"{d}/p_circle.svg", "circle")
+        stat_preview(f"{d}/stat.html")

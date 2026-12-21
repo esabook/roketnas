@@ -182,9 +182,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
                 fontWeight = FontWeight.Bold,
                 color = c.label,
             )
-            AlertSlots(alerts, onOpen = { sheet = true })
-            Spacer(Modifier.width(8.dp))
-            GlassButton(Glyphs.gear, "Pengaturan", { open(Page.SETTINGS) })
+            HomeButtons(alerts, onAlerts = { sheet = true }, onSettings = { open(Page.SETTINGS) })
         }
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),

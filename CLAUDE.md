@@ -110,7 +110,7 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   (`tile onclick`); ubin bulat tanpa subjudul; `cmd statusbar click-tile` hanya jalan saat panel terbuka.
 - Uji UI dan regresi (2026-12-21): `tools/uitest.py` (uji alur UI + StrictMode + kebocoran Activity, macrobenchmark
   modul `:benchmark`, baseline di `tools/`: `ui-baseline.json` HP, `ui-baseline-emu.json` emulator). Rincian `tools/README.md`. StrictMode hanya di build debug (`Checks.kt`).
-- M6 (2026-12-21, malam): peringatan di layar utama = satu lonceng berbintik (warna bintik = peringatan terpenting; dulu
+- M6 (2026-12-21, malam): peringatan di layar utama = satu lonceng berbintik, satu grup dengan Pengaturan (warna bintik = peringatan terpenting; dulu
   ikon per peringatan, tombol daya terkesan sakelar). Menu ringkas (`IosMenuItem`: ikon di kiri, radio/kotak centang di
   kanan, `MenuChoice.Radio|Check`); Prioritas aplikasi: "Kelompokkan menurut prioritas" (Utama/Biasa/Mengalah/Blokir, prefs
   `kelompok_prioritas`) di samping pisahkan aplikasi sistem. Diuji di HP.
