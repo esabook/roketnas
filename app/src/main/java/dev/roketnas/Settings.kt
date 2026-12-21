@@ -432,13 +432,33 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 Text(version, fontSize = 13.sp, color = c.tertiaryLabel)
             }
         }
-        group(header = "Bantuan") {
-            Row("Bantuan dan batasan", Glyphs.question, c.blue, subtitle = "Cara kerja, arti angka, yang belum bisa", chevron = true, onClick = { open(Page.HELP) })
+        group(
+            header = "Hasil uji",
+            footer = "Ping ke server tersibuk selama satu aplikasi Mengalah mengunduh atau mengunggah, di HP dengan " +
+                "Wi-Fi yang dibatasi 256 kbit unduh dan 128 kbit unggah. Rincian dan uji lain ada di kode sumber.",
+            icons = false,
+        ) {
+            CompactRow("Unduh tanpa Roketnas", "7,9 detik")
+            CompactRow("Unduh dengan Roketnas", "0,3 detik")
+            CompactRow("Unggah tanpa Roketnas", "14 detik")
+            CompactRow("Unggah dengan Roketnas", "0,37 detik")
+            CompactRow("Kecepatan unduh yang tetap didapat", "73 sampai 89%")
+        }
+        group(
+            header = "Cara kerja",
+            footer = "Roketnas mengukur antrean jaringan dengan dua ping kecil per detik. Laju target turun saat antrean " +
+                "memanjang dan naik lagi saat antrean kosong. Aplikasi Mengalah hanya memakai sisa yang tidak dipakai " +
+                "aplikasi Biasa, dan aplikasi Utama tidak pernah ditahan. Unduhan ditahan lewat buffer terima yang kecil " +
+                "dan unggahan lewat pacing kernel, sehingga tidak ada paket TCP yang dibuang.",
+        ) {
+            Row("Bantuan dan batasan", Glyphs.question, c.blue, subtitle = "Arti angka dan hal yang belum bisa", chevron = true, onClick = { open(Page.HELP) })
         }
         group(header = "Tentang") {
             Row("Privasi", Glyphs.shield, c.green, subtitle = "Tidak ada server Roketnas. Lalu lintas dan catatan tetap di HP ini.")
-            Row("Lisensi", Glyphs.doc, c.gray, subtitle = "GPL-3.0-only")
-            Row("Mesin jaringan", Glyphs.chart, c.teal, subtitle = "tunnel-core dari clumsy-droid (GPL-3.0)")
+            Row("Kode sumber", Glyphs.doc, c.gray, subtitle = "GitHub esabook/roketnas, lisensi GPL-3.0-only", chevron = true,
+                onClick = { openLink(ctx, SOURCE_URL) })
+            Row("Mesin jaringan", Glyphs.chart, c.teal, subtitle = "tunnel-core dari clumsy-droid (GPL-3.0)", chevron = true,
+                onClick = { openLink(ctx, ENGINE_URL) })
         }
         item {
             Text(
@@ -449,6 +469,16 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
+    }
+}
+
+private const val SOURCE_URL = "https://github.com/esabook/roketnas"
+private const val ENGINE_URL = "https://github.com/esabook/clumsy-droid"
+
+/** Opens [url] in the browser; nothing when no app can. */
+private fun openLink(ctx: Context, url: String) {
+    runCatching {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 

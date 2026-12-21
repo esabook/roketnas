@@ -15,3 +15,6 @@ keystore.properties
 # Test data for tools/measure.py (tools/mkdata.py)
 tools/www/
 __pycache__/
+
+# Local scratch output (uitest screenshots, baseline profile runs)
+.temp/
