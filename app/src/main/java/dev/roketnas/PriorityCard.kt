@@ -87,7 +87,7 @@ import kotlin.math.sin
 internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<String, Tier>?, openApps: () -> Unit) {
     val ctx = LocalContext.current
     val c = LocalIos.current
-    val rates by NpTunnel.rates.collectAsStateWithLifecycle()
+    val rates by NpTunnel.rates.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     var info by remember { mutableStateOf(false) }
     // The app on screen goes first when it was lifted to Utama; one lifted out of Latar is no
     // longer waiting.
@@ -236,7 +236,7 @@ private fun Wave(link: LinkState) {
     var phase by remember { mutableFloatStateOf(0f) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = -1L
             while (true) {
                 withFrameMillis { t ->

@@ -5,7 +5,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import dev.roketnas.ui.Block
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.rotate
 import dev.roketnas.ui.IosPage
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.group
@@ -109,23 +116,41 @@ private val FAQ = listOf(
     ),
 )
 
-/** Help: how it works, its limits, and what to do when something is wrong. */
+/** Help: how it works, its limits, and what to do when something is wrong. Every answer starts
+ * folded: the questions fit on a screen, and a tap opens one. */
 @Composable
 fun HelpScreen(onBack: () -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(listOf<String>()) }
+    val toggle = { t: String -> open = if (t in open) open - t else open + t }
     IosPage("Bantuan", back = "Pengaturan", onBack = onBack) {
-        section("Tentang Roketnas", HOW)
-        section("Batasan", LIMITS)
-        section("Bila ada masalah", FAQ)
+        section("Tentang Roketnas", HOW, open, toggle)
+        section("Batasan", LIMITS, open, toggle)
+        section("Bila ada masalah", FAQ, open, toggle)
     }
 }
 
-private fun LazyListScope.section(title: String, entries: List<Entry>) {
+private fun LazyListScope.section(title: String, entries: List<Entry>, open: List<String>, toggle: (String) -> Unit) {
     group(header = title, icons = false) {
         for (e in entries) {
-            Block {
-                val c = LocalIos.current
-                Text(e.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.label)
-                Text(e.body, fontSize = 15.sp, lineHeight = 20.sp, color = c.secondaryLabel)
+            val c = LocalIos.current
+            val shown = e.title in open
+            androidx.compose.foundation.layout.Column(
+                androidx.compose.ui.Modifier
+                    .fillMaxWidth()
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (shown) "Tutup" else "Buka") { toggle(e.title) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(e.title, androidx.compose.ui.Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.label)
+                    androidx.compose.material3.Icon(
+                        dev.roketnas.ui.Glyphs.chevronRight, null,
+                        androidx.compose.ui.Modifier.size(14.dp).rotate(if (shown) 90f else 0f),
+                        tint = c.tertiaryLabel,
+                    )
+                }
+                if (shown) {
+                    Text(e.body, androidx.compose.ui.Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 20.sp, color = c.secondaryLabel)
+                }
             }
         }
     }

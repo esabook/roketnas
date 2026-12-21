@@ -36,6 +36,13 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         private const val TAG = "NpTunnel"
         const val MTU = 1500
         private const val POLL_MS = 500L
+        /** With no Roketnas screen in front: the per-app list (JNA, a few hundred objects) every
+         * this many turns; the snapshot (STATUS, field log, busy ping) still every turn. */
+        private const val HIDDEN_APPS_EVERY = 10L
+
+        /** A Roketnas screen is resumed (MainActivity sets it): the indicators want fresh numbers. */
+        @Volatile
+        var watched = false
         /** How often the bridge writes the uid numbers to logcat (tag NpTunnel), for phone tests. */
         private const val LOG_EVERY_MS = 10_000L
         /**
@@ -252,20 +259,23 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
 
     private fun bridgeLoop() {
         var lastLog = 0L
+        var turn = 0L
         while (running) {
             try {
                 Thread.sleep(POLL_MS)
                 followScreen()
                 var died = false
                 var seconds = emptyList<Second>()
+                turn++
+                val apps = watched || turn % HIDDEN_APPS_EVERY == 0L
                 withEngine {
                     _stats.value = it.snapshot()
-                    _apps.value = it.apps()
+                    if (apps) _apps.value = it.apps()
                     seconds = it.takeSeconds()
                     died = !it.isRunning()
                 }
                 field.write(seconds)
-                followRates(_apps.value)
+                if (apps) followRates(_apps.value)
                 BusyPing.follow(this, _stats.value)
                 KeepAlive.up(vpn)
                 val now = System.currentTimeMillis()

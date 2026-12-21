@@ -59,6 +59,7 @@ import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.IosPage
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.Row
+import dev.roketnas.ui.CompactRow
 import dev.roketnas.ui.JOINED_GAP
 import dev.roketnas.ui.joinedShape
 import dev.roketnas.ui.IosMenuHeader
@@ -98,8 +99,8 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AppSettings.load(ctx); KeepAlive.load(ctx) } }
     val lift by AppSettings.liftOnScreen.collectAsStateWithLifecycle()
     val pauseOnCall by AppSettings.pauseOnCall.collectAsStateWithLifecycle()
-    val active by PriorityVpnService.active.collectAsStateWithLifecycle()
-    val watching by PriorityVpnService.callWatch.collectAsStateWithLifecycle()
+    val active by PriorityVpnService.active.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val watching by PriorityVpnService.callWatch.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val policy by Policy.state.collectAsStateWithLifecycle()
     val keep by KeepAlive.state.collectAsStateWithLifecycle()
     val access = remember(turn) { OnScreen.allowed(ctx) }
@@ -256,7 +257,7 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
             ?.let { "Versi ${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } ?: ""
     }
-    IosPage("Tentang", back = "Pengaturan", onBack = onBack) {
+    IosPage("Tentang", back = "Pengaturan", onBack = onBack, largeTitle = false) {
         item {
             Column(
                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
@@ -308,13 +309,13 @@ internal fun AppsPage(onBack: () -> Unit) {
     val ctx = LocalContext()
     val c = LocalIos.current
     val policy by Policy.state.collectAsStateWithLifecycle()
-    val traffic by NpTunnel.apps.collectAsStateWithLifecycle()
-    val rates by NpTunnel.rates.collectAsStateWithLifecycle()
+    val traffic by NpTunnel.apps.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val rates by NpTunnel.rates.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val heldUids = remember(traffic, rates) { NpTunnel.heldNow().map { it.first.uid }.toSet() }
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { Apps.load(ctx) } }
     var done by remember { mutableStateOf<Int?>(null) }
-    val lastSeen by LastSeen.at.collectAsStateWithLifecycle()
+    val lastSeen by LastSeen.at.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { LastSeen.load(ctx) } }
     val view = remember { ctx.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
     var sort by remember { mutableStateOf(AppSort.entries.getOrElse(view.getInt(SORT, 0)) { AppSort.NAME }) }
@@ -325,7 +326,7 @@ internal fun AppsPage(onBack: () -> Unit) {
     if (meanings) MeaningSheet { meanings = false }
     // Folded groups, by name (without the count), kept for the next visit.
     var folded by remember { mutableStateOf(view.getStringSet(FOLDED, emptySet())!!.toSet()) }
-    val totals by Usage.totals.collectAsStateWithLifecycle()
+    val totals by Usage.totals.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Usage.load(ctx) } }
     // The order is fixed when the page opens, the sort changes or a tier moves: re-sorting on
     // each traffic update (twice a second) made the list jump and scroll heavily. What each row
@@ -764,40 +765,64 @@ private fun Tick(on: Boolean, onChange: (Boolean) -> Unit) {
 /** The numbers behind the mode. */
 @Composable
 internal fun DetailsPage(onBack: () -> Unit) {
-    val s by NpTunnel.stats.collectAsStateWithLifecycle()
-    IosPage("Rincian jaringan", back = "Pengaturan", onBack = onBack) {
-        group(header = "Jaringan", icons = false) {
-            Row("Keadaan", value = when (s.link) {
-                LinkState.IDLE -> "Diam"
-                LinkState.ACTIVE -> "Aktif"
-                LinkState.CONGESTED -> "Padat (antrean ${s.queueMs} ms)"
+    val ctx = LocalContext()
+    val s by NpTunnel.stats.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val sections = details(s)
+    IosPage(
+        "Rincian jaringan",
+        back = "Pengaturan",
+        onBack = onBack,
+        action = {
+            GlassButton(Glyphs.share, "Bagikan rincian", {
+                val text = "Rincian jaringan Roketnas\n" + sections.joinToString("\n") { (h, rows) ->
+                    "\n$h\n" + rows.joinToString("\n") { (k, v) -> "$k: $v" }
+                }
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, text)
+                ctx.startActivity(android.content.Intent.createChooser(send, "Bagikan rincian jaringan"))
             })
-            Row("Laju unduh", value = kbit(s.rateDown))
-            Row("Laju unggah", value = kbit(s.rateUp))
-            Row("Kapasitas unduh", value = capacity(s.capDown, s.confDown))
-            Row("Kapasitas unggah", value = capacity(s.capUp, s.confUp))
-            if (s.baseRttMs > 0u) Row("RTT dasar", value = "${s.baseRttMs} ms")
-            Row("Batas unduh", value = if (s.targetDown > 0uL) kbit(s.targetDown) else "Tidak membatasi")
-            Row("Batas unggah", value = if (s.targetUp > 0uL) kbit(s.targetUp) else "Tidak membatasi")
+        },
+    ) {
+        for ((header, rows) in sections) {
+            group(header = header, icons = false) {
+                for ((k, v) in rows) CompactRow(k, v)
+            }
         }
-        group(header = "Lalu lintas", icons = false) { traffic(s) }
     }
 }
 
-@Composable
-private fun GroupScope.traffic(s: Snapshot) {
-    Row("Unduh", value = mb(s.bytesDown))
-    Row("Unggah", value = mb(s.bytesUp))
-    Row("Koneksi TCP / UDP", value = "${s.tcpOpen} / ${s.udpOpen}")
-    Row("Total koneksi", value = "${s.flowsTotal}")
-    Row("Paket masuk / keluar", value = "${s.packetsIn} / ${s.packetsOut}")
-    val asked = s.uidKnown + s.uidUnknown
-    if (asked > 0uL) {
-        Row("Koneksi dikenali", value = "%.1f%%".format(s.uidKnown.toDouble() * 100 / asked.toDouble()))
-        Row("Waktu mengenali", value = "${s.uidUsTotal / asked} µs, maks ${s.uidUsMax}")
+/** What Rincian jaringan shows, as headed lists of key and value (also its shared text). */
+private fun details(s: Snapshot): List<Pair<String, List<Pair<String, String>>>> {
+    val net = buildList {
+        add("Keadaan" to when (s.link) {
+            LinkState.IDLE -> "Diam"
+            LinkState.ACTIVE -> "Aktif"
+            LinkState.CONGESTED -> "Padat (antrean ${s.queueMs} ms)"
+        })
+        add("Laju unduh" to kbit(s.rateDown))
+        add("Laju unggah" to kbit(s.rateUp))
+        add("Kapasitas unduh" to capacity(s.capDown, s.confDown))
+        add("Kapasitas unggah" to capacity(s.capUp, s.confUp))
+        if (s.baseRttMs > 0u) add("RTT dasar" to "${s.baseRttMs} ms")
+        add("Batas unduh" to if (s.targetDown > 0uL) kbit(s.targetDown) else "Tidak membatasi")
+        add("Batas unggah" to if (s.targetUp > 0uL) kbit(s.targetUp) else "Tidak membatasi")
     }
-    if (s.flowsBlocked > 0uL) Row("Koneksi diblokir", value = "${s.flowsBlocked}")
-    if (s.tunWriteErrors > 0uL) Row("Gagal tulis TUN", value = "${s.tunWriteErrors}")
+    val traffic = buildList {
+        add("Unduh" to mb(s.bytesDown))
+        add("Unggah" to mb(s.bytesUp))
+        add("Koneksi TCP / UDP" to "${s.tcpOpen} / ${s.udpOpen}")
+        add("Total koneksi" to "${s.flowsTotal}")
+        add("Paket masuk / keluar" to "${s.packetsIn} / ${s.packetsOut}")
+        val asked = s.uidKnown + s.uidUnknown
+        if (asked > 0uL) {
+            add("Koneksi dikenali" to "%.1f%%".format(s.uidKnown.toDouble() * 100 / asked.toDouble()))
+            add("Waktu mengenali" to "${s.uidUsTotal / asked} µs, maks ${s.uidUsMax}")
+        }
+        if (s.flowsBlocked > 0uL) add("Koneksi diblokir" to "${s.flowsBlocked}")
+        if (s.tunWriteErrors > 0uL) add("Gagal tulis TUN" to "${s.tunWriteErrors}")
+    }
+    return listOf("Jaringan" to net, "Lalu lintas" to traffic)
 }
 
 @Composable

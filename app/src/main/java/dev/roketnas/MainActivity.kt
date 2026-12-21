@@ -122,10 +122,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        NpTunnel.watched = true
         // A kill since the last look is noticed here too, and the tunnel comes back.
         AppSettings.load(this)
         if (AppSettings.wantOn.value) Watchdog.check(this, "buka", quiet = true)
         KeepAlive.load(this)
+    }
+
+    override fun onPause() {
+        NpTunnel.watched = false
+        super.onPause()
     }
 
     private fun startVpn() {
@@ -142,12 +148,12 @@ class MainActivity : ComponentActivity() {
 private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) {
     val ctx = LocalContext.current
     val c = LocalIos.current
-    val running by PriorityVpnService.running.collectAsStateWithLifecycle()
-    val active by PriorityVpnService.active.collectAsStateWithLifecycle()
-    val paused by PriorityVpnService.pausedForCall.collectAsStateWithLifecycle()
-    val error by PriorityVpnService.lastError.collectAsStateWithLifecycle()
-    val stats by NpTunnel.stats.collectAsStateWithLifecycle()
-    val lifted by NpTunnel.lifted.collectAsStateWithLifecycle()
+    val running by PriorityVpnService.running.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val active by PriorityVpnService.active.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val paused by PriorityVpnService.pausedForCall.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val error by PriorityVpnService.lastError.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val stats by NpTunnel.stats.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val lifted by NpTunnel.lifted.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Policy.load(ctx) } }
     val policy by Policy.state.collectAsStateWithLifecycle()
     val alerts = rememberAlerts()
@@ -286,7 +292,7 @@ private fun PowerButton(on: Boolean, paused: Boolean, starting: Boolean, onClick
  */
 @Composable
 private fun PingTiles(s: Snapshot) {
-    val meter by BusyPing.meter.collectAsStateWithLifecycle()
+    val meter by BusyPing.meter.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Tile("Ping saat sibuk", meter.busyMs?.let(::ms) ?: "—", Modifier.weight(1f))
         Tile("Saat sepi", meter.idleMs?.let(::ms) ?: "—", Modifier.weight(1f))
@@ -320,8 +326,8 @@ private fun Tile(label: String, value: String, modifier: Modifier) {
 private fun HeldCard() {
     val ctx = LocalContext.current
     val c = LocalIos.current
-    val apps by NpTunnel.apps.collectAsStateWithLifecycle()
-    val rates by NpTunnel.rates.collectAsStateWithLifecycle()
+    val apps by NpTunnel.apps.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val rates by NpTunnel.rates.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val held = remember(apps, rates) { NpTunnel.heldNow() }
     if (held.isEmpty()) return
     Spacer(Modifier.height(12.dp))

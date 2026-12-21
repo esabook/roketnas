@@ -260,7 +260,8 @@ fun IosMenuHeader(text: String) {
  */
 @Composable
 fun IosPage(
-    title: String, back: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit,
+    title: String, back: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null,
+    largeTitle: Boolean = true, content: LazyListScope.() -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val c = LocalIos.current
@@ -273,7 +274,7 @@ fun IosPage(
             contentPadding = PaddingValues(bottom = 40.dp),
         ) {
             item { Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).height(60.dp)) }
-            item {
+            if (largeTitle) item {
                 Text(
                     title,
                     Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
@@ -504,6 +505,20 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
                 .clip(CircleShape)
                 .background(Color.White),
         )
+    }
+}
+
+/** A dense key and value on one line (lists of numbers). */
+@Composable
+fun GroupScope.CompactRow(title: String, value: String) {
+    val c = LocalIos.current
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().heightIn(min = 34.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), fontSize = 15.sp, color = c.label)
+        Spacer(Modifier.width(8.dp))
+        Text(value, fontSize = 15.sp, color = c.secondaryLabel, textAlign = TextAlign.End)
     }
 }
 
