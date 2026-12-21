@@ -255,35 +255,26 @@ fun IosMenuHeader(text: String) {
 }
 
 /**
- * A pushed page in the manner of iOS 26 Settings: a glass back button, a large title that moves
- * into the bar once scrolled away, and the content on the grouped background.
+ * A pushed page in the manner of iOS 26 Settings: a glass back button and the title in the bar
+ * (no large title: its move into the bar jumped), the content on the grouped background. The bar
+ * takes the background and a hairline once the content scrolls under it.
  */
 @Composable
 fun IosPage(
     title: String, back: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null,
-    largeTitle: Boolean = true, content: LazyListScope.() -> Unit,
+    showTitle: Boolean = true, content: LazyListScope.() -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val c = LocalIos.current
     val list = rememberLazyListState()
-    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 80 } }
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 1 || (list.firstVisibleItemIndex == 1 && list.firstVisibleItemScrollOffset > 0) } }
     Box(Modifier.fillMaxSize().background(c.groupedBackground)) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = list,
             contentPadding = PaddingValues(bottom = 40.dp),
         ) {
-            item { Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).height(60.dp)) }
-            if (largeTitle) item {
-                Text(
-                    title,
-                    Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
-                    fontSize = 34.sp,
-                    lineHeight = 41.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = c.label,
-                )
-            }
+            item { Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).height(52.dp)) }
             content()
         }
         // The bar: the content scrolls under it.
@@ -300,7 +291,7 @@ fun IosPage(
         ) {
             GlassButton(Glyphs.chevronLeft, back, onBack, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
             action?.let { Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)) { it() } }
-            if (scrolled) {
+            if (showTitle) {
                 Text(
                     title,
                     Modifier.align(Alignment.Center).padding(horizontal = 72.dp),
@@ -325,13 +316,13 @@ fun LazyListScope.group(
     item {
         val c = LocalIos.current
         var explain by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-        Column(Modifier.padding(top = if (header == null) 20.dp else 24.dp)) {
+        Column(Modifier.padding(top = if (header == null) 16.dp else 20.dp)) {
             header?.let {
                 androidx.compose.foundation.layout.Row(
                     Modifier.padding(start = 36.dp, end = 24.dp, bottom = if (info != null) 2.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(it, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
+                    Text(it, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
                     // What used to be a paragraph under the group: one tap away.
                     if (info != null) {
                         Box(
@@ -349,7 +340,7 @@ fun LazyListScope.group(
             if (explain && info != null) InfoSheet(header ?: "", info) { explain = false }
             val tops = remember { IntArray(32) }
             var count by remember { mutableIntStateOf(0) }
-            val inset = if (icons) 62.dp else 20.dp
+            val inset = if (icons) 54.dp else 16.dp
             Layout(
                 content = { GroupScope.rows() },
                 modifier = Modifier
@@ -396,10 +387,10 @@ object GroupScope
 @Composable
 fun IconTile(glyph: ImageVector, color: Color) {
     Box(
-        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(color),
+        Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)).background(color),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(glyph, null, Modifier.size(19.dp), tint = Color.White)
+        Icon(glyph, null, Modifier.size(16.dp), tint = Color.White)
     }
 }
 
@@ -425,24 +416,24 @@ fun GroupScope.Row(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 44.dp)
                 .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             glyph?.let {
                 IconTile(it, tile)
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 17.sp, lineHeight = 22.sp, color = titleColor ?: c.label)
+                Text(title, fontSize = 15.sp, lineHeight = 20.sp, color = titleColor ?: c.label)
                 subtitle?.let {
-                    Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = subtitleColor ?: c.secondaryLabel)
+                    Text(it, fontSize = 13.sp, lineHeight = 17.sp, color = subtitleColor ?: c.secondaryLabel)
                 }
             }
             value?.let {
                 Spacer(Modifier.width(8.dp))
-                Text(it, fontSize = 17.sp, color = c.secondaryLabel, textAlign = TextAlign.End)
+                Text(it, fontSize = 15.sp, color = c.secondaryLabel, textAlign = TextAlign.End)
             }
             trailing?.let {
                 Spacer(Modifier.width(8.dp))
@@ -481,7 +472,7 @@ fun GroupScope.ActionRow(title: String, onClick: () -> Unit, glyph: ImageVector?
                 .clip(RoundedCornerShape(14.dp))
                 .background(tint.copy(alpha = 0.13f))
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 13.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -489,7 +480,7 @@ fun GroupScope.ActionRow(title: String, onClick: () -> Unit, glyph: ImageVector?
                 Icon(it, null, Modifier.size(18.dp), tint = tint)
                 Spacer(Modifier.width(8.dp))
             }
-            Text(title, color = tint, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(title, color = tint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
     }
 }
@@ -499,10 +490,10 @@ fun GroupScope.ActionRow(title: String, onClick: () -> Unit, glyph: ImageVector?
 fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = LocalIos.current
     val track by animateColorAsState(if (checked) c.green else c.track, label = "track")
-    val x by animateDpAsState(if (checked) 22.dp else 2.dp, label = "thumb")
+    val x by animateDpAsState(if (checked) 20.dp else 2.dp, label = "thumb")
     Box(
         Modifier
-            .size(width = 51.dp, height = 31.dp)
+            .size(width = 47.dp, height = 28.dp)
             .clip(CircleShape)
             .background(track)
             .clickable(
@@ -514,7 +505,7 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
         Box(
             Modifier
                 .offset(x = x, y = 2.dp)
-                .size(27.dp)
+                .size(24.dp)
                 .shadow(3.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.White),

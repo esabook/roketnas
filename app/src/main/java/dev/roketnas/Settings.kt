@@ -356,7 +356,7 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
             ?.let { "Versi ${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } ?: ""
     }
-    IosPage("Tentang", back = "Pengaturan", onBack = onBack, largeTitle = false) {
+    IosPage("Tentang", back = "Pengaturan", onBack = onBack, showTitle = false) {
         item {
             Column(
                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
