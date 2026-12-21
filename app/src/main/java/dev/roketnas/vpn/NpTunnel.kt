@@ -36,9 +36,9 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         private const val TAG = "NpTunnel"
         const val MTU = 1500
         private const val POLL_MS = 500L
-        /** With no Roketnas screen in front: the per-app list (JNA, a few hundred objects) every
-         * this many turns; the snapshot (STATUS, field log, busy ping) still every turn. */
-        private const val HIDDEN_APPS_EVERY = 10L
+        // With no Roketnas screen in front the per-app list (JNA, a few hundred objects) is
+        // taken only as often as the notification shows it; the snapshot (STATUS, field log,
+        // busy ping) still every turn.
 
         /** A Roketnas screen is resumed (MainActivity sets it): the indicators want fresh numbers. */
         @Volatile
@@ -267,7 +267,8 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
                 var died = false
                 var seconds = emptyList<Second>()
                 turn++
-                val apps = watched || turn % HIDDEN_APPS_EVERY == 0L
+                // Unwatched, the per-app list follows as often as the notification shows it.
+                val apps = watched || turn % (dev.roketnas.AppSettings.noticeEvery.value * 2L).coerceAtLeast(1L) == 0L
                 withEngine {
                     _stats.value = it.snapshot()
                     if (apps) _apps.value = it.apps()

@@ -36,6 +36,7 @@ internal class Notice(private val ctx: Context) {
     private var firstKey: List<String>? = null
     private var firstBitmap: Bitmap? = null
     private var foldedBitmap: Bitmap? = null
+    private var shownFolded: List<Any>? = null
     private var waitingKey: List<String>? = null
     private var waitingBitmap: Bitmap? = null
     private val icons = HashMap<String, Bitmap?>()
@@ -65,40 +66,53 @@ internal class Notice(private val ctx: Context) {
         // Utama apps moving something now first, then the rest by name.
         val busy = apps.filter { (rates[it.uid] ?: 0L) > 0 }.mapNotNull { nameOf(it.uid) }.toSet()
         val first = policy.utama.sortedWith(compareBy<String> { it !in busy }.thenBy { it })
-        val ping = BusyPing.meter.value.busyMs ?: NpTunnel.stats.value.busyPingMs.toInt().takeIf { it > 0 }
+        val measured = BusyPing.meter.value.busyMs ?: NpTunnel.stats.value.busyPingMs.toInt().takeIf { it > 0 }
 
+        AppSettings.load(ctx)
+        val showIcons = AppSettings.noticeIcons.value
+        val ping = measured.takeIf { AppSettings.noticePing.value }
         val title = when (state) {
-            State.ON -> "Aktif" + (ping?.let { " · ping $it ms" } ?: "")
+            State.ON -> "Aktif · " + when (NpTunnel.stats.value.link) {
+                uniffi.np_core.LinkState.IDLE -> "jaringan sepi"
+                uniffi.np_core.LinkState.ACTIVE -> "lancar"
+                uniffi.np_core.LinkState.CONGESTED -> "jaringan padat"
+            }
             State.PAUSED -> "Dijeda"
             State.CALL -> "Dijeda selama panggilan"
         }
         val text = when (state) {
-            State.ON -> if (held.isEmpty()) "Semua lancar" else "${held.size} aplikasi mengantri"
+            State.ON -> listOfNotNull(
+                if (held.isEmpty()) "Tidak ada yang mengantri" else "${held.size} mengantri",
+                ping?.let { "ping sibuk $it ms" },
+            ).joinToString(" · ")
             State.PAUSED -> "Lalu lintas berjalan tanpa diatur. Ketuk Lanjutkan untuk menyalakan lagi."
             State.CALL -> "Menyala lagi setelah panggilan selesai."
         }
-        val key = listOf(state, title, text, first, held)
+        val key = listOf(state, title, text, first, held, policy.latar, showIcons)
         if (!force && key == shown) return null
         shown = key
 
         val folded = held.ifEmpty { first }
-        if (first != firstKey || held != waitingKey) foldedBitmap = stack(folded, grey = held.isNotEmpty(), max = FOLDED_MAX)
+        val foldedKey = listOf(held.isNotEmpty(), folded)
+        if (foldedKey != shownFolded) { shownFolded = foldedKey; foldedBitmap = stack(folded, grey = held.isNotEmpty(), max = FOLDED_MAX) }
         if (first != firstKey) { firstKey = first; firstBitmap = stack(first, grey = false) }
-        if (held != waitingKey) { waitingKey = held; waitingBitmap = stack(held, grey = true) }
+        // The lower row: the apps waiting, or else (none waiting) the Latar apps, as on the home screen.
+        val lower = held.ifEmpty { policy.latar.sorted() }
+        if (lower != waitingKey) { waitingKey = lower; waitingBitmap = stack(lower, grey = true) }
 
         val small = RemoteViews(ctx.packageName, R.layout.notice_small).apply {
             setTextViewText(R.id.title, title)
             setTextViewText(R.id.text, text)
             // Folded: the waiting apps when there are any, otherwise those that go first.
-            val b = foldedBitmap.takeIf { state == State.ON }
+            val b = foldedBitmap.takeIf { state == State.ON && showIcons }
             if (b != null) setImageViewBitmap(R.id.stack, b) else setViewVisibility(R.id.stack, android.view.View.GONE)
         }
         val big = RemoteViews(ctx.packageName, R.layout.notice_big).apply {
             setTextViewText(R.id.title, title)
             setTextViewText(R.id.text, text)
             setTextViewText(R.id.first_label, "Didahulukan")
-            setTextViewText(R.id.waiting_label, "Mengantri")
-            val on = state == State.ON
+            setTextViewText(R.id.waiting_label, if (held.isEmpty()) "Latar" else "Mengantri")
+            val on = state == State.ON && showIcons
             val f = firstBitmap
             if (on && f != null) setImageViewBitmap(R.id.first, f) else setViewVisibility(R.id.first_row, android.view.View.GONE)
             val w = waitingBitmap
@@ -201,8 +215,5 @@ internal class Notice(private val ctx: Context) {
         private const val MAX = 7
         private const val FOLDED_MAX = 4
         private const val ICON_PX = 96
-
-        /** How often the shown notification follows the engine while the tunnel runs. */
-        const val EVERY_MS = 5_000L
     }
 }

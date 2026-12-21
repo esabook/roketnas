@@ -100,7 +100,7 @@ class PriorityVpnService : VpnService() {
         override fun run() {
             if (!_active.value) return
             notice?.build(noticeState())?.let { notice?.post(it) }
-            main.postDelayed(this, Notice.EVERY_MS)
+            main.postDelayed(this, AppSettings.noticeEvery.value * 1000L)
         }
     }
 
@@ -135,7 +135,12 @@ class PriorityVpnService : VpnService() {
                 goForeground()
                 if (!_pausedForCall.value && !startTunnel()) exit()
             }
-            ACTION_SETTINGS -> if (_active.value) followCalls()
+            ACTION_SETTINGS -> if (_active.value) {
+                followCalls()
+                notice?.build(noticeState(), force = true)?.let { notice?.post(it) }
+                main.removeCallbacks(refresh)
+                main.postDelayed(refresh, AppSettings.noticeEvery.value * 1000L)
+            }
         }
         return START_NOT_STICKY
     }
@@ -278,7 +283,7 @@ class PriorityVpnService : VpnService() {
             startForeground(NOTIFICATION_ID, n)
         }
         main.removeCallbacks(refresh)
-        main.postDelayed(refresh, Notice.EVERY_MS)
+        main.postDelayed(refresh, AppSettings.noticeEvery.value * 1000L)
     }
 
     // ---- the network under the tunnel ----

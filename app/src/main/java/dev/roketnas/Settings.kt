@@ -114,6 +114,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         if (granted) AppSettings.setPauseOnCall(ctx, true)
     }
 
+    val cardActive by AppSettings.cardActive.collectAsStateWithLifecycle()
     IosPage("Pengaturan", back = "Roketnas", onBack = onBack) {
         group(
             header = "Prioritas Komunikasi",
@@ -145,7 +146,10 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         }
         group(
             header = "Aplikasi",
-            info = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.",
+            info = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.\n\n" +
+                "Angka di kotak layar utama (misalnya 5 didahulukan, 5 di Latar) adalah jumlah aplikasi yang " +
+                "Anda pasang di Utama dan Latar; ubah lewat Prioritas aplikasi. Dengan Hitung yang aktif saja, " +
+                "kotak hanya menghitung dan menampilkan aplikasi yang sedang memakai internet.",
         ) {
             Row(
                 "Prioritas aplikasi", Glyphs.star, c.orange, chevron = true,
@@ -161,6 +165,12 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 }
             }
             ToggleRow("Mode ketat", policy.strict, { Policy.setStrict(ctx, it) }, Glyphs.shield, c.red)
+            ToggleRow(
+                "Hitung yang aktif saja", cardActive, { AppSettings.setCardActive(ctx, it) }, Glyphs.chart, c.teal,
+            )
+        }
+        group(header = "Tampilan") {
+            Row("Notifikasi", Glyphs.bell, c.red, chevron = true, onClick = { open(Page.NOTICE) })
         }
         group(
             header = "Tetap menyala",
@@ -268,6 +278,54 @@ internal fun LogsPage(onBack: () -> Unit) {
             dismissButton = { androidx.compose.material3.TextButton({ askClear = false }) { Text("Batal", color = c.blue) } },
             containerColor = c.cell,
         )
+    }
+}
+
+/** What the status notification shows, and how often it follows the engine. */
+@Composable
+internal fun NoticePage(onBack: () -> Unit) {
+    val ctx = LocalContext()
+    val c = LocalIos.current
+    LaunchedEffect(Unit) { AppSettings.load(ctx) }
+    val ping by AppSettings.noticePing.collectAsStateWithLifecycle()
+    val icons by AppSettings.noticeIcons.collectAsStateWithLifecycle()
+    val every by AppSettings.noticeEvery.collectAsStateWithLifecycle()
+    IosPage("Notifikasi", back = "Pengaturan", onBack = onBack) {
+        group(
+            header = "Isi notifikasi",
+            info = "Notifikasi tampil selama Roketnas menyala. Ikon di baris Didahulukan adalah aplikasi " +
+                "Utama, yang sedang memakai internet lebih dulu; baris Mengantri berisi aplikasi yang sedang " +
+                "ditahan agar yang Utama lancar. Ping adalah waktu tunggu saat jaringan sibuk.",
+        ) {
+            ToggleRow("Tampilkan ping", ping, { AppSettings.setNotice(ctx, ping = it) }, Glyphs.chart, c.teal)
+            ToggleRow("Tampilkan ikon aplikasi", icons, { AppSettings.setNotice(ctx, icons = it) }, Glyphs.star, c.orange)
+        }
+        group(
+            header = "Perbarui tiap",
+            info = "Seberapa sering notifikasi mengikuti keadaan jaringan. Makin jarang, makin hemat baterai. " +
+                "Notifikasi hanya diganti bila isinya berubah.",
+            icons = false,
+        ) {
+            Block {
+                val choices = AppSettings.NOTICE_EVERY_CHOICES
+                dev.roketnas.ui.Segmented(
+                    choices.map { "$it dtk" }, choices.indexOf(every).coerceAtLeast(0),
+                    { AppSettings.setNotice(ctx, every = choices[it]) },
+                    Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        group {
+            Row("Pengaturan sistem", Glyphs.gear, c.gray, chevron = true, onClick = {
+                runCatching {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, Notice.CHANNEL),
+                    )
+                }
+            })
+        }
     }
 }
 

@@ -89,14 +89,17 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
     val c = LocalIos.current
     val rates by NpTunnel.rates.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     var info by remember { mutableStateOf(false) }
+    val onlyActive by AppSettings.cardActive.collectAsStateWithLifecycle()
+    // With "Hitung yang aktif saja": only the apps moving something now.
+    val moving = { pkgs: Set<String> -> if (onlyActive) pkgs.filterTo(HashSet()) { (rates[Icons.uid(ctx, it)] ?: 0L) > 0 } else pkgs }
     // The app on screen goes first when it was lifted to Utama; one lifted out of Latar is no
     // longer waiting.
     val up = lifted?.takeIf { it.second == Tier.UTAMA }?.first
-    val top = remember(policy, up, rates) {
-        val busy = byTraffic(ctx, policy.utama - setOfNotNull(up), rates)
+    val top = remember(policy, up, rates, onlyActive) {
+        val busy = byTraffic(ctx, moving(policy.utama - setOfNotNull(up)), rates)
         listOfNotNull(up) + busy
     }
-    val bottom = remember(policy, lifted, rates) { byTraffic(ctx, policy.latar - setOfNotNull(lifted?.first), rates) }
+    val bottom = remember(policy, lifted, rates, onlyActive) { byTraffic(ctx, moving(policy.latar - setOfNotNull(lifted?.first)), rates) }
     val lower = c.track.copy(alpha = 0.2f)
 
     Box(
@@ -107,10 +110,10 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
             .clickable(role = Role.Button, onClickLabel = "Buka prioritas aplikasi", onClick = openApps),
     ) {
         Column {
-            Half(top.size, "didahulukan", top, grey = false, raised = up, ring = c.cell)
+            Half(top.size, if (onlyActive) "didahulukan, aktif" else "didahulukan", top, grey = false, raised = up, ring = c.cell)
             Wave(link)
             Box(Modifier.fillMaxWidth().background(lower)) {
-                Half(bottom.size, "di Latar", bottom, grey = true, raised = null, ring = lower.compositeOver(c.cell))
+                Half(bottom.size, if (onlyActive) "di Latar, aktif" else "di Latar", bottom, grey = true, raised = null, ring = lower.compositeOver(c.cell))
             }
         }
         Box(
