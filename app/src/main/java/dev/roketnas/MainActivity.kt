@@ -190,7 +190,9 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(36.dp))
-            PowerButton(on = on, paused = paused, starting = active && !running) {
+            ProfilePicker(onManage = { open(Page.PROFILES) })
+            Spacer(Modifier.height(20.dp))
+            EngineButton(on = on, paused = paused, starting = active && !running) {
                 if (on) {
                     onStop()
                 } else {
@@ -198,25 +200,13 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
                     onStart()
                 }
             }
-            Spacer(Modifier.height(28.dp))
-            Text("Prioritas Komunikasi", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.label)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                when {
-                    forCall -> "Dijeda selama panggilan"
-                    byUser -> "Dijeda"
-                    running -> "Aktif"
-                    active -> "Menyalakan…"
-                    else -> "Mati"
-                },
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = when {
-                    paused -> c.orange
-                    running -> c.green
-                    else -> c.secondaryLabel
-                },
-            )
+            if (paused) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (forCall) "Dijeda selama panggilan" else "Dijeda",
+                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.orange,
+                )
+            }
             if (byUser && !forCall) {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -252,8 +242,10 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
                 Text(it, fontSize = 15.sp, color = c.red, textAlign = TextAlign.Center)
             }
             if (running && !paused) {
-                Spacer(Modifier.height(12.dp))
-                PingTiles(stats)
+                if (stats.targetDown > 0uL) {
+                    Spacer(Modifier.height(12.dp))
+                    Tile("Batas unduh sekarang", kbit(stats.targetDown), Modifier.fillMaxWidth())
+                }
                 HeldCard()
             }
             Spacer(Modifier.height(24.dp))
@@ -271,63 +263,6 @@ private fun AppIcon() {
     ) {
         // The foreground is drawn for a 108 dp canvas with its art inside the middle 66 dp.
         Image(painterResource(R.drawable.ic_launcher_fg), null, Modifier.requiredSize(36.dp * 108 / 66))
-    }
-}
-
-/** The one switch: a large round button, green while on. */
-@Composable
-private fun PowerButton(on: Boolean, paused: Boolean, starting: Boolean, onClick: () -> Unit) {
-    val c = LocalIos.current
-    val fill by animateColorAsState(
-        when {
-            paused -> c.orange
-            starting -> c.blue
-            on -> c.green
-            else -> c.cell
-        },
-        label = "power",
-    )
-    val glyph = if (on || paused) Color.White else c.secondaryLabel
-    Box(
-        Modifier
-            .size(188.dp)
-            .shadow(if (on) 24.dp else 10.dp, CircleShape, ambientColor = fill, spotColor = fill)
-            .clip(CircleShape)
-            .background(fill)
-            .then(if (on || paused) Modifier else Modifier.border(1.dp, c.separator, CircleShape))
-            .clickable(role = Role.Button, onClickLabel = if (on) "Matikan" else "Nyalakan", onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Glyphs.power, null, Modifier.size(64.dp), tint = glyph)
-            Spacer(Modifier.height(6.dp))
-            Text(if (on) "Matikan" else "Nyalakan", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = glyph)
-        }
-    }
-}
-
-/**
- * The proof (RISET §4 Usable no. 4): the ping a chat or game packet waits now while something
- * downloads, beside the quiet link's ([BusyPing]), and the download limit.
- */
-@Composable
-private fun PingTiles(s: Snapshot) {
-    val meter by BusyPing.meter.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Tile("Ping saat sibuk", meter.busyMs?.let(::ms) ?: "—", Modifier.weight(1f))
-        Tile("Saat sepi", meter.idleMs?.let(::ms) ?: "—", Modifier.weight(1f))
-    }
-    if (meter.busyMs == null) {
-        Text(
-            "Ping saat sibuk terukur saat ada unduhan.",
-            Modifier.padding(top = 8.dp),
-            fontSize = 13.sp,
-            color = LocalIos.current.secondaryLabel,
-        )
-    }
-    if (s.targetDown > 0uL) {
-        Spacer(Modifier.height(12.dp))
-        Tile("Batas unduh sekarang", kbit(s.targetDown), Modifier.fillMaxWidth())
     }
 }
 

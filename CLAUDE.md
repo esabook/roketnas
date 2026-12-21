@@ -91,6 +91,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M6 profil (lanjutan): "Saran Roketnas" tampil "Default" (tanpa tombol); prioritas yang beda dari profil = "Custom"
   (baris sendiri di halaman Profil), disimpan lewat tombol simpan di toolbar halaman Profil saja (menu: ke profil
   asal / profil baru). Penjelasan tingkat jadi footer di bawah baris Profil (lembar "Arti tanda" dibuang).
+- M6 layar utama (2026-12-21): judul = pemilih profil (menu + "Kelola profil"); tombol daya + ubin ping digabung jadi
+  tombol ala engine start/stop (`Engine.kt`) dengan gauge ping saat sibuk 270° (0–10+ dtk, skala log, tanda putih =
+  ping saat sepi); teks Aktif/Mati dibuang (lampu: hijau nyala, oranye jeda, biru menyalakan).
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
