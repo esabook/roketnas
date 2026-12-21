@@ -81,6 +81,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M5 (2026-12-21, sore): jendela awal flow yang di-pace ditahan `write_budget` (Linux tidak mem-pace 10 segmen
   pertama); ramp unggah turun ke laju lolos bila link menahan (laju < 92% ramp dan antrean socket ≥ 40 ms).
   Emulator unggah p90: EDGE 571 → 421 ms, 3G 146 → 132, 256 338 → 278 (laju 256 128 → 113 kbit).
+- M6 (2026-12-21, malam): Profil (`Profiles.kt`, `ProfilesUi.kt`): "Saran Roketnas" (dari `TierSuggestions`, tidak
+  bisa diubah, bawaan) + profil pengguna, maks 7; beda dari profil = "diubah" (banding set aplikasi terpasang);
+  simpan ke profil / profil baru / kembalikan. Semua lembar lewat `IosSheet`; blur bar bertahap 32 dp. Diuji di HP.
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
