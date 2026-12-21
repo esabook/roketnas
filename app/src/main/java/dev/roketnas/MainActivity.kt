@@ -265,8 +265,8 @@ private fun AppIcon() {
         Modifier.size(32.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // The foreground is drawn for a 108 dp canvas with its art inside the middle 66 dp.
-        Image(painterResource(R.drawable.ic_launcher_fg), null, Modifier.requiredSize(32.dp * 108 / 66))
+        // The foreground is drawn for a 108 dp canvas, the rocket about 58 dp of it (tools/icon/build.py).
+        Image(painterResource(R.drawable.ic_launcher_fg), null, Modifier.requiredSize(36.dp * 108 / 58))
     }
 }
 

@@ -114,6 +114,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   ikon per peringatan, tombol daya terkesan sakelar). Menu ringkas (`IosMenuItem`: ikon di kiri, radio/kotak centang di
   kanan, `MenuChoice.Radio|Check`); Prioritas aplikasi: "Kelompokkan menurut prioritas" (Utama/Biasa/Mengalah/Blokir, prefs
   `kelompok_prioritas`) di samping pisahkan aplikasi sistem. Diuji di HP.
+- Ikon (2026-12-21): dari coretan pemilik (`tools/icon/launcher.svg`, `statusbar.svg`); `tools/icon/build.py` menulis
+  `ic_launcher_fg/bg/mono.xml` dan `ic_stat.xml` (gradasi, kilau dan rim light badan, kulit nanas, jendela kaca, bayangan;
+  latar langit malam). Ubah ikon: edit `build.py`, jalankan, jangan sunting XML-nya. Diuji di HP.
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.

@@ -54,3 +54,8 @@ debug dipasang lagi di akhir.
 - `--save`: run yang lulus menjadi baseline.
 
 Elemen yang tidak muncul di macrobenchmark: tangkapan layarnya disalin ke `.temp/uitest/`.
+
+## Ikon (`icon/`)
+
+`python3 tools/icon/build.py [--preview DIR]`: ikon launcher (adaptif: foreground, latar, monokrom) dan ikon status bar
+dari coretan `icon/launcher.svg` dan `icon/statusbar.svg`. XML di `app/src/main/res/drawable/` hasil skrip ini.
