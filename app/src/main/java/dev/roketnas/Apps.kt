@@ -38,7 +38,8 @@ object Apps {
                     label = pm.getApplicationLabel(info).toString(),
                     uid = info.uid,
                     system = info.flags and ApplicationInfo.FLAG_SYSTEM != 0,
-                    icon = runCatching { pm.getApplicationIcon(info).toBitmap(ICON_PX).asImageBitmap() }.getOrNull(),
+                    // Uploaded to the GPU now (off the main thread), not in the first frame that scrolls it in.
+                    icon = runCatching { pm.getApplicationIcon(info).toBitmap(ICON_PX).also { it.prepareToDraw() }.asImageBitmap() }.getOrNull(),
                 )
             }
             .sortedBy { it.label.lowercase() }

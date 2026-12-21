@@ -1,5 +1,17 @@
 package dev.roketnas.ui
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxHeight
 
 import androidx.compose.ui.platform.LocalDensity
@@ -362,7 +374,10 @@ fun IosPage(
                                 30.dp.toPx(), 30.dp.toPx(), androidx.compose.ui.graphics.TileMode.Decal,
                             )
                             frosted.alpha = f
-                            frosted.record(size = page.size) { drawLayer(page) }
+                            // Only the strip under the bar, and a blur's reach below it (Decal fades
+                            // the layer's edge): the whole page blurred each frame cost the GPU on scroll.
+                            val strip = (size.height + 60.dp.toPx()).toInt().coerceAtMost(page.size.height)
+                            frosted.record(size = androidx.compose.ui.unit.IntSize(page.size.width, strip)) { drawLayer(page) }
                             clipRect { drawLayer(frosted) }
                             drawRect(c.groupedBackground.copy(alpha = 0.8f * f))
                         } else {
@@ -617,35 +632,134 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+/** The sheets open now, bottom to top; drawn by [SheetLayers] over the page, in the activity's window. */
+class SheetHost {
+    internal val sheets = androidx.compose.runtime.mutableStateListOf<SheetEntry>()
+}
+
+internal class SheetEntry {
+    var card: (@Composable () -> Unit)? by mutableStateOf(null)
+    var title by mutableStateOf("")
+    var onDismiss: () -> Unit by mutableStateOf({})
+    var onShown: () -> Unit by mutableStateOf({})
+}
+
+val LocalSheetHost = androidx.compose.runtime.staticCompositionLocalOf<SheetHost?> { null }
+
 /**
- * The one bottom sheet: a title over grouped rows, fully open, on the grouped background. Every
- * sheet goes through here so they all look the same. Keep its open flag in a plain `remember`
- * (not saveable): leaving the page then drops the sheet, it does not come back on return.
+ * Every [IosSheet] under it can open; their layers go where [SheetLayers] is placed (over the
+ * pages, under the toasts).
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun ProvideSheetHost(content: @Composable () -> Unit) {
+    val host = remember { SheetHost() }
+    CompositionLocalProvider(LocalSheetHost provides host, content = content)
+}
+
+/** The open sheets, each over a dimmed page. */
+@Composable
+fun SheetLayers() {
+    val host = LocalSheetHost.current ?: return
+    for (e in host.sheets) androidx.compose.runtime.key(e) { SheetLayer(e) }
+}
+
+/**
+ * One sheet: it rises from below over a dimming page, and goes with a tap outside, Back, or a
+ * pull down (on its bar, or on its list once that is at the top). Drawn in the activity's window:
+ * ModalBottomSheet made a window per opening, and that window's first frame took ~50 ms (a
+ * visible hitch each time a sheet opened).
+ */
+@Composable
+private fun SheetLayer(e: SheetEntry) {
+    val density = LocalDensity.current
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
+    val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var height by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        shown.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        e.onShown()
+    }
+    BackHandler { e.onDismiss() }
+    val far = with(density) { 120.dp.toPx() }
+    fun settle(velocity: Float) {
+        scope.launch {
+            if (pull.value > far || (velocity > 1500f && pull.value > 0f)) e.onDismiss()
+            else pull.animateTo(0f)
+        }
+    }
+    // A pull down past the list's top moves the card; scrolling back up takes the pull first.
+    val nested = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                if (available.y < 0 && pull.value > 0f) {
+                    val used = maxOf(available.y, -pull.value)
+                    scope.launch { pull.snapTo(pull.value + used) }
+                    return Offset(0f, used)
+                }
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                if (available.y > 0 && source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
+                    scope.launch { pull.snapTo(pull.value + available.y) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (pull.value > 0f) { settle(available.y); return available }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            // Read in the draw phase: the fade redraws, it does not recompose.
+            .drawBehind { drawRect(Color.Black.copy(alpha = 0.32f * shown.value)) }
+            .pointerInput(Unit) { detectTapGestures { e.onDismiss() } },
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 40.dp)
+                .onSizeChanged { height = it.height }
+                .graphicsLayer {
+                    translationY = (1f - shown.value) * (height + 48.dp.toPx()) + pull.value
+                }
+                .semantics { paneTitle = e.title; isTraversalGroup = true }
+                // Taps on the card stay on it.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .draggable(
+                    androidx.compose.foundation.gestures.rememberDraggableState { d -> scope.launch { pull.snapTo(maxOf(0f, pull.value + d)) } },
+                    androidx.compose.foundation.gestures.Orientation.Vertical,
+                    onDragStopped = { v -> settle(v) },
+                )
+                .nestedScroll(nested),
+        ) { e.card?.invoke() }
+    }
+}
+
+/**
+ * The one bottom sheet: a title over grouped rows, on the grouped background, a card floating
+ * 16 dp from the screen's edges. Every sheet goes through here so they all look the same. Keep
+ * its open flag in a plain `remember` (not saveable): leaving the page then drops the sheet, it
+ * does not come back on return. Needs [ProvideSheetHost] and [SheetLayers] above it.
+ */
 @Composable
 fun IosSheet(
     title: String, onDismiss: () -> Unit, cancel: String? = null, done: String? = null, doneEnabled: Boolean = true,
     onDone: () -> Unit = {}, onShown: () -> Unit = {}, content: LazyListScope.() -> Unit,
 ) {
+    val host = LocalSheetHost.current ?: error("IosSheet needs ProvideSheetHost")
     val c = LocalIos.current
-    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // Once it is fully up (a field focused before then raised the keyboard mid-animation, and the
-    // sheet crawled up behind it).
-    androidx.compose.runtime.LaunchedEffect(state.currentValue) {
-        if (state.currentValue == androidx.compose.material3.SheetValue.Expanded) onShown()
-    }
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = state,
-        // A floating card, 16 dp from the screen's edges with the dimmed page showing round it:
-        // the sheet itself is clear, no handle (a form sheet closes by its buttons, any other by
-        // its round close button, a swipe or a tap outside).
-        dragHandle = null,
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(0.dp),
-    ) {
+    val entry = remember { SheetEntry() }
+    // Written before the host reads them (the entry is new to it, or read after this page).
+    entry.title = title
+    entry.onDismiss = onDismiss
+    entry.onShown = onShown
+    entry.card = {
       val form = cancel != null || done != null
       Column(
           Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth()
@@ -696,6 +810,10 @@ fun IosSheet(
             item { Spacer(Modifier.height(20.dp)) }
         }
       }
+    }
+    androidx.compose.runtime.DisposableEffect(entry) {
+        host.sheets.add(entry)
+        onDispose { host.sheets.remove(entry) }
     }
 }
 

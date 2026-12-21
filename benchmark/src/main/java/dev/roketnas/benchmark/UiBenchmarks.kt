@@ -1,5 +1,6 @@
 package dev.roketnas.benchmark
 
+import android.content.Intent
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.MacrobenchmarkScope
@@ -12,8 +13,6 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
 import java.util.regex.Pattern
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +64,9 @@ class UiBenchmarks {
     fun sheetOpenClose() = frames(setup = { find(By.desc(INFO)) }) {
         repeat(3) {
             find(By.desc(INFO)).click()
+            find(By.desc("Tutup"))
+            // The sheet rises (300 ms) by moving its layer: the button's place is known once it is up.
+            Thread.sleep(450)
             find(By.desc("Tutup")).click()
             device.wait(Until.gone(By.desc("Tutup")), WAIT)
         }
@@ -73,10 +75,9 @@ class UiBenchmarks {
     /** Waits for it (the VPN may still be starting): a missing one fails, not a silent skip. */
     private fun MacrobenchmarkScope.find(by: BySelector, ms: Long = 15_000): UiObject2 =
         device.wait(Until.findObject(by), ms) ?: run {
-            // What was on screen instead, next to the results (tools/uitest.py pulls the folder).
-            val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
-            val name = "missing-${System.currentTimeMillis()}.png"
-            if (dir != null) device.takeScreenshot(File(dir, name).also { it.parentFile?.mkdirs() })
+            // What was on screen instead (shell writes /data/local/tmp; tools/uitest.py pulls it).
+            val name = "roketnas-missing-${System.currentTimeMillis()}.png"
+            device.executeShellCommand("screencap -p /data/local/tmp/$name")
             error("not on screen: $by (layar: $name)")
         }
 
@@ -95,7 +96,8 @@ class UiBenchmarks {
             compilationMode = CompilationMode.DEFAULT, startupMode = StartupMode.WARM,
             setupBlock = {
                 pressHome()
-                startActivityAndWait()
+                // A new task: otherwise the page the phone was left on comes back (saved state).
+                startActivityAndWait { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) }
                 vpnOn()
                 setup()
             },

@@ -53,7 +53,7 @@ debug dipasang lagi di akhir.
   emulator yang sama.
 - `--save`: run yang lulus menjadi baseline.
 
-Elemen yang tidak muncul di macrobenchmark: tangkapan layarnya disalin ke `.temp/uitest/`.
+Elemen yang tidak muncul di macrobenchmark: tangkapan layarnya (lewat `/data/local/tmp`) disalin ke `.temp/uitest/`.
 
 ## Ikon (`icon/`)
 

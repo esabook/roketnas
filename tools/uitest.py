@@ -29,6 +29,7 @@ APK = {
     "bench_app": "app/build/outputs/apk/benchmark/app-benchmark.apk",
     "bench": "benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk",
 }
+BENCHES = ["startup", "homeIdle", "settingsScroll", "appsScroll", "sheetOpenClose"]
 BENCH_OUT = "/sdcard/Android/media/dev.roketnas.benchmark/additional_test_output"
 RUNNER = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -50,6 +51,11 @@ print("perangkat:", args.serial)
 
 def adb(*cmd, check=True):
     r = subprocess.run(["adb", "-s", args.serial, *cmd], capture_output=True, text=True)
+    if r.returncode != 0 and "not found" in (r.stderr + r.stdout) and cmd[0] != "wait-for-device":
+        # USB blinked (it happens on long runs): wait for the phone, then once more.
+        print("HP terputus, menunggu tersambung lagi ...")
+        subprocess.run(["adb", "-s", args.serial, "wait-for-device"], timeout=120, check=False)
+        r = subprocess.run(["adb", "-s", args.serial, *cmd], capture_output=True, text=True)
     if check and r.returncode != 0:
         sys.exit(f"adb {' '.join(cmd)}: {r.stderr.strip() or r.stdout.strip()}")
     return r.stdout
@@ -128,26 +134,38 @@ try:
         sh(f"rm -rf {BENCH_OUT}", check=False)
         print("macrobenchmark ... (beberapa menit; jangan sentuh HP)")
         emu = "-e androidx.benchmark.suppressErrors EMULATOR " if EMU else ""
-        ok, _ = instrument(f"{PKG}.benchmark", f"{PKG}.benchmark.UiBenchmarks", f"{emu}-e additionalTestOutputDir {BENCH_OUT}")
-        if not ok:
-            failed.append("macrobenchmark gagal")
-        with tempfile.TemporaryDirectory() as d:
-            adb("pull", BENCH_OUT, d, check=False)
-            times_now = {}
-            for f in glob.glob(os.path.join(d, "**", "*benchmarkData.json"), recursive=True):
-                for b in json.load(open(f)).get("benchmarks", []):
-                    for group in ("metrics", "sampledMetrics"):
-                        for m, v in b.get(group, {}).items():
-                            for stat in ("median", "P50", "P90", "P99"):
-                                if stat in v:
-                                    times_now[f"{b['name']} {m} {stat}"] = round(v[stat], 2)
-            shots = glob.glob(os.path.join(d, "**", "missing-*.png"), recursive=True)
-            if shots:
-                keep = os.path.join(ROOT, ".temp", "uitest")
-                os.makedirs(keep, exist_ok=True)
-                for f in shots:
-                    os.replace(f, os.path.join(keep, os.path.basename(f)))
-                print(f"layar saat elemen tidak ada: {keep}")
+        times_now = {}
+        # One test per run, its results pulled right away (each run rewrites the JSON): a USB
+        # blink then costs one test, which runs once more, not the whole set.
+        for test in BENCHES:
+            for attempt in (1, 2):
+                print(f"  {test}" + (" (ulang)" if attempt == 2 else ""))
+                ok, out = instrument(f"{PKG}.benchmark", f"{PKG}.benchmark.UiBenchmarks#{test}", f"{emu}-e additionalTestOutputDir {BENCH_OUT}")
+                if ok or "INSTRUMENTATION_CODE" in out:
+                    break  # finished (passed or failed for real): no second try
+                subprocess.run(["adb", "-s", args.serial, "wait-for-device"], timeout=120, check=False)
+                time.sleep(3)
+                vpn_on()
+            if not ok:
+                failed.append(f"macrobenchmark {test} gagal")
+            with tempfile.TemporaryDirectory() as d:
+                adb("pull", BENCH_OUT, d, check=False)
+                for f in glob.glob(os.path.join(d, "**", "*benchmarkData.json"), recursive=True):
+                    for b in json.load(open(f)).get("benchmarks", []):
+                        for group in ("metrics", "sampledMetrics"):
+                            for m, v in b.get(group, {}).items():
+                                for stat in ("median", "P50", "P90", "P99"):
+                                    if stat in v:
+                                        times_now[f"{b['name']} {m} {stat}"] = round(v[stat], 2)
+            sh(f"rm -rf {BENCH_OUT}", check=False)
+        shots = [l.strip() for l in sh("ls /data/local/tmp/ | grep roketnas-missing-", check=False).splitlines() if l.strip()]
+        if shots:
+            keep = os.path.join(ROOT, ".temp", "uitest")
+            os.makedirs(keep, exist_ok=True)
+            for f in shots:
+                adb("pull", f"/data/local/tmp/{f}", os.path.join(keep, f), check=False)
+                sh(f"rm /data/local/tmp/{f}", check=False)
+            print(f"layar saat elemen tidak ada: {keep}")
 finally:
     print("pasang lagi build debug")
     broadcast("STOP")

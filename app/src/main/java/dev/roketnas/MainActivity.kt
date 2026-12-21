@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
-            RoketnasTheme {
+            RoketnasTheme { dev.roketnas.ui.ProvideSheetHost {
                 // The way back: each page remembers the one under it.
                 var stack by rememberSaveable { mutableStateOf(listOf(Page.HOME.name)) }
                 // Each page on the stack keeps its own saved state (scroll, folds) while a page
@@ -119,9 +119,10 @@ class MainActivity : ComponentActivity() {
                         Page.PROFILES -> ProfilesPage(onBack = back)
                     }
                     }
+                    dev.roketnas.ui.SheetLayers()
                     TopToastHost()
                 }
-            }
+            } }
         }
     }
 

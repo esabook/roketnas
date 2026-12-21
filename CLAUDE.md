@@ -117,6 +117,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - Ikon (2026-12-21): dari coretan pemilik (`tools/icon/launcher.svg`, `statusbar.svg`); `tools/icon/build.py` menulis
   `ic_launcher_fg/bg/mono.xml` dan `ic_stat.xml` (gradasi, kilau dan rim light badan, kulit nanas, jendela kaca, bayangan;
   latar langit malam). Ubah ikon: edit `build.py`, jalankan, jangan sunting XML-nya. Diuji di HP.
+- Lembar tanpa window sendiri (2026-12-21): `IosSheet` digambar `SheetLayers` di window activity (ModalBottomSheet membuat
+  window tiap buka, frame pertamanya ±53 ms); `adjustResize` agar lembar isian duduk di atas keyboard. Blur bilah halaman
+  hanya strip di bawah bilah; ikon aplikasi di-upload ke GPU saat dimuat. HP: lembar (i) frame telat P99 31,7 → 7,2 ms,
+  daftar aplikasi 5,9 → 3,5 ms.
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
@@ -200,6 +204,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   input"); appop 10021 tidak menolong. Dengan VPN menyala (FGS) lulus. Uji UI dijalankan dengan VPN menyala.
 - Loop animasi Compose `while (true) withFrameMillis` membuat uji Compose tidak pernah idle: pakai
   `withInfiniteAnimationFrameMillis` (dijeda oleh test rule).
+- Ukur kinerja di HP yang dingin (baterai ≤ 36 °C): HP 39–43 °C membuat startup 508 → ±600 ms dan frame telat naik
+  tanpa perubahan kode (A/B dengan build lama). Bandingkan A/B bergantian, bukan dengan baseline yang diambil di suhu lain.
+- Aplikasi memulihkan halaman terakhir (saved state) saat dibuka lagi: benchmark membuka task baru (`CLEAR_TASK`).
 - LeakCanary di APK uji (bukan di aplikasi) gagal: resource-nya tidak ada di context aplikasi. Kebocoran Activity
   diperiksa sendiri (`ActivityLeakRule`).
 - Macrobenchmark membunuh proses `dev.roketnas` sebelum tiap uji, VPN ikut mati; watchdog menyalakannya saat aplikasi

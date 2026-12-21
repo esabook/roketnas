@@ -477,6 +477,19 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     }
     val lastSeen by LastSeen.at.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { LastSeen.load(ctx) } }
+    // One callback for every row (a new lambda per row recomposed all of them on each traffic update).
+    val choose: (String?, Tier?) -> Unit = remember {
+        { pkg, choice ->
+            if (pkg != null) {
+                if (choice == null) {
+                    Policy.setBlocked(ctx, pkg, true)
+                } else {
+                    if (pkg in Policy.state.value.blocked) Policy.setBlocked(ctx, pkg, false)
+                    Policy.setTier(ctx, pkg, choice)
+                }
+            }
+        }
+    }
     // Edit: every row shows its four choices at once (a tap on a row opens them otherwise).
     var editing by rememberSaveable { mutableStateOf(false) }
     val totals by Usage.totals.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -589,15 +602,8 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                         held = row.traffic?.uid in heldUids,
                         rate = row.traffic?.let { rates[it.uid] },
                         seen = lastSeen[row.uid].takeIf { sort == AppSort.LAST },
-                    ) { choice ->
-                        val pkg = row.pkg ?: return@AppRow
-                        if (choice == null) {
-                            Policy.setBlocked(ctx, pkg, true)
-                        } else {
-                            if (pkg in policy.blocked) Policy.setBlocked(ctx, pkg, false)
-                            Policy.setTier(ctx, pkg, choice)
-                        }
-                    }
+                        onChoose = choose,
+                    )
                 }
             }
         }
@@ -693,7 +699,7 @@ private fun look(tier: Tier?): TierLook {
 @Composable
 private fun AppRow(
     row: AppLine, editing: Boolean, total: Pair<Long, Long>?, blocked: Boolean?, tier: Tier?, held: Boolean, rate: Long?,
-    seen: Long?, onChoose: (Tier?) -> Unit,
+    seen: Long?, onChoose: (String?, Tier?) -> Unit,
 ) {
     val c = LocalIos.current
     val choosable = tier != null && blocked != null
@@ -765,7 +771,7 @@ private fun AppRow(
                     }
                     IosMenuItem(
                         l.name,
-                        { menu = false; if (choice != current) onChoose(choice) },
+                        { menu = false; if (choice != current) onChoose(row.pkg, choice) },
                         subtitle = l.meaning,
                         choice = MenuChoice.Radio(choice == current),
                         destructive = choice == null,
@@ -786,7 +792,7 @@ private fun AppRow(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(role = Role.RadioButton, onClickLabel = l.name) { if (!on) onChoose(choice) }
+                        .clickable(role = Role.RadioButton, onClickLabel = l.name) { if (!on) onChoose(row.pkg, choice) }
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
