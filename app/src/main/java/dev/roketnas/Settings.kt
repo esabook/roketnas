@@ -76,6 +76,9 @@ import dev.roketnas.vpn.Usage
 import dev.roketnas.vpn.ago
 import dev.roketnas.vpn.OnScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.withContext
 import uniffi.np_core.LinkState
 import uniffi.np_core.Snapshot
@@ -114,7 +117,10 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val exempt = remember(turn) { Watchdog.batteryExempt(ctx) }
     val guide = remember { BatteryGuide.forThisPhone() }
     val stepsDone = remember(turn, keep.ticked) { guide.steps.indices.count { KeepAlive.done(ctx, guide, it) == true } }
-    val logs = remember(turn) { FieldLog.files(ctx).filter { it.name[0].isDigit() }.let { f -> f.size to f.sumOf { it.length() } } }
+    // Off the main thread: listing and sizing files is disk work (StrictMode, tools/uitest.py).
+    val logs by produceState(0 to 0L, turn) {
+        value = withContext(Dispatchers.IO) { FieldLog.files(ctx).filter { it.name[0].isDigit() }.let { f -> f.size to f.sumOf { it.length() } } }
+    }
     var phoneDenied by remember { mutableStateOf(false) }
     val askPhone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         phoneDenied = !granted
@@ -257,7 +263,17 @@ internal fun LogsPage(onBack: () -> Unit) {
     val turn = resumeTurn()
     var cleared by remember { mutableStateOf(0) }
     var askClear by remember { mutableStateOf(false) }
-    val files = remember(turn, cleared) { FieldLog.files(ctx).filter { it.name[0].isDigit() }.sortedByDescending { it.name } }
+    val scope = rememberCoroutineScope()
+    // Each day's file and its size, read off the main thread.
+    val files by produceState(emptyList<Pair<java.io.File, Long>>(), turn, cleared) {
+        value = withContext(Dispatchers.IO) {
+            FieldLog.files(ctx).filter { it.name[0].isDigit() }.sortedByDescending { it.name }.map { it to it.length() }
+        }
+    }
+    /** Shares [only] (all if null): the intent is built off the main thread (it reads the files). */
+    val share: (List<java.io.File>?) -> Unit = { only ->
+        scope.launch { withContext(Dispatchers.IO) { FieldLog.shareIntent(ctx, only) }?.let(ctx::startActivity) }
+    }
     val access = remember(turn) { OnScreen.allowed(ctx) }
     IosPage(
         "Catatan",
@@ -266,7 +282,7 @@ internal fun LogsPage(onBack: () -> Unit) {
         action = {
             if (files.isNotEmpty()) {
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
-                    GlassButton(Glyphs.share, "Bagikan semua catatan", { FieldLog.shareIntent(ctx)?.let(ctx::startActivity) }, shape = joinedShape(0, 2))
+                    GlassButton(Glyphs.share, "Bagikan semua catatan", { share(null) }, shape = joinedShape(0, 2))
                     GlassButton(Glyphs.trash, "Hapus semua catatan", { askClear = true }, tint = c.red, shape = joinedShape(1, 2))
                 }
             }
@@ -280,7 +296,7 @@ internal fun LogsPage(onBack: () -> Unit) {
             icons = false,
         ) {
             CompactRow("Jumlah", if (files.isEmpty()) "Belum ada" else "${files.size} hari")
-            CompactRow("Ukuran", "${files.sumOf { it.length() } shr 10} KB")
+            CompactRow("Ukuran", "${files.sumOf { it.second } shr 10} KB")
         }
         if (!access) {
             group(info = null) {
@@ -289,12 +305,12 @@ internal fun LogsPage(onBack: () -> Unit) {
         }
         if (files.isNotEmpty()) {
             group(header = "Per hari", icons = false) {
-                for (f in files) {
+                for ((f, size) in files) {
                     Row(
                         f.name.removeSuffix(".csv"),
-                        value = "${f.length() shr 10} KB",
+                        value = "${size shr 10} KB",
                         trailing = { Icon(Glyphs.share, "Bagikan", Modifier.size(18.dp), tint = c.blue) },
-                        onClick = { FieldLog.shareIntent(ctx, listOf(f))?.let(ctx::startActivity) },
+                        onClick = { share(listOf(f)) },
                     )
                 }
             }
@@ -304,7 +320,7 @@ internal fun LogsPage(onBack: () -> Unit) {
         dev.roketnas.ui.IosAlert(
             "Hapus semua catatan?",
             "Catatan uji lapangan di HP ini akan dihapus dan tidak bisa dikembalikan. Bagikan dulu bila masih diperlukan.",
-            "Hapus", { FieldLog.clear(ctx); cleared++ }, { askClear = false }, destructive = true,
+            "Hapus", { scope.launch { withContext(Dispatchers.IO) { FieldLog.clear(ctx) }; cleared++ } }, { askClear = false }, destructive = true,
         )
     }
 }
@@ -440,16 +456,26 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val rates by NpTunnel.rates.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val heldUids = remember(traffic, rates) { NpTunnel.heldNow().map { it.first.uid }.toSet() }
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
-    LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { Apps.load(ctx) } }
+    // The view's prefs: their file is read off the main thread, with the apps, before the order.
+    var view by remember { mutableStateOf<android.content.SharedPreferences?>(null) }
+    var sort by remember { mutableStateOf(AppSort.NAME) }
+    var grouped by remember { mutableStateOf(false) }
+    // Folded groups, by name (without the count), kept for the next visit.
+    var folded by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(Unit) {
+        val (v, list) = withContext(Dispatchers.IO) {
+            ctx.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE).also { it.all } to Apps.load(ctx)
+        }
+        sort = AppSort.entries.getOrElse(v.getInt(SORT, 0)) { AppSort.NAME }
+        grouped = v.getBoolean(GROUPED, false)
+        folded = v.getStringSet(FOLDED, emptySet())!!.toSet()
+        view = v
+        apps = list
+    }
     val lastSeen by LastSeen.at.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { LastSeen.load(ctx) } }
-    val view = remember { ctx.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
-    var sort by remember { mutableStateOf(AppSort.entries.getOrElse(view.getInt(SORT, 0)) { AppSort.NAME }) }
-    var grouped by remember { mutableStateOf(view.getBoolean(GROUPED, false)) }
     // Edit: every row shows its four choices at once (a tap on a row opens them otherwise).
     var editing by rememberSaveable { mutableStateOf(false) }
-    // Folded groups, by name (without the count), kept for the next visit.
-    var folded by remember { mutableStateOf(view.getStringSet(FOLDED, emptySet())!!.toSet()) }
     val totals by Usage.totals.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Usage.load(ctx) } }
     // The order is fixed when the page opens, the sort changes or a tier moves: re-sorting on
@@ -479,10 +505,10 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 )
                 SortMenu(sort, grouped, joinedShape(k + 1, n), onSort = {
                     sort = it
-                    view.edit().putInt(SORT, it.ordinal).apply()
+                    view?.edit()?.putInt(SORT, it.ordinal)?.apply()
                 }, onGrouped = {
                     grouped = it
-                    view.edit().putBoolean(GROUPED, it).apply()
+                    view?.edit()?.putBoolean(GROUPED, it)?.apply()
                 })
             }
         },
@@ -530,7 +556,7 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                     collapsed = isFolded,
                     onHeader = {
                         folded = if (isFolded) folded - header else folded + header
-                        view.edit().putStringSet(FOLDED, folded).apply()
+                        view?.edit()?.putStringSet(FOLDED, folded)?.apply()
                     },
                 ) { row ->
                     AppRow(

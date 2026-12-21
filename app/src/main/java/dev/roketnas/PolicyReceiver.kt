@@ -61,6 +61,9 @@ class PolicyReceiver : BroadcastReceiver() {
             // but the service is on and must stop too.
             "dev.roketnas.STOP" -> if (PriorityVpnService.active.value) {
                 error = runCatching { PriorityVpnService.stop(ctx) }.exceptionOrNull()?.let { "gagal berhenti: ${it.message}" }
+            } else {
+                // Not running but still wanted (killed): stays off, the watchdog does not bring it back.
+                AppSettings.setWantOn(ctx, false)
             }
             "dev.roketnas.PAUSE", "dev.roketnas.RESUME" -> if (PriorityVpnService.active.value) {
                 error = runCatching { PriorityVpnService.pause(ctx, intent.action == "dev.roketnas.PAUSE") }

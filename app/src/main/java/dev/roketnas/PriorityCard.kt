@@ -40,7 +40,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -246,7 +245,8 @@ private fun Wave(link: LinkState) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = -1L
             while (true) {
-                withFrameMillis { t ->
+                // Infinite: UI tests pause it (InfiniteAnimationPolicy), or they never idle.
+                androidx.compose.animation.core.withInfiniteAnimationFrameMillis { t ->
                     if (last >= 0) phase = (phase + (t - last) / 1000f * pace * 2f * PI.toFloat()) % (2f * PI.toFloat())
                     last = t
                 }
