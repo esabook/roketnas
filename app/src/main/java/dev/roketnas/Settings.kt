@@ -265,11 +265,11 @@ internal fun AppsPage(onBack: () -> Unit) {
                 if (grouped) {
                     add("Utama · Pengguna" to utama.filter { !it.system })
                     add("Utama · Sistem" to utama.filter { it.system })
-                    add("Lainnya · Pengguna" to rest.filter { !it.system })
-                    add("Lainnya · Sistem" to rest.filter { it.system })
+                    add("Pengguna" to rest.filter { !it.system })
+                    add("Sistem" to rest.filter { it.system })
                 } else {
                     add("Utama" to utama)
-                    add("Lainnya" to rest)
+                    add("Aplikasi" to rest)
                 }
             }
             if (utama.isEmpty()) {

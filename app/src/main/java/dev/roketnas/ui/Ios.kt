@@ -367,10 +367,31 @@ fun GroupScope.ToggleRow(
     }
 }
 
-/** A row that does something: its title in the tint colour, as iOS action rows are. */
+/**
+ * A row that does something, drawn as a button: a tinted pill with its title centred. Blue text
+ * alone (the iOS action row) read as a heading, not as something to tap.
+ */
 @Composable
 fun GroupScope.ActionRow(title: String, onClick: () -> Unit, glyph: ImageVector? = null, tile: Color = LocalIos.current.blue, color: Color? = null) {
-    Row(title, glyph, tile, titleColor = color ?: LocalIos.current.blue, onClick = onClick)
+    val tint = color ?: tile
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        androidx.compose.foundation.layout.Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(tint.copy(alpha = 0.13f))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            glyph?.let {
+                Icon(it, null, Modifier.size(18.dp), tint = tint)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(title, color = tint, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        }
+    }
 }
 
 /** The iOS switch: 51 × 31, green when on. */
