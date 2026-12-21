@@ -1,5 +1,7 @@
 package dev.roketnas.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+
 import androidx.compose.ui.platform.LocalDensity
 
 import androidx.compose.ui.layout.onSizeChanged
@@ -592,6 +594,46 @@ fun IosSheet(title: String, onDismiss: () -> Unit, content: LazyListScope.() -> 
         LazyColumn(Modifier.fillMaxWidth()) {
             content()
             item { Spacer(Modifier.height(32.dp)) }
+        }
+    }
+}
+
+/**
+ * The iOS alert: a 270 dp card, title and message centred, the buttons side by side under a
+ * hairline (Batal on the left, the action on the right, bold; red when [destructive]). Not the
+ * Material dialog: its left-aligned title and text buttons looked out of place here.
+ */
+@Composable
+fun IosAlert(
+    title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
+    destructive: Boolean = false, cancel: String = "Batal",
+) {
+    val c = LocalIos.current
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.width(270.dp).clip(RoundedCornerShape(14.dp)).background(c.cell),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 19.dp, bottom = 17.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.label, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                Text(message, fontSize = 13.sp, lineHeight = 17.sp, color = c.label, textAlign = TextAlign.Center)
+            }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().height(44.dp)) {
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) { Text(cancel, fontSize = 17.sp, color = c.blue) }
+                Box(Modifier.width(0.5.dp).fillMaxHeight().background(c.separator))
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) { onConfirm(); onDismiss() },
+                    contentAlignment = Alignment.Center,
+                ) { Text(confirm, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (destructive) c.red else c.blue) }
+            }
         }
     }
 }

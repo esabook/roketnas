@@ -264,17 +264,10 @@ internal fun LogsPage(onBack: () -> Unit) {
         }
     }
     if (askClear) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { askClear = false },
-            title = { Text("Hapus semua catatan?") },
-            text = { Text("Catatan uji lapangan di HP ini akan dihapus dan tidak bisa dikembalikan. Bagikan dulu bila masih diperlukan.") },
-            confirmButton = {
-                androidx.compose.material3.TextButton({ FieldLog.clear(ctx); cleared++; askClear = false }) {
-                    Text("Hapus", color = c.red, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = { androidx.compose.material3.TextButton({ askClear = false }) { Text("Batal", color = c.blue) } },
-            containerColor = c.cell,
+        dev.roketnas.ui.IosAlert(
+            "Hapus semua catatan?",
+            "Catatan uji lapangan di HP ini akan dihapus dan tidak bisa dikembalikan. Bagikan dulu bila masih diperlukan.",
+            "Hapus", { FieldLog.clear(ctx); cleared++ }, { askClear = false }, destructive = true,
         )
     }
 }

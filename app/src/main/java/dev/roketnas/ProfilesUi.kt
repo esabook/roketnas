@@ -303,17 +303,8 @@ internal fun ProfilesPage(onBack: () -> Unit) {
 }
 
 @Composable
-internal fun Confirm(title: String, text: String, yes: String, onDismiss: () -> Unit, onYes: () -> Unit) {
-    val c = LocalIos.current
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-        text = { Text(text, fontSize = 15.sp) },
-        confirmButton = { androidx.compose.material3.TextButton({ onYes(); onDismiss() }) { Text(yes) } },
-        dismissButton = { androidx.compose.material3.TextButton(onDismiss) { Text("Batal") } },
-        containerColor = c.cell,
-    )
-}
+internal fun Confirm(title: String, text: String, yes: String, onDismiss: () -> Unit, onYes: () -> Unit) =
+    dev.roketnas.ui.IosAlert(title, text, yes, onYes, onDismiss, destructive = yes == "Hapus")
 
 /** The iOS-style radio: a ring, filled blue with a white dot when on. */
 @Composable
