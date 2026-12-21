@@ -178,7 +178,8 @@ if times_now is not None:
     for k in sorted(times_now):
         b, n = base.get(k), times_now[k]
         startup = "timeTo" in k
-        worse = b is not None and n > (b * 1.2 + 20 if startup else b * 1.25 + 1)
+        # frameCount only tells how much was measured: shown, not judged.
+        worse = b is not None and "frameCount" not in k and n > (b * 1.2 + 20 if startup else b * 1.25 + 1)
         print(f"{k:<52} {b if b is not None else '-':>9} {n:>9}{'  LEBIH BURUK' if worse else ''}")
         if worse and not args.save:
             failed.append(f"{k}: {b} → {n}")
