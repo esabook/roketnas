@@ -67,6 +67,7 @@ import dev.roketnas.ui.IosMenuHeader
 import dev.roketnas.ui.IosMenuDivider
 import dev.roketnas.ui.IosMenuItem
 import dev.roketnas.ui.IosMenu
+import dev.roketnas.ui.MenuChoice
 import dev.roketnas.ui.ToggleRow
 import dev.roketnas.ui.group
 import dev.roketnas.ui.groupItems
@@ -460,6 +461,7 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     var view by remember { mutableStateOf<android.content.SharedPreferences?>(null) }
     var sort by remember { mutableStateOf(AppSort.NAME) }
     var grouped by remember { mutableStateOf(false) }
+    var byTier by remember { mutableStateOf(false) }
     // Folded groups, by name (without the count), kept for the next visit.
     var folded by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(Unit) {
@@ -468,6 +470,7 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         }
         sort = AppSort.entries.getOrElse(v.getInt(SORT, 0)) { AppSort.NAME }
         grouped = v.getBoolean(GROUPED, false)
+        byTier = v.getBoolean(BY_TIER, false)
         folded = v.getStringSet(FOLDED, emptySet())!!.toSet()
         view = v
         apps = list
@@ -503,12 +506,15 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                     fill = if (editing) c.blue else c.glass,
                     shape = joinedShape(k, n),
                 )
-                SortMenu(sort, grouped, joinedShape(k + 1, n), onSort = {
+                SortMenu(sort, grouped, byTier, joinedShape(k + 1, n), onSort = {
                     sort = it
                     view?.edit()?.putInt(SORT, it.ordinal)?.apply()
                 }, onGrouped = {
                     grouped = it
                     view?.edit()?.putBoolean(GROUPED, it)?.apply()
+                }, onByTier = {
+                    byTier = it
+                    view?.edit()?.putBoolean(BY_TIER, it)?.apply()
                 })
             }
         },
@@ -527,17 +533,32 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         } else {
             val known = keys.toSet()
             val all = keys.mapNotNull { lines[it] } + lines.values.filter { it.key !in known }
-            // Two slots: what the user made Utama on top, everything else under it.
+            // Two slots: what the user made Utama on top, everything else under it; or one slot per
+            // priority. Each split into user and system apps when asked.
             val (utama, rest) = all.partition { it.pkg != null && it.pkg in policy.utama }
+            val parts: List<Pair<String, List<AppLine>>> = if (byTier) {
+                val tierOf = { row: AppLine ->
+                    val pkg = row.pkg
+                    when {
+                        pkg == null -> Tier.BIASA
+                        pkg in policy.blocked -> null
+                        else -> Policy.tierOf(policy, pkg)
+                    }
+                }
+                val byLevel = all.groupBy(tierOf)
+                listOf(Tier.UTAMA to "Utama", Tier.BIASA to "Biasa", Tier.LATAR to "Mengalah", null to "Blokir")
+                    .map { (t, name) -> name to byLevel[t].orEmpty() }
+            } else {
+                listOf("Utama" to utama, (if (grouped) "" else "Aplikasi") to rest)
+            }
             val slots = buildList {
-                if (grouped) {
-                    add("Utama · Pengguna" to utama.filter { !it.system })
-                    add("Utama · Sistem" to utama.filter { it.system })
-                    add("Pengguna" to rest.filter { !it.system })
-                    add("Sistem" to rest.filter { it.system })
-                } else {
-                    add("Utama" to utama)
-                    add("Aplikasi" to rest)
+                for ((name, rows) in parts) {
+                    if (grouped) {
+                        add(listOf(name, "Pengguna").filter { it.isNotEmpty() }.joinToString(" · ") to rows.filter { !it.system })
+                        add(listOf(name, "Sistem").filter { it.isNotEmpty() }.joinToString(" · ") to rows.filter { it.system })
+                    } else {
+                        add(name to rows)
+                    }
                 }
             }
             if (utama.isEmpty()) {
@@ -598,6 +619,7 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
 private const val VIEW_PREFS = "tampilan"
 private const val SORT = "urut_aplikasi"
 private const val GROUPED = "kelompok_sistem"
+private const val BY_TIER = "kelompok_prioritas"
 private const val FOLDED = "grup_dilipat"
 
 /** How the app list is ordered. */
@@ -615,11 +637,11 @@ private fun sorted(rows: List<AppLine>, sort: AppSort, seen: Map<Int, Long>, tot
     }
 }
 
-/** The sort button and its menu: one order (radio), a line, then grouping (a tick). */
+/** The sort button and its menu: one order (radios), then the groupings (boxes, each on or off). */
 @Composable
 private fun SortMenu(
-    sort: AppSort, grouped: Boolean, shape: androidx.compose.ui.graphics.Shape, onSort: (AppSort) -> Unit,
-    onGrouped: (Boolean) -> Unit,
+    sort: AppSort, grouped: Boolean, byTier: Boolean, shape: androidx.compose.ui.graphics.Shape,
+    onSort: (AppSort) -> Unit, onGrouped: (Boolean) -> Unit, onByTier: (Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -628,10 +650,13 @@ private fun SortMenu(
             IosMenuHeader("Urutkan")
             AppSort.entries.forEachIndexed { i, s ->
                 if (i > 0) IosMenuDivider()
-                IosMenuItem(s.label, { onSort(s); open = false }, checked = s == sort)
+                IosMenuItem(s.label, { onSort(s); open = false }, choice = MenuChoice.Radio(s == sort))
             }
             IosMenuDivider(section = true)
-            IosMenuItem("Pisahkan aplikasi sistem", { onGrouped(!grouped); open = false }, checked = grouped)
+            IosMenuHeader("Kelompokkan")
+            IosMenuItem("Menurut prioritas", { onByTier(!byTier) }, choice = MenuChoice.Check(byTier))
+            IosMenuDivider()
+            IosMenuItem("Pisahkan aplikasi sistem", { onGrouped(!grouped) }, choice = MenuChoice.Check(grouped))
         }
     }
 }
@@ -729,7 +754,7 @@ private fun AppRow(
             }
         }
         if (choosable) {
-            IosMenu(menu, onDismiss = { menu = false }) {
+            IosMenu(menu, onDismiss = { menu = false }, width = 280.dp) {
                 IosMenuHeader("Prioritas ${row.label}")
                 for (choice in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
                     val l = look(choice)
@@ -742,9 +767,9 @@ private fun AppRow(
                         l.name,
                         { menu = false; if (choice != current) onChoose(choice) },
                         subtitle = l.meaning,
-                        checked = choice == current,
+                        choice = MenuChoice.Radio(choice == current),
                         destructive = choice == null,
-                        trailing = { TierDot(l, 24.dp) },
+                        leading = { TierDot(l, 24.dp) },
                     )
                 }
             }

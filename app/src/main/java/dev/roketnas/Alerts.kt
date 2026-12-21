@@ -5,6 +5,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,13 +100,20 @@ internal fun rememberAlerts(): List<Alert> {
 private fun granted(ctx: Context, permission: String) =
     ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-/** Up to two alert slots: a tinted glass button each. */
+/**
+ * One bell with a dot when something needs the user: the dot takes the most pressing alert's
+ * colour. Always a bell, whatever the alert: a power or pause glyph read as a switch.
+ */
 @Composable
 internal fun AlertSlots(alerts: List<Alert>, onOpen: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (a in alerts.take(2)) {
-            GlassButton(a.glyph, a.title, onOpen, tint = a.color, fill = a.color.copy(alpha = 0.16f))
-        }
+    val first = alerts.firstOrNull() ?: return
+    val c = LocalIos.current
+    Box {
+        GlassButton(Glyphs.bell, "Perlu tindakan: ${alerts.size}", onOpen)
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(10.dp)
+                .clip(CircleShape).background(c.cell).padding(1.5.dp).clip(CircleShape).background(first.color),
+        )
     }
 }
 

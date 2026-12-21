@@ -12,6 +12,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -197,16 +198,20 @@ fun joinedShape(index: Int, count: Int): androidx.compose.ui.graphics.Shape {
 val JOINED_GAP = 2.dp
 
 /**
- * A pull-down menu in the manner of iOS: a rounded card, 44 dp rows, the check on the leading
- * side, an icon on the trailing side, hairlines between rows and a wide gap between sections.
+ * A pull-down menu: a rounded card of compact rows (36 dp), an icon on the leading side, the
+ * choice on the trailing side (a radio for one of several, a box for each on/off), hairlines
+ * between rows and a wide gap between sections.
  */
 @Composable
-fun IosMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun IosMenu(
+    expanded: Boolean, onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp = 250.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val c = LocalIos.current
     androidx.compose.material3.DropdownMenu(
         expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.width(260.dp),
+        modifier = Modifier.width(width),
         shape = RoundedCornerShape(14.dp),
         containerColor = c.cell,
         tonalElevation = 0.dp,
@@ -215,34 +220,73 @@ fun IosMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable Colum
     ) { content() }
 }
 
-/** One menu row: [checked] null leaves no check column. */
+/** What a menu row chooses: one of several ([Radio]) or on/off by itself ([Check]). */
+sealed interface MenuChoice {
+    val on: Boolean
+    data class Radio(override val on: Boolean) : MenuChoice
+    data class Check(override val on: Boolean) : MenuChoice
+}
+
+/** One menu row: [leading] icon, title (and [subtitle]), then [choice] at the end. */
 @Composable
 fun IosMenuItem(
-    title: String, onClick: () -> Unit, subtitle: String? = null, checked: Boolean? = null, destructive: Boolean = false,
-    trailing: (@Composable () -> Unit)? = null,
+    title: String, onClick: () -> Unit, subtitle: String? = null, choice: MenuChoice? = null,
+    destructive: Boolean = false, leading: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalIos.current
+    val role = when (choice) {
+        is MenuChoice.Radio -> Role.RadioButton
+        is MenuChoice.Check -> Role.Checkbox
+        null -> Role.Button
+    }
     androidx.compose.foundation.layout.Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = if (checked != null) 10.dp else 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            .heightIn(min = 36.dp)
+            .then(
+                if (choice != null) Modifier.selectable(choice.on, role = role, onClick = onClick)
+                else Modifier.clickable(role = role, onClick = onClick),
+            )
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (checked != null) {
-            Box(Modifier.width(26.dp)) {
-                if (checked) Icon(Glyphs.check, "dipilih", Modifier.size(16.dp), tint = c.label)
-            }
+        leading?.let {
+            it()
+            Spacer(Modifier.width(10.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp, color = if (destructive) c.red else c.label)
-            subtitle?.let { Text(it, fontSize = 13.sp, color = c.secondaryLabel) }
+            Text(title, fontSize = 15.sp, lineHeight = 19.sp, color = if (destructive) c.red else c.label)
+            subtitle?.let { Text(it, fontSize = 12.sp, lineHeight = 15.sp, color = c.secondaryLabel) }
         }
-        trailing?.let {
-            Spacer(Modifier.width(12.dp))
-            it()
+        when (choice) {
+            is MenuChoice.Radio -> { Spacer(Modifier.width(10.dp)); MenuRadio(choice.on) }
+            is MenuChoice.Check -> { Spacer(Modifier.width(10.dp)); MenuCheck(choice.on) }
+            null -> Unit
         }
+    }
+}
+
+/** A round radio: a ring, filled with a dot when chosen. */
+@Composable
+private fun MenuRadio(on: Boolean) {
+    val c = LocalIos.current
+    Box(
+        Modifier.size(20.dp).clip(CircleShape)
+            .border(if (on) 6.dp else 1.5.dp, if (on) c.blue else c.tertiaryLabel, CircleShape),
+    )
+}
+
+/** A rounded square box: empty, or blue with a tick. */
+@Composable
+private fun MenuCheck(on: Boolean) {
+    val c = LocalIos.current
+    val shape = RoundedCornerShape(5.dp)
+    Box(
+        Modifier.size(20.dp).clip(shape)
+            .then(if (on) Modifier.background(c.blue) else Modifier.border(1.5.dp, c.tertiaryLabel, shape)),
+        Alignment.Center,
+    ) {
+        if (on) Icon(Glyphs.check, null, Modifier.size(14.dp), tint = Color.White)
     }
 }
 
@@ -250,8 +294,8 @@ fun IosMenuItem(
 @Composable
 fun IosMenuDivider(section: Boolean = false) {
     val c = LocalIos.current
-    if (section) Box(Modifier.fillMaxWidth().height(8.dp).background(c.groupedBackground))
-    else Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(0.5.dp).background(c.separator))
+    if (section) Box(Modifier.fillMaxWidth().height(6.dp).background(c.groupedBackground))
+    else Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(0.5.dp).background(c.separator))
 }
 
 /** A small grey title over a section of a menu. */
@@ -259,8 +303,8 @@ fun IosMenuDivider(section: Boolean = false) {
 fun IosMenuHeader(text: String) {
     Text(
         text,
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-        fontSize = 13.sp,
+        Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),
+        fontSize = 12.sp,
         color = LocalIos.current.secondaryLabel,
     )
 }
