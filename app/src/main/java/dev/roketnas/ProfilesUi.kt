@@ -35,13 +35,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.roketnas.ui.ActionRow
 import dev.roketnas.ui.Block
 import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.GroupScope
 import dev.roketnas.ui.IosPage
 import dev.roketnas.ui.IosSheet
 import dev.roketnas.ui.LocalIos
+import dev.roketnas.ui.GlassButton
+import dev.roketnas.ui.IosMenu
+import dev.roketnas.ui.IosMenuDivider
+import dev.roketnas.ui.IosMenuItem
 import dev.roketnas.ui.ToastType
 import dev.roketnas.ui.TopToast
 import dev.roketnas.ui.Row
@@ -58,48 +61,51 @@ private fun profileNow(): Triple<Profile, Boolean, PolicyState> {
     return Triple(selected, changed, policy)
 }
 
-/** Icon, "Profil", the selected profile's name (with "diubah" when the rules differ), arrow. */
+/** Icon, "Profil", the selected profile's name (or Custom when the rules differ from it), arrow. */
 @Composable
 internal fun GroupScope.ProfileRow(onClick: () -> Unit) {
     val c = LocalIos.current
     val (selected, changed) = profileNow()
-    Row("Profil", Glyphs.layers, c.indigo, chevron = true, onClick = onClick) { ProfileName(selected.name, changed, c.secondaryLabel) }
+    Row("Profil", Glyphs.layers, c.indigo, chevron = true, onClick = onClick, value = if (changed) CUSTOM else selected.name)
 }
 
-/** A profile's name, with the pencil-line when the rules in force differ from it. */
-@Composable
-private fun ProfileName(name: String, changed: Boolean, color: Color) {
-    val c = LocalIos.current
-    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, fontSize = 15.sp, color = color, maxLines = 1)
-        if (changed) {
-            Spacer(Modifier.width(6.dp))
-            Icon(Glyphs.pencilLine, "diubah, belum disimpan", Modifier.size(16.dp), tint = c.orange)
-        }
-    }
-}
+/** What the rules are called once they differ from every saved profile's. */
+private const val CUSTOM = "Custom"
 
 /**
- * When the rules differ from the selected profile: save them into it (not Saran Roketnas) or as
- * a new profile. Going back, editing and deleting are on the Profil page.
+ * The toolbar's save button, shown while the rules are Custom: a menu to save them into the
+ * profile they came from (not Default) or as a new one; from Default it goes straight to the
+ * new profile sheet. With [Profiles.MAX] profiles a new one is refused with a toast.
  */
 @Composable
-internal fun GroupScope.ProfileSaveRows() {
+internal fun ProfileSaveButton(shape: androidx.compose.ui.graphics.Shape = CircleShape) {
     val ctx = LocalContext.current
-    val (selected, changed, policy) = profileNow()
+    val c = LocalIos.current
+    val (selected, _, policy) = profileNow()
+    var menu by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     if (saving) SaveProfileSheet(policy) { saving = false }
-    if (!changed) return
-    if (selected.id != Profiles.SARAN) {
-        ActionRow("Simpan ke \"${selected.name}\"", {
-            Profiles.replace(ctx, policy)
-            TopToast.show("Disimpan ke \"${selected.name}\"", ToastType.SUCCESS)
-        })
-    }
-    ActionRow("Simpan sebagai profil baru", {
+    val saveNew = {
+        menu = false
         if (Profiles.full(ctx)) TopToast.show("Sudah ${Profiles.MAX} profil. Hapus satu dulu di halaman Profil.", ToastType.WARNING)
         else saving = true
-    })
+    }
+    Box {
+        GlassButton(
+            Glyphs.save, "Simpan profil",
+            { if (selected.id == Profiles.SARAN) saveNew() else menu = true },
+            tint = Color.White, fill = c.blue, shape = shape,
+        )
+        IosMenu(menu, onDismiss = { menu = false }) {
+            IosMenuItem("Simpan ke \"${selected.name}\"", {
+                menu = false
+                Profiles.replace(ctx, policy)
+                TopToast.show("Disimpan ke \"${selected.name}\"", ToastType.SUCCESS)
+            })
+            IosMenuDivider()
+            IosMenuItem("Simpan sebagai profil baru", saveNew)
+        }
+    }
 }
 
 /** Name and description of a new profile holding the rules in force. */
@@ -181,9 +187,9 @@ private fun Pill(text: String, color: Color, modifier: Modifier, enabled: Boolea
 
 /**
  * The profiles, at most [Profiles.MAX]: each a row with a radio button (a tap on it selects the
- * profile), folded; a tap on the row unfolds its description and two buttons, Ubah | Hapus (or
- * Atur ulang when its rules were changed and not saved). Ubah turns them into the name and
- * description fields with Batal | Simpan. Saran Roketnas cannot be changed or deleted.
+ * profile), folded; a tap on the row unfolds its description and, for the user's own, Ubah |
+ * Hapus (Batal | Simpan while editing). Rules changed since a profile was picked are Custom: a
+ * row of their own, selected, saved from the toolbar.
  */
 @Composable
 internal fun ProfilesPage(onBack: () -> Unit) {
@@ -197,7 +203,7 @@ internal fun ProfilesPage(onBack: () -> Unit) {
     var asked by remember { mutableStateOf<Profile?>(null) }
     var deleting by remember { mutableStateOf<Profile?>(null) }
     asked?.let { p ->
-        Confirm("Pakai \"${p.name}\"?", "Perubahan prioritas yang belum disimpan ke \"${selected.name}\" akan hilang.", "Pakai", { asked = null }) {
+        Confirm("Pakai \"${p.name}\"?", "Prioritas Custom yang belum disimpan akan hilang.", "Pakai", { asked = null }) {
             Profiles.select(ctx, p.id)
         }
     }
@@ -208,14 +214,21 @@ internal fun ProfilesPage(onBack: () -> Unit) {
             TopToast.show("Profil \"${p.name}\" dihapus", ToastType.INFO)
         }
     }
-    IosPage("Profil", back = "Kembali", onBack = onBack) {
+    IosPage("Profil", back = "Kembali", onBack = onBack, action = if (changed) { { ProfileSaveButton() } } else null) {
         group(
             footer = "Profil menyimpan prioritas semua aplikasi (Utama, Mengalah, Blokir). Paling banyak ${Profiles.MAX} profil. " +
-                "Saran Roketnas tidak bisa diubah; simpan perubahannya sebagai profil baru.",
+                "Bila prioritas diubah, profil menjadi Custom: simpan lewat tombol simpan di atas. Default tidak bisa diubah.",
             icons = false,
         ) {
+            if (changed) {
+                Row(
+                    CUSTOM,
+                    subtitle = "Diubah dari \"${selected.name}\", belum disimpan",
+                    leading = { Box(Modifier.size(32.dp), Alignment.Center) { Radio(true) } },
+                )
+            }
             for (p in all) {
-                val on = p.id == selected.id
+                val on = p.id == selected.id && !changed
                 val own = p.id != Profiles.SARAN
                 Column(Modifier.animateContentSize()) {
                     Row(
@@ -231,10 +244,6 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                         },
                         trailing = {
                             androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (on && changed) {
-                                    Icon(Glyphs.pencilLine, "diubah, belum disimpan", Modifier.size(16.dp), tint = c.orange)
-                                    Spacer(Modifier.width(10.dp))
-                                }
                                 Icon(
                                     Glyphs.chevronRight, if (open == p.id) "Lipat" else "Buka",
                                     Modifier.size(16.dp).rotate(if (open == p.id) 90f else 0f),
@@ -265,26 +274,13 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                                     "Utama ${p.rules.utama.size} · Mengalah ${p.rules.latar.size} · Blokir ${p.rules.blocked.size}",
                                     fontSize = 13.sp, color = c.secondaryLabel,
                                 )
-                                val reset = on && changed
-                                Buttons(
-                                    Triple("Ubah", c.blue, { editing = p.id }).takeIf { own },
-                                    when {
-                                        reset -> Triple("Atur ulang", c.orange, {
-                                            Profiles.select(ctx, p.id)
-                                            TopToast.show("Prioritas kembali ke \"${p.name}\"", ToastType.INFO)
-                                        })
-                                        own -> Triple("Hapus", c.red, { deleting = p })
-                                        else -> null
-                                    },
-                                    leftText = "Ubah", rightText = "Hapus",
-                                )
+                                if (own) Buttons(Triple("Ubah", c.blue, { editing = p.id }), Triple("Hapus", c.red, { deleting = p }))
                             }
                         }
                     }
                 }
             }
         }
-        if (changed) group(icons = false) { ProfileSaveRows() }
     }
 }
 

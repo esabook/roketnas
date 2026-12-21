@@ -29,7 +29,7 @@ data class Profile(val id: String, val name: String, val desc: String, val rules
 data class ProfilesState(val custom: List<Profile> = emptyList(), val selected: String = Profiles.SARAN)
 
 /**
- * Named sets of [Rules]. "Saran Roketnas" is always there and selected at first: it is not kept
+ * Named sets of [Rules]. "Default" (Saran Roketnas) is always there and selected at first: it is not kept
  * but worked out from [TierSuggestions] for the apps installed, and cannot be changed. The
  * user's own profiles are kept in prefs, at most [MAX] profiles in all.
  */
@@ -67,14 +67,14 @@ object Profiles {
         val video = if (AppSettings.liftWorks(ctx)) TierSuggestions.video else emptySet()
         val rules = Rules(TierSuggestions.utama, TierSuggestions.latar + video).installed(ctx)
         return Profile(
-            SARAN, "Saran Roketnas",
+            SARAN, "Default",
             "Chat, telepon, dan game didahulukan; toko aplikasi, unduhan" +
                 (if (video.isEmpty()) "" else ", dan video") + " mengalah. Tidak ada yang diblokir.",
             rules,
         )
     }
 
-    /** All profiles, Saran Roketnas first. */
+    /** All profiles, Default first. */
     fun all(ctx: Context): List<Profile> = listOf(saran(ctx)) + load(ctx).custom
 
     fun selected(ctx: Context): Profile = all(ctx).let { l -> l.firstOrNull { it.id == load(ctx).selected } ?: l.first() }
@@ -101,7 +101,7 @@ object Profiles {
         return id
     }
 
-    /** The rules in force into the selected profile (not Saran Roketnas). */
+    /** The rules in force into the selected profile (not Default). */
     fun replace(ctx: Context, policy: PolicyState) = save(ctx) { s ->
         s.copy(custom = s.custom.map { if (it.id == s.selected) it.copy(rules = Rules.of(policy)) else it })
     }
@@ -110,7 +110,7 @@ object Profiles {
         s.copy(custom = s.custom.map { if (it.id == id) it.copy(name = name.trim(), desc = desc.trim()) else it })
     }
 
-    /** Deletes a profile; if it was selected, Saran Roketnas is (the rules in force stay). */
+    /** Deletes a profile; if it was selected, Default is (the rules in force stay). */
     fun delete(ctx: Context, id: String) = save(ctx) { s ->
         s.copy(custom = s.custom.filter { it.id != id }, selected = if (s.selected == id) SARAN else s.selected)
     }

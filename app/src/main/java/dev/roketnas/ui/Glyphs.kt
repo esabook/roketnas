@@ -50,6 +50,11 @@ object Glyphs {
     val moon = line("moon", "M19.5 14.5A8 8 0 1 1 9.5 4.5A6.3 6.3 0 0 0 19.5 14.5Z", width = 2.4f)
     val cross = line("cross", "M6.5 6.5L17.5 17.5", "M17.5 6.5L6.5 17.5", width = 2.8f)
     val trash = line("trash", "M4 7H20", "M9.5 7V4.5H14.5V7", "M6 7L7 20H17L18 7", "M10 11V16", "M14 11V16")
+    /** Lucide save. */
+    val save = line(
+        "save", "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7", "M7 3v4a1 1 0 0 0 1 1h7",
+    )
     /** Changed and not saved (Lucide pencil-line). */
     val pencilLine = line(
         "pencilLine", "M13 21h8", "m15 5 4 4",

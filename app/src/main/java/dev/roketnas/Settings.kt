@@ -411,8 +411,6 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val heldUids = remember(traffic, rates) { NpTunnel.heldNow().map { it.first.uid }.toSet() }
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { Apps.load(ctx) } }
-    val profiles by Profiles.state.collectAsStateWithLifecycle()
-    val profileChanged = remember(policy, profiles) { Profiles.changed(ctx, policy) }
     val lastSeen by LastSeen.at.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { LastSeen.load(ctx) } }
     val view = remember { ctx.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
@@ -420,8 +418,6 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     var grouped by remember { mutableStateOf(view.getBoolean(GROUPED, false)) }
     // Edit: every row shows its four choices at once (a tap on a row opens them otherwise).
     var editing by rememberSaveable { mutableStateOf(false) }
-    var meanings by remember { mutableStateOf(false) }
-    if (meanings) MeaningSheet { meanings = false }
     // Folded groups, by name (without the count), kept for the next visit.
     var folded by remember { mutableStateOf(view.getStringSet(FOLDED, emptySet())!!.toSet()) }
     val totals by Usage.totals.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -439,7 +435,9 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         back = "Kembali",
         onBack = onBack,
         action = {
-            // One joined group: edit on the left, sort on the right.
+            // One joined group: edit, sort. Saving a Custom set is on the Profil page.
+            val n = 2
+            val k = 0
             Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
                 GlassButton(
                     Glyphs.pencil,
@@ -447,9 +445,9 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                     { editing = !editing },
                     tint = if (editing) Color.White else c.label,
                     fill = if (editing) c.blue else c.glass,
-                    shape = joinedShape(0, 2),
+                    shape = joinedShape(k, n),
                 )
-                SortMenu(sort, grouped, joinedShape(1, 2), onSort = {
+                SortMenu(sort, grouped, joinedShape(k + 1, n), onSort = {
                     sort = it
                     view.edit().putInt(SORT, it.ordinal).apply()
                 }, onGrouped = {
@@ -459,23 +457,12 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
             }
         },
     ) {
-        group(icons = true) {
+        group(
+            footer = "Saat jaringan sibuk, aplikasi Mengalah ditahan lebih dulu, lalu Biasa. Ketuk aplikasi untuk " +
+                "mengubah prioritasnya, atau tombol pensil di atas untuk mengubah semuanya sekaligus. Sistem Android " +
+                "dan DNS selalu Utama.",
+        ) {
             ProfileRow { open(Page.PROFILES) }
-        }
-        if (profileChanged) group(icons = false) { ProfileSaveRows() }
-        item(key = "arti") {
-            Text(
-                "Arti tanda dan prioritas",
-                Modifier
-                    .padding(start = 20.dp, top = 4.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button) { meanings = true }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = c.blue,
-                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-            )
         }
         val keys = order
         val lines = byKey
@@ -589,36 +576,6 @@ private fun SortMenu(
             }
             IosMenuDivider(section = true)
             IosMenuItem("Pisahkan aplikasi sistem", { onGrouped(!grouped); open = false }, checked = grouped)
-        }
-    }
-}
-
-/** What each badge means and how the levels give way, as a sheet. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun MeaningSheet(onDismiss: () -> Unit) {
-    val c = LocalIos.current
-    IosSheet("Arti tanda dan prioritas", onDismiss) {
-        run {
-            group(
-                footer = "Saat jaringan sibuk, aplikasi Mengalah ditahan lebih dulu, lalu Biasa. Ketuk aplikasi untuk mengubah " +
-                    "prioritasnya, atau tombol pensil di atas untuk mengubah semuanya sekaligus. Sistem Android dan DNS selalu Utama.",
-                icons = false,
-            ) {
-                Block {
-                    for (t in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
-                        val l = look(t)
-                        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                            TierDot(l, 26.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(l.name, fontSize = 17.sp, color = c.label)
-                                Text(l.meaning, fontSize = 13.sp, color = c.secondaryLabel)
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

@@ -1,5 +1,9 @@
 package dev.roketnas.ui
 
+import androidx.compose.ui.platform.LocalDensity
+
+import androidx.compose.ui.layout.onSizeChanged
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
@@ -202,7 +206,8 @@ fun IosMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable Colum
         shape = RoundedCornerShape(14.dp),
         containerColor = c.cell,
         tonalElevation = 0.dp,
-        shadowElevation = 18.dp,
+        // A wide shadow is cut off by the popup window's edge.
+        shadowElevation = 4.dp,
     ) { content() }
 }
 
@@ -321,11 +326,24 @@ fun IosPage(
                 .height(60.dp),
         ) {
             GlassButton(Glyphs.chevronLeft, back, onBack, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
-            action?.let { Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)) { it() } }
+            // The title stays centred and keeps clear of the wider side (the action may hold
+            // several buttons).
+            var actionWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+            action?.let {
+                Box(
+                    Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)
+                        .onSizeChanged { s -> actionWidth = s.width },
+                ) { it() }
+            }
             if (showTitle) {
+                // Centred on the screen while it fits; past a wide action, centred between the back
+                // button and the action.
+                val end = maxOf(72.dp, with(LocalDensity.current) { actionWidth.toDp() } + 24.dp)
                 Text(
                     title,
-                    Modifier.align(Alignment.Center).padding(horizontal = 72.dp),
+                    Modifier.align(Alignment.Center).fillMaxWidth().padding(start = 72.dp, end = end),
+                    textAlign = TextAlign.Center,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = c.label,
