@@ -113,6 +113,10 @@ pub struct Lane {
     biasa_was_held: bool,
     /// This second's bytes of Biasa and Latar, and whether a flow was held back.
     bulk: u64,
+    /// Biasa and Latar bytes the far end acknowledged this second (uploads): what left the
+    /// send buffers, while [`Lane::spend`] counts what went into them, which stops while the
+    /// buffers are full.
+    carried: u64,
     held: bool,
     /// When a flow was last held back.
     held_at: Option<u64>,
@@ -189,6 +193,11 @@ impl Lane {
         }
     }
 
+    /// Bytes of a Biasa or Latar upload the far end acknowledged.
+    pub fn carried(&mut self, n: u64) {
+        self.carried += n;
+    }
+
     /// Bytes that went through for a flow of `tier`.
     pub fn spend(&mut self, tier: Tier, n: u64, now: u64) {
         match tier {
@@ -222,6 +231,7 @@ impl Lane {
     /// known, nothing changes).
     pub fn second(&mut self, rate: u64, queue_ms: Option<u32>, now: u64) {
         let (bulk, held) = (std::mem::take(&mut self.bulk), std::mem::take(&mut self.held));
+        let bulk = bulk.max(std::mem::take(&mut self.carried));
         let biasa = std::mem::take(&mut self.biasa_sec) as f64;
         self.biasa_rate = biasa.max(self.biasa_rate * 0.5);
         self.biasa_was_held = std::mem::take(&mut self.biasa_held);

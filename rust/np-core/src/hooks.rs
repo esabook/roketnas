@@ -241,6 +241,8 @@ pub struct CountingHooks {
     cap_down: u64,
     /// What the uplink carried last second (bytes/s, acknowledged), from the estimator.
     rate_up: u64,
+    /// The uplink's queue was low last second (as the upload lane saw it).
+    up_calm: bool,
     /// The lowest RTT on this network (ms), from the estimator: a new flow's RTT until its
     /// handshake tells.
     base_rtt_ms: u32,
@@ -287,6 +289,7 @@ impl CountingHooks {
             base_rtt_ms: 0,
             cap_down: 0,
             rate_up: 0,
+            up_calm: true,
             up_queue_ms: 0,
         }
     }
@@ -311,6 +314,9 @@ impl CountingHooks {
             let acked = total.saturating_sub(e.acked);
             e.acked = total;
             self.rec.acked(acked);
+            if e.tier != Tier::Utama {
+                self.sched.up.carried(acked);
+            }
             if acked > 0 && e.tier != Tier::Utama && t.min_rtt_us > 0 {
                 // An upload that moved: its own smoothed RTT over its handshake's is the uplink's
                 // queue now. The estimator's median over all flows lags far behind it (stale
@@ -375,7 +381,15 @@ impl CountingHooks {
                 None => Some(e.queue_ms.max(probed.unwrap_or(0))),
                 Some(_) => probed,
             };
-            let (down, up) = (queue(&self.sched.down), queue(&self.sched.up).map(|q| q.max(up_queue)));
+            // The upload's own queue counts even when the pings have none to tell (a probe lost
+            // or not yet sent): dropping it left a 2 s uplink queue uncut for seconds.
+            let up = match (queue(&self.sched.up), up_queue) {
+                (Some(q), u) => Some(q.max(u)),
+                (None, 0) => None,
+                (None, u) => Some(u),
+            };
+            let down = queue(&self.sched.down);
+            self.up_calm = up.is_none_or(|q| self.sched.up.calm(q, e.rate_up));
             self.sched.down.second(e.rate_down, down, now);
             self.sched.up.second(e.rate_up, up, now);
             let rate = |t: Option<f64>| t.map_or(0, |t| t as u64);
@@ -566,6 +580,8 @@ const PACE_OVER_TARGET: f64 = 1.25;
 /// not under the target times [`PACE_FLOOR`].
 const PACE_OVER_RATE: f64 = 1.1;
 const PACE_FLOOR: f64 = 0.9;
+/// With a queue on the uplink, the pace is what got through last second times this.
+const PACE_DRAIN: f64 = 0.85;
 
 /// No flow is paced below this (bytes/s): two full packets a second.
 const MIN_PACE: u64 = 3000;
@@ -574,9 +590,12 @@ const MIN_PACE: u64 = 3000;
 /// target (each flow near the whole target: the write budget shares it among tiers; the pace
 /// only keeps the send buffer from going out faster than the link), a Latar one before any
 /// target to its share of the ramp, any other is not paced. Set again when it moved by a tenth.
-fn pace_upload(e: &mut Entry, fd: RawFd, target: Option<f64>, ramp: u64, bulk: usize, rate: u64) {
+fn pace_upload(e: &mut Entry, fd: RawFd, target: Option<f64>, ramp: u64, bulk: usize, rate: u64, calm: bool) {
     let want = match (e.tier, target) {
         (Tier::Utama, _) => 0,
+        // A queue on the uplink: under what got through, so it drains now rather than after
+        // the scheduler's next cut (which waits for the last one to show, seconds on EDGE).
+        (_, Some(t)) if !calm && rate > 0 => (t.min(rate as f64 * PACE_DRAIN)) as u64,
         // Not far over what the link carried either: a target above the link's rate (the
         // scheduler probing up) let a quarter more than the link into its queue (EDGE: 136 kbit
         // paced on 100). Never under most of the target: an upload that sent little last
@@ -738,6 +757,7 @@ impl FlowHooks for CountingHooks {
             self.prober.reset();
             self.up_ramp = 0;
             self.rate_up = 0;
+            self.up_calm = true;
             self.bulk_server = None;
         }
         let server = self.bulk_server.filter(|&(_, at)| now < at + 2000).map(|s| s.0);
@@ -856,7 +876,7 @@ impl FlowHooks for CountingHooks {
         if self.up_ramp == 0 && self.sched.up.target().is_none() {
             self.up_ramp = RAMP_PACE;
         }
-        pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up + 1, self.rate_up);
+        pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up + 1, self.rate_up, self.up_calm);
         if self.cap_down < FAST_DOWN {
             let want = match self.sched.down.target() {
                 Some(t) => ((t / (self.bulk_down + 1) as f64 * rtt_s) as usize).clamp(MIN_RCVBUF, MAX_RCVBUF),
@@ -911,7 +931,7 @@ impl FlowHooks for CountingHooks {
             if self.up_ramp == 0 && e.tier == Tier::Latar && self.sched.up.target().is_none() {
                 self.up_ramp = RAMP_PACE; // the first Latar upload before a target
             }
-            pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up, self.rate_up);
+            pace_upload(e, fd, self.sched.up.target(), self.up_ramp, self.bulk_up, self.rate_up, self.up_calm);
         }
         let budget = self.sched.up.budget(e.tier, now);
         e.note_held(budget, now);

@@ -75,7 +75,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   "Tidak bisa memakai internet"); yang ditahan tampil "Mengalah". "Terakhir terhubung" = `vpn/LastSeen.kt` (per uid, waktu dinding, disimpan antar-jalan). Diuji di HP.
 - M5 (2026-12-21): pace unggah dengan target ≤ laju ter-ACK × 1,1 (≥ target × 0,9). Emulator unggah p90: EDGE
   2.296 → 1.412 ms, 256 1.297 → 863, 3G 179 → 142.
-- **Berikutnya:** (1) unggah EDGE p90 masih 1,4 dtk (target M5 ≤ 0,5 dtk?), (2) uji pembunuhan sungguhan di HP
+- M5 (2026-12-21, lanjutan): bulk unggah dari byte ter-ACK, antrean socket unggah tanpa probe, pace × 0,85 saat
+  antrean unggah naik. Emulator unggah p90: EDGE 1.412 → 571 ms, 256 863 → 338, 3G 142 → 146.
+- **Berikutnya:** (1) unggah EDGE p90 571 ms (maks 950: ledakan awal sebelum target), (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
 
@@ -150,3 +152,6 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - Ping `bench`/jejak dicatat saat balasan tiba: bandingkan dengan backlog BTS ±RTT sebelumnya.
 - Uji penjadwal di simulasi tidak menangkap semuanya (ramp, ledakan awal): lacak STATUS per 2 dtk di
   emulator. Laju jauh di bawah target dengan antrean 0 = link menganggur: cari pembatas di sisi kita.
+- Lane unggah: byte yang ditulis ke socket berhenti saat buffer kirim penuh, jadi "bulk" per detik bisa 0
+  walau unggahan jalan: hitung juga byte ter-ACK (`Lane::carried`). Antrean socket unggah (srtt − minrtt)
+  jangan dibuang saat probe ping tidak punya angka.
