@@ -190,17 +190,20 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(36.dp))
-            ProfilePicker(onManage = { open(Page.PROFILES) })
-            Spacer(Modifier.height(20.dp))
-            EngineButton(on = on, paused = paused, starting = active && !running) {
-                if (on) {
-                    onStop()
-                } else {
-                    if (AppSettings.takeFirstStart(ctx)) Policy.applySuggestions(ctx)
-                    onStart()
-                }
-            }
+            Spacer(Modifier.height(28.dp))
+            EngineButton(
+                on = on, paused = paused, starting = active && !running,
+                onClick = {
+                    if (on) {
+                        onStop()
+                    } else {
+                        if (AppSettings.takeFirstStart(ctx)) Policy.applySuggestions(ctx)
+                        onStart()
+                    }
+                },
+                opening = { ProfilePicker(onManage = { open(Page.PROFILES) }) },
+            )
+            Spacer(Modifier.height(16.dp))
             if (paused) {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -259,11 +262,11 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
 @Composable
 private fun AppIcon() {
     Box(
-        Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)).background(colorResource(R.color.ic_launcher_bg)),
+        Modifier.size(32.dp),
         contentAlignment = Alignment.Center,
     ) {
         // The foreground is drawn for a 108 dp canvas with its art inside the middle 66 dp.
-        Image(painterResource(R.drawable.ic_launcher_fg), null, Modifier.requiredSize(28.dp * 108 / 66))
+        Image(painterResource(R.drawable.ic_launcher_fg), null, Modifier.requiredSize(32.dp * 108 / 66))
     }
 }
 

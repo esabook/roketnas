@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -72,21 +73,25 @@ internal fun GroupScope.ProfileRow(onClick: () -> Unit) {
     Row("Profil", Glyphs.layers, c.indigo, chevron = true, onClick = onClick, value = if (changed) CUSTOM else selected.name)
 }
 
-/** The home screen's title: the profile in force (or Custom) with an arrow; a tap opens the Profil page. */
+/** The profile in force (or Custom) in the dial's opening; a tap opens the Profil page. */
 @Composable
 internal fun ProfilePicker(onManage: () -> Unit) {
     val c = LocalIos.current
     val (selected, changed) = profileNow()
-    androidx.compose.foundation.layout.Row(
-        Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Pilih profil", onClick = onManage)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Pilih profil", onClick = onManage)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Profil", fontSize = 15.sp, color = c.secondaryLabel)
-        Spacer(Modifier.width(8.dp))
-        Text(if (changed) CUSTOM else selected.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.label, maxLines = 1)
-        Spacer(Modifier.width(4.dp))
-        Icon(Glyphs.chevronRight, null, Modifier.size(14.dp), tint = c.tertiaryLabel)
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (changed) CUSTOM else selected.name, Modifier.widthIn(max = 120.dp),
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.label, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(2.dp))
+            Icon(Glyphs.chevronRight, null, Modifier.size(12.dp), tint = c.tertiaryLabel)
+        }
     }
 }
 

@@ -69,7 +69,7 @@ private fun colorAt(f: Float) = BANDS.first { f <= it.first }.second
  * two numbers.
  */
 @Composable
-internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onClick: () -> Unit) {
+internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onClick: () -> Unit, opening: @Composable () -> Unit = {}) {
     val c = LocalIos.current
     val view = androidx.compose.ui.platform.LocalView.current
     val press = {
@@ -95,15 +95,15 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
     )
     val glow by animateColorAsState(if (on && !paused) Color(0xFF0A84FF) else Color.Transparent, label = "glow")
 
-    Box(Modifier.size(280.dp), contentAlignment = Alignment.Center) {
+    // The dial hugs the button: its band starts a tick's length past the rim.
+    Box(Modifier.size(236.dp), contentAlignment = Alignment.Center) {
         val track = c.secondaryLabel.copy(alpha = 0.5f)
         val faint = if (androidx.compose.foundation.isSystemInDarkTheme()) 0.3f else 0.22f
         Canvas(Modifier.fillMaxSize()) {
-            val w = 16.dp.toPx()
-            val inset = w / 2 + 2.dp.toPx()
+            val w = 14.dp.toPx()
+            val inset = w / 2 + 1.dp.toPx()
             val arc = Size(size.width - inset * 2, size.height - inset * 2)
             val tl = Offset(inset, inset)
-            // The bands, faint; then the part up to the ping, in their colours.
             // The bands, each its colour (faint past the ping), a hair apart as a dial's segments.
             val gap = 1.2f
             var from = 0f
@@ -115,11 +115,11 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
                 if (end > a0) drawArc(col, a0, minOf(end, a1) - a0, false, tl, arc, style = Stroke(w))
                 from = to
             }
-            ticks(track, inset + w / 2 + 8.dp.toPx())
+            ticks(track, inset + w / 2 + 3.dp.toPx())
             // The quiet ping: a notch across the band.
             idle?.let { mark(share(it), inset, w, c.label) }
             // The needle: from under the button's rim to the band, as a car's.
-            if (on && !paused) needle(needle, 82.dp.toPx(), size.width / 2 - inset + w / 2, c.label)
+            if (on && !paused) needle(needle, 80.dp.toPx(), size.width / 2 - inset + w / 2, c.label)
         }
         // The button: a metal rim, a dark face, a blue ring while it runs.
         Box(
@@ -143,38 +143,40 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(width = 22.dp, height = 5.dp).clip(CircleShape).background(light))
                     Spacer(Modifier.height(10.dp))
-                    Text("ROKETNAS", fontSize = 11.sp, letterSpacing = 2.sp, color = Color(0xFF8E8E93), fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (on) "STOP" else "START",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        color = Color.White,
-                    )
+                    // As a car's: ENGINE over START STOP, the press's action lit.
+                    Text("ENGINE", fontSize = 11.sp, letterSpacing = 2.sp, color = Color(0xFF8E8E93), fontWeight = FontWeight.SemiBold)
+                    Text("START", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                        color = if (on) Color(0xFF636366) else Color.White)
+                    Text("STOP", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, lineHeight = 22.sp,
+                        color = if (on) Color.White else Color(0xFF636366))
                 }
             }
         }
-        // The scale's ends, in the dial's opening.
+        // The scale's ends under the band's ends, and the caller's content in the opening.
         Row(
-            Modifier.align(Alignment.BottomCenter).offset(y = (-14).dp).width(180.dp),
+            Modifier.align(Alignment.BottomCenter).width(176.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("0", fontSize = 11.sp, color = c.secondaryLabel)
-            Text("10+ dtk", fontSize = 11.sp, color = c.secondaryLabel)
+            Text("10s+", fontSize = 11.sp, color = c.secondaryLabel)
         }
+        Box(Modifier.align(Alignment.BottomCenter)) { opening() }
     }
     // The two numbers under the dial.
+    Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
-        Reading("ping saat sibuk", busy?.let(::ms) ?: "—", busy?.let { colorAt(share(it)) } ?: c.label, big = true)
-        Reading("saat sepi", idle?.let(::ms) ?: "—", c.secondaryLabel, big = false)
+        Reading("ping saat sibuk", busy?.let(::ms) ?: "—", busy?.let { colorAt(share(it)) } ?: c.label)
+        Reading("ping saat sepi", idle?.let(::ms) ?: "—", c.label)
     }
 }
 
 @Composable
-private fun Reading(label: String, value: String, color: Color, big: Boolean) {
+private fun Reading(label: String, value: String, color: Color) {
     val c = LocalIos.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = if (big) 28.sp else 20.sp, fontWeight = FontWeight.Bold, color = color)
+        // Monospace: the digits do not jump as the ping changes.
+        Text(value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = color,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         Text(label, fontSize = 13.sp, color = c.secondaryLabel)
     }
 }
