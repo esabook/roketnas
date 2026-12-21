@@ -119,7 +119,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         group(
             header = "Prioritas Komunikasi",
             info = "Aplikasi yang sedang Anda buka naik satu tingkat (Mengalah ke Biasa, Biasa ke Utama), jadi " +
-                "video yang ditonton tidak tersendat. Jeda saat panggilan membantu panggilan Wi-Fi (VoWiFi) " +
+                "video yang ditonton tidak tersendat. Jeda saat telepon membantu panggilan Wi-Fi (VoWiFi) " +
                 "yang gagal saat Roketnas aktif.",
         ) {
             ToggleRow(
@@ -146,10 +146,11 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         }
         group(
             header = "Aplikasi",
-            info = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.\n\n" +
-                "Kotak di layar utama menampilkan keadaan sekarang: aplikasi Utama yang sedang memakai internet, " +
-                "dan aplikasi yang sedang ditahan. Jumlah yang Anda tetapkan per tingkat ada di Prioritas aplikasi." +
-                "\n\nProfil menyimpan semua prioritas aplikasi; ganti profil untuk berpindah cepat.",
+            // In the rows' order: Profil, Prioritas aplikasi, Mode ketat.
+            info = "Profil menyimpan semua prioritas aplikasi; ganti profil untuk berpindah cepat.\n\n" +
+                "Prioritas aplikasi berisi jumlah yang Anda tetapkan per tingkat. Kotak di layar utama menampilkan " +
+                "keadaan sekarang: aplikasi Utama yang sedang memakai internet, dan aplikasi yang sedang ditahan." +
+                "\n\nMode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.",
         ) {
             ProfileRow { open(Page.PROFILES) }
             Row(

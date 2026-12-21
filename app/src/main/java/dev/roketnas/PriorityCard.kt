@@ -292,13 +292,6 @@ private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit
                         "naik ke sini (tanda panah biru).",
                 )
                 Row(
-                    "Bawah: sedang mengalah ($bottom)",
-                    Glyphs.moon,
-                    c.indigo,
-                    subtitle = "Aplikasi yang saat ini ditahan agar yang didahulukan lancar. Jalan lagi saat " +
-                        "jaringan sepi. Kosong berarti tidak ada yang perlu ditahan.",
-                )
-                Row(
                     "Garis ombak: jaringan sekarang",
                     Glyphs.chart,
                     c.blue,
@@ -308,6 +301,13 @@ private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit
                             LinkState.ACTIVE -> "lancar."
                             LinkState.CONGESTED -> "sibuk."
                         },
+                )
+                Row(
+                    "Bawah: sedang mengalah ($bottom)",
+                    Glyphs.moon,
+                    c.indigo,
+                    subtitle = "Aplikasi yang saat ini ditahan agar yang didahulukan lancar. Jalan lagi saat " +
+                        "jaringan sepi. Kosong berarti tidak ada yang perlu ditahan.",
                 )
                 Row(
                     "Angka di kiri",

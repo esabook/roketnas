@@ -680,7 +680,8 @@ fun IosAlert(
 fun InfoSheet(title: String, text: String, onDismiss: () -> Unit) {
     val c = LocalIos.current
     IosSheet(title, onDismiss) {
-        item { Text(text, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), fontSize = 15.sp, lineHeight = 20.sp, color = c.label) }
+        // As a group's footer: the same size and grey as the paragraphs under the settings.
+        item { Text(text, Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp), fontSize = 13.sp, lineHeight = 18.sp, color = c.secondaryLabel) }
     }
 }
 
