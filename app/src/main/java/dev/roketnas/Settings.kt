@@ -203,6 +203,8 @@ internal fun AppsPage(onBack: () -> Unit) {
     var grouped by remember { mutableStateOf(view.getBoolean(GROUPED, false)) }
     // Edit: every row shows its four choices at once (a tap on a row opens them otherwise).
     var editing by rememberSaveable { mutableStateOf(false) }
+    var meanings by rememberSaveable { mutableStateOf(false) }
+    if (meanings) MeaningSheet { meanings = false }
     // Folded groups, by name (without the count), kept for the next visit.
     var folded by remember { mutableStateOf(view.getStringSet(FOLDED, emptySet())!!.toSet()) }
     val totals by Usage.totals.collectAsStateWithLifecycle()
@@ -239,26 +241,6 @@ internal fun AppsPage(onBack: () -> Unit) {
         },
     ) {
         group(
-            header = "Arti tanda di ikon",
-            footer = "Saat jaringan sibuk, Latar mengalah lebih dulu, lalu Biasa. Ketuk aplikasi untuk mengubah " +
-                "prioritasnya. Sistem Android dan DNS selalu Utama.",
-            icons = false,
-        ) {
-            Block {
-                for (t in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
-                    val l = look(t)
-                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                        TierDot(l, 26.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(l.name, fontSize = 17.sp, color = c.label)
-                            Text(l.meaning, fontSize = 13.sp, color = c.secondaryLabel)
-                        }
-                    }
-                }
-            }
-        }
-        group(
             footer = "Chat, telepon, dan game jadi Utama; toko aplikasi dan unduhan jadi Latar. Pilihan yang " +
                 "sudah Anda buat tidak diubah." +
                 (done?.let {
@@ -268,6 +250,19 @@ internal fun AppsPage(onBack: () -> Unit) {
             icons = false,
         ) {
             ActionRow("Pakai saran Roketnas", { done = Policy.applySuggestions(ctx) })
+        }
+        item(key = "arti") {
+            Text(
+                "Arti tanda dan prioritas",
+                Modifier
+                    .padding(start = 20.dp, top = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button) { meanings = true }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = c.blue,
+            )
         }
         val keys = order
         val lines = byKey
@@ -418,6 +413,48 @@ private fun CheckMark(on: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         if (on) Icon(Glyphs.check, null, Modifier.size(14.dp), tint = androidx.compose.ui.graphics.Color.White)
+    }
+}
+
+/** What each badge means and how the levels give way, as a sheet. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun MeaningSheet(onDismiss: () -> Unit) {
+    val c = LocalIos.current
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = c.groupedBackground,
+    ) {
+        Text(
+            "Arti tanda dan prioritas",
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            color = c.label,
+        )
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth()) {
+            group(
+                footer = "Saat jaringan sibuk, Latar mengalah lebih dulu, lalu Biasa. Ketuk aplikasi untuk mengubah " +
+                    "prioritasnya, atau tombol pensil di atas untuk mengubah semuanya sekaligus. Sistem Android dan DNS selalu Utama.",
+                icons = false,
+            ) {
+                Block {
+                    for (t in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
+                        val l = look(t)
+                        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                            TierDot(l, 26.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(l.name, fontSize = 17.sp, color = c.label)
+                                Text(l.meaning, fontSize = 13.sp, color = c.secondaryLabel)
+                            }
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(32.dp)) }
+        }
     }
 }
 

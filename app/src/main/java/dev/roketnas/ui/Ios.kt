@@ -443,8 +443,11 @@ fun <T> LazyListScope.groupItems(
             androidx.compose.foundation.layout.Row(
                 Modifier
                     .fillMaxWidth()
+                    // The tap area is the header line itself (a rounded band), not the gap above it.
+                    .padding(start = 20.dp, end = 20.dp, top = if (onHeader != null) 12.dp else 24.dp, bottom = if (onHeader != null) 2.dp else 0.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .then(if (onHeader != null) Modifier.clickable(role = Role.Button, onClickLabel = if (collapsed) "Buka" else "Lipat", onClick = onHeader) else Modifier)
-                    .padding(start = 36.dp, end = 36.dp, top = 24.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = if (onHeader != null) 8.dp else 0.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(h, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
