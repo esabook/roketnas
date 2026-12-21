@@ -69,55 +69,21 @@ internal fun GroupScope.ProfileRow(onClick: () -> Unit) {
     Row("Profil", Glyphs.layers, c.indigo, chevron = true, onClick = onClick, value = if (changed) CUSTOM else selected.name)
 }
 
-/**
- * The home screen's title: the profile in force (or Custom) with a chevron; a tap opens a menu of
- * the profiles (one picked puts its rules in force, asking first when Custom would be lost) and
- * a way to the Profil page.
- */
+/** The home screen's title: the profile in force (or Custom) with an arrow; a tap opens the Profil page. */
 @Composable
 internal fun ProfilePicker(onManage: () -> Unit) {
-    val ctx = LocalContext.current
     val c = LocalIos.current
     val (selected, changed) = profileNow()
-    val profiles by Profiles.state.collectAsStateWithLifecycle()
-    val all = remember(profiles) { Profiles.all(ctx) }
-    var menu by remember { mutableStateOf(false) }
-    var asked by remember { mutableStateOf<Profile?>(null) }
-    asked?.let { p ->
-        Confirm("Pakai \"${p.name}\"?", "Prioritas Custom yang belum disimpan akan hilang.", "Pakai", { asked = null }) {
-            Profiles.select(ctx, p.id)
-        }
-    }
-    Box {
-        androidx.compose.foundation.layout.Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Pilih profil") { menu = true }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Profil", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
-                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (changed) CUSTOM else selected.name, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.label, maxLines = 1)
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Glyphs.chevronRight, null, Modifier.size(18.dp).rotate(90f), tint = c.secondaryLabel)
-                }
-            }
-        }
-        IosMenu(menu, onDismiss = { menu = false }) {
-            if (changed) {
-                IosMenuItem(CUSTOM, { menu = false }, subtitle = "Belum disimpan", checked = true)
-                IosMenuDivider()
-            }
-            all.forEachIndexed { i, p ->
-                if (i > 0) IosMenuDivider()
-                IosMenuItem(p.name, {
-                    menu = false
-                    if (changed) asked = p else if (p.id != selected.id) Profiles.select(ctx, p.id)
-                }, checked = !changed && p.id == selected.id)
-            }
-            IosMenuDivider(section = true)
-            IosMenuItem("Kelola profil", { menu = false; onManage() })
-        }
+    androidx.compose.foundation.layout.Row(
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Pilih profil", onClick = onManage)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Profil", fontSize = 15.sp, color = c.secondaryLabel)
+        Spacer(Modifier.width(8.dp))
+        Text(if (changed) CUSTOM else selected.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.label, maxLines = 1)
+        Spacer(Modifier.width(4.dp))
+        Icon(Glyphs.chevronRight, null, Modifier.size(14.dp), tint = c.tertiaryLabel)
     }
 }
 

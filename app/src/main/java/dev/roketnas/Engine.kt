@@ -71,6 +71,15 @@ private fun colorAt(f: Float) = BANDS.first { f <= it.first }.second
 @Composable
 internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onClick: () -> Unit) {
     val c = LocalIos.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val press = {
+        // A firm click, as a car's button.
+        view.performHapticFeedback(
+            if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM
+            else android.view.HapticFeedbackConstants.VIRTUAL_KEY,
+        )
+        onClick()
+    }
     val meter by BusyPing.meter.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val busy = meter.busyMs.takeIf { on && !paused }
     val idle = meter.idleMs.takeIf { on && !paused }
@@ -87,38 +96,45 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
     val glow by animateColorAsState(if (on && !paused) Color(0xFF0A84FF) else Color.Transparent, label = "glow")
 
     Box(Modifier.size(280.dp), contentAlignment = Alignment.Center) {
-        val track = c.track.copy(alpha = 0.35f)
+        val track = c.secondaryLabel.copy(alpha = 0.5f)
+        val faint = if (androidx.compose.foundation.isSystemInDarkTheme()) 0.3f else 0.22f
         Canvas(Modifier.fillMaxSize()) {
-            val w = 14.dp.toPx()
+            val w = 16.dp.toPx()
             val inset = w / 2 + 2.dp.toPx()
             val arc = Size(size.width - inset * 2, size.height - inset * 2)
             val tl = Offset(inset, inset)
             // The bands, faint; then the part up to the ping, in their colours.
+            // The bands, each its colour (faint past the ping), a hair apart as a dial's segments.
+            val gap = 1.2f
             var from = 0f
             for ((to, col) in BANDS) {
-                drawArc(col.copy(alpha = 0.18f), START + from * SWEEP, (to - from) * SWEEP, false, tl, arc, style = Stroke(w))
-                val end = needle.coerceIn(from, to)
-                if (end > from) drawArc(col, START + from * SWEEP, (end - from) * SWEEP, false, tl, arc, style = Stroke(w))
+                val a0 = START + from * SWEEP + if (from > 0f) gap / 2 else 0f
+                val a1 = START + to * SWEEP - if (to < 1f) gap / 2 else 0f
+                drawArc(col.copy(alpha = faint), a0, a1 - a0, false, tl, arc, style = Stroke(w))
+                val end = START + needle.coerceIn(from, to) * SWEEP
+                if (end > a0) drawArc(col, a0, minOf(end, a1) - a0, false, tl, arc, style = Stroke(w))
                 from = to
             }
-            ticks(track, inset + w + 4.dp.toPx())
-            // The quiet ping: a white notch across the band.
+            ticks(track, inset + w / 2 + 8.dp.toPx())
+            // The quiet ping: a notch across the band.
             idle?.let { mark(share(it), inset, w, c.label) }
+            // The needle: from under the button's rim to the band, as a car's.
+            if (on && !paused) needle(needle, 82.dp.toPx(), size.width / 2 - inset + w / 2, c.label)
         }
         // The button: a metal rim, a dark face, a blue ring while it runs.
         Box(
             Modifier
-                .size(176.dp)
+                .size(156.dp)
                 .shadow(14.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(Color(0xFFE5E5EA), Color(0xFF8E8E93), Color(0xFF3A3A3C))))
                 .semantics { contentDescription = if (on) "Matikan Roketnas" else "Nyalakan Roketnas" }
-                .clickable(role = Role.Button, onClick = onClick),
+                .clickable(role = Role.Button, onClick = press),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier
-                    .size(160.dp)
+                    .size(142.dp)
                     .clip(CircleShape)
                     .background(Brush.radialGradient(listOf(Color(0xFF2C2C2E), Color(0xFF0B0B0C))))
                     .border(3.dp, glow, CircleShape),
@@ -171,6 +187,24 @@ private fun DrawScope.ticks(color: Color, inset: Float) {
         val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
         drawLine(color, center + dir * r, center + dir * (r - 6.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
     }
+}
+
+/** A tapered needle at [f] from radius [r0] to [r1]. */
+private fun DrawScope.needle(f: Float, r0: Float, r1: Float, color: Color) {
+    val a = Math.toRadians((START + f * SWEEP).toDouble())
+    val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
+    val side = Offset(-dir.y, dir.x)
+    val base = center + dir * r0
+    val tip = center + dir * r1
+    val half = 4.dp.toPx()
+    val path = androidx.compose.ui.graphics.Path().apply {
+        moveTo(base.x + side.x * half, base.y + side.y * half)
+        lineTo(tip.x + side.x * 0.8f, tip.y + side.y * 0.8f)
+        lineTo(tip.x - side.x * 0.8f, tip.y - side.y * 0.8f)
+        lineTo(base.x - side.x * half, base.y - side.y * half)
+        close()
+    }
+    drawPath(path, color)
 }
 
 /** A notch across the band at [f]. */

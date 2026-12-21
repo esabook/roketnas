@@ -172,12 +172,13 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
             Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The mark at the text's height: icon and name read as one.
             AppIcon()
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 stringResource(R.string.app_name),
                 Modifier.weight(1f),
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = c.label,
             )
@@ -258,11 +259,11 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
 @Composable
 private fun AppIcon() {
     Box(
-        Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(colorResource(R.color.ic_launcher_bg)),
+        Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)).background(colorResource(R.color.ic_launcher_bg)),
         contentAlignment = Alignment.Center,
     ) {
         // The foreground is drawn for a 108 dp canvas with its art inside the middle 66 dp.
-        Image(painterResource(R.drawable.ic_launcher_fg), null, Modifier.requiredSize(36.dp * 108 / 66))
+        Image(painterResource(R.drawable.ic_launcher_fg), null, Modifier.requiredSize(28.dp * 108 / 66))
     }
 }
 
