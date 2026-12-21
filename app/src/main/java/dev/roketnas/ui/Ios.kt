@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -298,7 +300,9 @@ fun IosPage(
             state = list,
             contentPadding = PaddingValues(bottom = 40.dp),
         ) {
-            item { Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).height(52.dp)) }
+            // Only the top inset: with the bottom one (the keyboard's included) the page dropped
+            // by the keyboard's height whenever a field took focus.
+            item { Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).height(52.dp)) }
             content()
         }
         // The bar: the content scrolls under it.
@@ -324,7 +328,7 @@ fun IosPage(
                     drawContent()
                     if (f > 0f) drawRect(c.separator.copy(alpha = c.separator.alpha * f), Offset(0f, size.height - 0.5.dp.toPx()), Size(size.width, 0.5.dp.toPx()))
                 }
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .height(60.dp),
         ) {
             GlassButton(Glyphs.chevronLeft, back, onBack, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
@@ -578,12 +582,18 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 fun IosSheet(
     title: String, onDismiss: () -> Unit, cancel: String? = null, done: String? = null, doneEnabled: Boolean = true,
-    onDone: () -> Unit = {}, content: LazyListScope.() -> Unit,
+    onDone: () -> Unit = {}, onShown: () -> Unit = {}, content: LazyListScope.() -> Unit,
 ) {
     val c = LocalIos.current
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Once it is fully up (a field focused before then raised the keyboard mid-animation, and the
+    // sheet crawled up behind it).
+    androidx.compose.runtime.LaunchedEffect(state.currentValue) {
+        if (state.currentValue == androidx.compose.material3.SheetValue.Expanded) onShown()
+    }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = state,
         containerColor = c.groupedBackground,
     ) {
         // The bar of a form sheet: Batal on the left, the title, the action (bold) on the right.

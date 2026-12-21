@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -135,9 +136,9 @@ private fun SaveProfileSheet(policy: PolicyState, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(Profiles.nextName(ctx)) }
     var desc by remember { mutableStateOf("") }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     IosSheet(
         "Profil baru", onDismiss, cancel = "Batal", done = "Simpan", doneEnabled = name.isNotBlank(),
+        onShown = { runCatching { focus.requestFocus() } },
         onDone = {
             Profiles.saveNew(ctx, name, desc, policy)
             TopToast.show("Profil \"${name.trim()}\" disimpan dan dipakai", ToastType.SUCCESS)
@@ -156,7 +157,10 @@ private fun SaveProfileSheet(policy: PolicyState, onDismiss: () -> Unit) {
 
 /** A text field as an iOS form row: on the card itself, the placeholder grey, 44 dp high. */
 @Composable
-private fun GroupScope.TextRow(value: String, onChange: (String) -> Unit, hint: String, single: Boolean, modifier: Modifier = Modifier) {
+private fun TextRow(
+    value: String, onChange: (String) -> Unit, hint: String, single: Boolean, modifier: Modifier = Modifier,
+    padH: androidx.compose.ui.unit.Dp = 16.dp,
+) {
     val c = LocalIos.current
     BasicTextField(
         value, onChange,
@@ -165,7 +169,7 @@ private fun GroupScope.TextRow(value: String, onChange: (String) -> Unit, hint: 
         textStyle = TextStyle(fontSize = 17.sp, color = c.label),
         cursorBrush = SolidColor(c.blue),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 11.dp), Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = padH, vertical = 11.dp), Alignment.CenterStart) {
                 if (value.isEmpty()) Text(hint, fontSize = 17.sp, color = c.tertiaryLabel)
                 inner()
             }
@@ -181,12 +185,13 @@ private fun GroupScope.ProfileForm(
     val c = LocalIos.current
     var name by remember { mutableStateOf(name0) }
     var desc by remember { mutableStateOf(desc0) }
-    Column(
-        Modifier.fillMaxWidth().padding(start = indent, end = 16.dp, top = if (indent > 16.dp) 0.dp else 16.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Field(name, { name = it.take(32) }, "Nama profil", single = true)
-        Field(desc, { desc = it.take(140) }, "Keterangan (boleh kosong)", single = false)
+    // The same rows as the new profile sheet: on the card, hairlines between, then the buttons.
+    Column(Modifier.fillMaxWidth().padding(start = indent, end = 16.dp, bottom = 14.dp)) {
+        TextRow(name, { name = it.take(32) }, "Nama", single = true, padH = 0.dp)
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
+        TextRow(desc, { desc = it.take(140) }, "Keterangan (boleh kosong)", single = false, padH = 0.dp)
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
+        Spacer(Modifier.height(12.dp))
         Buttons(
             Triple("Batal", c.gray, onCancel),
             Triple("Simpan", c.blue, { onSave(name, desc) }).takeIf { name.isNotBlank() },
@@ -202,27 +207,6 @@ private fun Buttons(left: Triple<String, Color, () -> Unit>?, right: Triple<Stri
         Pill(left?.first ?: leftText, left?.second ?: LocalIos.current.gray, Modifier.weight(1f), enabled = left != null) { left?.third?.invoke() }
         Pill(right?.first ?: rightText, right?.second ?: LocalIos.current.gray, Modifier.weight(1f), enabled = right != null) { right?.third?.invoke() }
     }
-}
-
-@Composable
-private fun Field(value: String, onChange: (String) -> Unit, hint: String, single: Boolean) {
-    val c = LocalIos.current
-    BasicTextField(
-        value, onChange,
-        Modifier.fillMaxWidth(),
-        singleLine = single,
-        textStyle = TextStyle(fontSize = 15.sp, color = c.label),
-        cursorBrush = SolidColor(c.blue),
-        decorationBox = { inner ->
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.groupedBackground)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                if (value.isEmpty()) Text(hint, fontSize = 15.sp, color = c.tertiaryLabel)
-                inner()
-            }
-        },
-    )
 }
 
 @Composable
