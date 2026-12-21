@@ -88,6 +88,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
 
     /** The policy the engine has now, lift included; under [lock]. */
     private var sent: PolicyState? = null
+    private var sentTcp: Boolean? = null
     private val bridge = Thread(::bridgeLoop, "np-bridge").apply { isDaemon = true }
 
     @Volatile
@@ -133,13 +134,15 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         val pkg = shown.takeIf { it.isNotEmpty() && it != vpn.packageName && AppSettings.liftOnScreen.value }
         val p = Policy.lifted(saved, pkg)
         _lifted.value = pkg?.let { Policy.liftOf(saved, it) }?.let { pkg to it }
-        if (p == sent) return@withEngine
+        val tcp = AppSettings.tcpForLatar.value
+        if (p == sent && tcp == sentTcp) return@withEngine
         sent = p
+        sentTcp = tcp
         val uids = Policy.uids(vpn, p.blocked)
         val utama = Policy.uids(vpn, p.utama)
         val latar = Policy.uids(vpn, p.latar)
-        it.setPolicy(uids, p.strict, utama, latar)
-        Log.i(TAG, "policy: ${uids.size} apps blocked, strict ${p.strict}, utama $utama, latar $latar, " +
+        it.setPolicy(uids, p.strict, utama, latar, tcp)
+        Log.i(TAG, "policy: ${uids.size} apps blocked, strict ${p.strict}, utama $utama, latar $latar, tcp for latar $tcp, " +
             "lifted ${_lifted.value?.let { (k, t) -> "$k to $t" } ?: "none"}")
     }
 

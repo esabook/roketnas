@@ -1,4 +1,4 @@
-//! Roketnas's engine: clumsy-droid's [`tunnel_core`] with Roketnas's own stage
+//! Roketnas's engine: [`tunnel_core`] with Roketnas's own stage
 //! and flow hooks, and the interface Kotlin talks to.
 //!
 //! M1 (docs/PLAN.md): the tunnel carries everything untouched. The stage passes packets

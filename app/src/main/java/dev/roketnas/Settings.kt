@@ -112,6 +112,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AppSettings.load(ctx); KeepAlive.load(ctx) } }
     val lift by AppSettings.liftOnScreen.collectAsStateWithLifecycle()
     val metered by AppSettings.forceMetered.collectAsStateWithLifecycle()
+    val tcpForLatar by AppSettings.tcpForLatar.collectAsStateWithLifecycle()
     // Data Saver as it applies to Roketnas: off, on and Roketnas exempt, or on.
     val saver = remember(turn) {
         runCatching { ctx.getSystemService(android.net.ConnectivityManager::class.java)?.restrictBackgroundStatus }.getOrNull()
@@ -183,6 +184,10 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 }
             }
             ToggleRow(stringResource(R.string.s_strict), policy.strict, { Policy.setStrict(ctx, it) }, Glyphs.shield, c.red)
+            ToggleRow(
+                stringResource(R.string.s_tcp_for_latar), tcpForLatar, { AppSettings.setTcpForLatar(ctx, it) },
+                Glyphs.moon, c.indigo, subtitle = stringResource(R.string.s_tcp_for_latar_sub),
+            )
         }
         group(
             header = ctx.getString(R.string.s_data_header),
@@ -1023,6 +1028,8 @@ private fun details(ctx: Context, s: Snapshot): List<Pair<String, List<Pair<Stri
             add(str(R.string.s_identify_time) to str(R.string.s_identify_value, (s.uidUsTotal / asked).toString(), s.uidUsMax.toString()))
         }
         if (s.flowsBlocked > 0uL) add(str(R.string.s_conn_blocked) to "${s.flowsBlocked}")
+        if (s.quicToTcp > 0uL) add(str(R.string.s_quic_to_tcp) to "${s.quicToTcp}")
+        if (s.udpDropped + s.udpDroppedUp > 0uL) add(str(R.string.s_udp_dropped) to "↓ ${mb(s.udpDropped)} · ↑ ${mb(s.udpDroppedUp)}")
         if (s.tunWriteErrors > 0uL) add(str(R.string.s_tun_errors) to "${s.tunWriteErrors}")
     }
     return listOf(str(R.string.s_network) to net, str(R.string.s_traffic) to traffic)

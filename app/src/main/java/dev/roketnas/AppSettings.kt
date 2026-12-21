@@ -17,6 +17,7 @@ object AppSettings {
     private const val NOTICE_EVERY = "notif_tiap_detik"
     private const val CARD_ACTIVE = "kotak_hanya_aktif"
     private const val FORCE_METERED = "anggap_berkuota"
+    private const val TCP_FOR_LATAR = "latar_tanpa_quic"
 
     /** The choices for [noticeEvery] (seconds). */
     val NOTICE_EVERY_CHOICES = listOf(2, 5, 10, 30)
@@ -44,6 +45,13 @@ object AppSettings {
      * and high-quality video, and Android's Data Saver applies on Wi-Fi as well.
      */
     val forceMetered: StateFlow<Boolean> = _forceMetered
+
+    private val _tcpForLatar = MutableStateFlow(true)
+    /**
+     * Yield (Latar) apps get no QUIC, so they use TCP, which the scheduler holds back well (on by
+     * default). Over QUIC the engine can only drop their datagrams.
+     */
+    val tcpForLatar: StateFlow<Boolean> = _tcpForLatar
 
     private val _pauseOnCall = MutableStateFlow(false)
     /**
@@ -77,6 +85,7 @@ object AppSettings {
         _noticeEvery.value = p.getInt(NOTICE_EVERY, 5).takeIf { it in NOTICE_EVERY_CHOICES } ?: 5
         _cardActive.value = p.getBoolean(CARD_ACTIVE, false)
         _forceMetered.value = p.getBoolean(FORCE_METERED, false)
+        _tcpForLatar.value = p.getBoolean(TCP_FOR_LATAR, true)
         startedOnce = p.getBoolean(SUGGESTED, false)
         loaded = true
     }
@@ -87,6 +96,13 @@ object AppSettings {
         _pauseOnCall.value = on
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(PAUSE_ON_CALL, on).apply()
         if (PriorityVpnService.active.value) PriorityVpnService.settingsChanged(ctx)
+    }
+
+    /** Saved; the running engine takes it on its next turn (≤ 0,5 s). */
+    fun setTcpForLatar(ctx: Context, on: Boolean) {
+        load(ctx)
+        _tcpForLatar.value = on
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(TCP_FOR_LATAR, on).apply()
     }
 
     /** Saved; a running tunnel is set up again with it (its connections reset). */

@@ -63,7 +63,7 @@ Proyek ini membutuhkan Android SDK, NDK 28.2, Rust dengan [cargo-ndk](https://gi
 - [rust/np-core](rust/np-core) berisi mesin (penjadwal, estimator, kebijakan, log lapangan).
 - [app](app) berisi aplikasi Android (Compose, `PriorityVpnService`).
 - [tools/README.md](tools/README.md) menjelaskan uji di HP, testbed emulator, uji UI, dan baseline profile.
-- Inti jaringan `tunnel-core` berasal dari [clumsy-droid](https://github.com/esabook/clumsy-droid) (branch `rust-engine`).
+- Inti jaringan [tunnel-core](https://github.com/esabook/tunnel-core) memiliki repositori sendiri. Kode ini berawal di [clumsy-droid](https://github.com/esabook/clumsy-droid).
 
 ## Kontak
 

@@ -62,6 +62,8 @@ impl PassThrough {
         s.target_down = c.target_down.load(Ordering::Relaxed);
         s.target_up = c.target_up.load(Ordering::Relaxed);
         s.udp_dropped = c.udp_dropped.load(Ordering::Relaxed);
+        s.udp_dropped_up = c.udp_dropped_up.load(Ordering::Relaxed);
+        s.quic_to_tcp = c.quic_to_tcp.load(Ordering::Relaxed);
         s.probe_rtt_ms = c.probe_rtt_ms.load(Ordering::Relaxed);
         s.probe_base_ms = c.probe_base_ms.load(Ordering::Relaxed);
         s.busy_ping_ms = match c.busy_ping_ms.load(Ordering::Relaxed) {

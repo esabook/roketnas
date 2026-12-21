@@ -93,7 +93,7 @@ android {
     }
 }
 
-// ---- The Rust engine (rust/: np-core on clumsy-droid's tunnel-core) ----
+// ---- The Rust engine (rust/: np-core on tunnel-core) ----
 // Needs cargo, cargo-ndk and the Rust targets for rustAbis (rustup target add ...).
 
 val rustWorkspace = rootProject.file("rust")

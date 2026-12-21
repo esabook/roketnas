@@ -8,7 +8,7 @@ import java.net.URLEncoder
 /** Where Roketnas points outside itself: the source, releases, contact and donations. */
 internal object Links {
     const val SOURCE = "https://github.com/${Update.REPO}"
-    const val ENGINE = "https://github.com/esabook/clumsy-droid"
+    const val ENGINE = "https://github.com/esabook/tunnel-core"
     const val DONATE = "http://lynk.id/digitrait/s/99kmjgq32k0o"
     private const val TELEGRAM = "https://t.me/egitsptr"
 

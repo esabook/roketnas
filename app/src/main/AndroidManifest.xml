@@ -102,6 +102,7 @@
                 <action android:name="dev.roketnas.RESUME" />
                 <action android:name="dev.roketnas.WATCHDOG" />
                 <action android:name="dev.roketnas.LIFT" />
+                <action android:name="dev.roketnas.QUIC" />
             </intent-filter>
         </receiver>
 

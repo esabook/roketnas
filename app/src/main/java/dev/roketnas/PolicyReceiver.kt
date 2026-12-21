@@ -21,6 +21,7 @@ import dev.roketnas.vpn.OnScreen
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.TIER --es pkg com.android.chrome --es tier latar
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.CALLPAUSE --ez on true
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.LIFT --ez on true
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.QUIC --ez tcp true   (Latar without QUIC)
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.WATCHDOG
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STATUS
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.START
@@ -51,6 +52,7 @@ class PolicyReceiver : BroadcastReceiver() {
             }
             "dev.roketnas.CALLPAUSE" -> AppSettings.setPauseOnCall(ctx, intent.getBooleanExtra("on", false))
             "dev.roketnas.LIFT" -> AppSettings.setLiftOnScreen(ctx, intent.getBooleanExtra("on", true))
+            "dev.roketnas.QUIC" -> AppSettings.setTcpForLatar(ctx, intent.getBooleanExtra("tcp", true))
             "dev.roketnas.WATCHDOG" -> Watchdog.check(ctx, "adb")
             "dev.roketnas.STATUS" -> {}
             "dev.roketnas.START" -> error = when {
@@ -92,6 +94,7 @@ class PolicyReceiver : BroadcastReceiver() {
             append(",\"paused\":").append(PriorityVpnService.paused.value)
             append(",\"paused_for_call\":").append(PriorityVpnService.pausedForCall.value)
             append(",\"lift_on_screen\":").append(AppSettings.liftOnScreen.value)
+            append(",\"tcp_for_latar\":").append(AppSettings.tcpForLatar.value)
             append(",\"usage_access\":").append(OnScreen.allowed(ctx))
             NpTunnel.lifted.value?.let { (app, tier) ->
                 append(",\"lifted\":\"").append(app).append("\",\"lifted_to\":\"").append(tier.name.lowercase()).append("\"")
@@ -116,6 +119,8 @@ class PolicyReceiver : BroadcastReceiver() {
             append(",\"target_down_kbit\":").append(s.targetDown.toLong() * 8 / 1000)
             append(",\"target_up_kbit\":").append(s.targetUp.toLong() * 8 / 1000)
             append(",\"udp_dropped_kb\":").append(s.udpDropped.toLong() / 1000)
+            append(",\"udp_dropped_up_kb\":").append(s.udpDroppedUp.toLong() / 1000)
+            append(",\"quic_to_tcp\":").append(s.quicToTcp.toLong())
             append(",\"probe_queue_ms\":").append(s.probeQueueMs)
             append(",\"probe_rtt_ms\":").append(s.probeRttMs).append(",\"probe_base_ms\":").append(s.probeBaseMs)
             if (error != null) append(",\"error\":\"").append(error.replace("\"", "'")).append("\"")

@@ -17,7 +17,7 @@
 //! The table of apps is behind a mutex, taken only when a flow's app becomes known (and by
 //! Kotlin's reads).
 
-use crate::policy::{Policy, Rules, exempt};
+use crate::policy::{Policy, Rules, exempt, is_quic};
 use crate::probe::{Protect, Prober};
 use crate::scheduler::{Lane, Scheduler, Tier};
 use std::net::IpAddr;
@@ -90,6 +90,10 @@ pub struct Counters {
     pub target_down: AtomicU64,
     pub target_up: AtomicU64,
     pub udp_dropped: AtomicU64,
+    /// Bytes of datagrams from apps it dropped, and QUIC flows of Latar apps refused so that
+    /// they use TCP (not counted as blocked).
+    pub udp_dropped_up: AtomicU64,
+    pub quic_to_tcp: AtomicU64,
     /// The queue as the last second's pings saw it, ms (`u64::MAX`: no ping answered lately).
     pub probe_queue_ms: AtomicU64,
     /// The last ping's RTT and its server's lowest, ms.
@@ -448,7 +452,16 @@ impl CountingHooks {
             e.tier = self.rules.tier(uid);
         }
         let v = if exempt(flow) { Verdict::Allow } else { self.rules.verdict(uid) };
-        if v == Verdict::Reject {
+        if v == Verdict::Allow && self.rules.quic_to_tcp(flow, e.tier) {
+            // Not blocked: refused (ICMP unreachable) so the app tries TCP at once, whose
+            // windows and pace the scheduler holds far better than a policer can hold QUIC.
+            if !e.rejected {
+                e.rejected = true;
+                e.held = false;
+                self.counters.quic_to_tcp.fetch_add(1, Ordering::Relaxed);
+                self.verdicts.push((*flow, Verdict::Reject));
+            }
+        } else if v == Verdict::Reject {
             if !e.rejected {
                 e.rejected = true;
                 e.held = false;
@@ -756,7 +769,11 @@ impl FlowHooks for CountingHooks {
         // A TCP flow also waits for its app (a few ms) while any app is Latar: the window its SYN
         // advertises and the pace of its first packets are set before connect(), and only for
         // Latar (see before_connect).
-        let hold = (self.rules.active() || (flow.proto == PROTO_TCP && self.rules.has_latar())) && !exempt(flow);
+        // So does QUIC, which a Latar app is made to leave for TCP (see Rules::quic_to_tcp).
+        let hold = (self.rules.active()
+            || (flow.proto == PROTO_TCP && self.rules.has_latar())
+            || (is_quic(flow) && self.rules.tcp_for_latar && self.rules.has_latar()))
+            && !exempt(flow);
         let owner = match &self.ask {
             Some(ask) if ask.send((id, *flow, hold)).is_ok() => {
                 self.asking += 1;
@@ -1016,8 +1033,9 @@ impl FlowHooks for CountingHooks {
         budget
     }
 
-    fn on_dropped(&mut self, _flow: &Flow, n: usize, _now: u64) {
-        self.counters.udp_dropped.fetch_add(n as u64, Ordering::Relaxed);
+    fn on_dropped(&mut self, _flow: &Flow, dir: Direction, n: usize, _now: u64) {
+        let c = if dir == Direction::Inbound { &self.counters.udp_dropped } else { &self.counters.udp_dropped_up };
+        c.fetch_add(n as u64, Ordering::Relaxed);
     }
 
     fn wake_in_ms(&self, now: u64) -> Option<u64> {
@@ -1276,6 +1294,46 @@ mod tests {
         assert_eq!(c.flows_blocked.load(Ordering::Relaxed), 1);
         assert_eq!(app(&c, 10100)[2], 1);
         assert_eq!(c.apps.lock().unwrap()[&10100].blocked.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_latar_apps_quic_goes_to_tcp() {
+        let c = Arc::new(Counters::default());
+        let p = Arc::new(Policy::default());
+        p.set(Rules { latar: [10200].into(), tcp_for_latar: true, ..Rules::default() });
+        // Even ports belong to 10100 (Biasa), odd ones to 10200 (Latar).
+        let resolve: Resolve = Box::new(|f| if f.app.port() % 2 == 0 { 10100 } else { 10200 });
+        let mut h = CountingHooks::with_policy(c.clone(), Some(resolve), p.clone(), None);
+        let quic = |port| flow(PROTO_UDP, port); // the helper's server port is 443
+        let mut game = flow(PROTO_UDP, 40003);
+        game.remote.set_port(27015);
+        let (biasa, latar) = (quic(40000), quic(40001));
+        assert_eq!(h.on_open(&biasa, 0), Verdict::Hold, "QUIC waits for its app");
+        assert_eq!(h.on_open(&latar, 0), Verdict::Hold);
+        assert_eq!(h.on_open(&game, 0), Verdict::Allow, "other UDP does not wait");
+        h.wait_for_answers();
+        assert_eq!(verdicts(&mut h), [(biasa, Verdict::Allow), (latar, Verdict::Reject)]);
+        h.on_close(&latar);
+        assert_eq!(c.quic_to_tcp.load(Ordering::Relaxed), 1);
+        assert_eq!(c.flows_blocked.load(Ordering::Relaxed), 0, "not counted as blocked");
+
+        // Off: Latar keeps QUIC, and nothing waits for it.
+        p.set(Rules { latar: [10200].into(), ..Rules::default() });
+        let again = quic(40005);
+        assert_eq!(h.on_open(&again, 0), Verdict::Allow);
+        h.wait_for_answers();
+        assert!(verdicts(&mut h).is_empty());
+    }
+
+    #[test]
+    fn udp_upload_over_the_budget_is_counted() {
+        let c = Arc::new(Counters::default());
+        let mut h = CountingHooks::new(c.clone(), None);
+        let f = flow(PROTO_UDP, 40000);
+        h.on_open(&f, 0);
+        h.on_dropped(&f, Direction::Outbound, 1200, 0);
+        h.on_dropped(&f, Direction::Inbound, 300, 0);
+        assert_eq!((c.udp_dropped_up.load(Ordering::Relaxed), c.udp_dropped.load(Ordering::Relaxed)), (1200, 300));
     }
 
     #[test]

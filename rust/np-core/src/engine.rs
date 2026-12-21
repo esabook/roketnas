@@ -102,6 +102,9 @@ pub struct Snapshot {
     pub target_down: u64,
     pub target_up: u64,
     pub udp_dropped: u64,
+    /// Bytes of datagrams from apps dropped, and QUIC flows of Latar apps sent to TCP.
+    pub udp_dropped_up: u64,
+    pub quic_to_tcp: u64,
     /// The queue as pings saw it in the last second (ms), -1: not probing.
     pub probe_queue_ms: i64,
     pub probe_rtt_ms: u64,
@@ -226,13 +229,15 @@ impl NpEngine {
     /// Which apps may use the network: `blocked` uids are refused (TCP gets an RST, UDP an
     /// ICMP unreachable), and with `strict` flows whose app is unknown too. DNS and the system
     /// (uids 0, 1000, 1051) always pass. `utama` and `latar` are the scheduler's tiers (M5);
-    /// every other app is Biasa. Applies at once, to open flows as well; kept across starts.
-    pub fn set_policy(&self, blocked: Vec<i32>, strict: bool, utama: Vec<i32>, latar: Vec<i32>) {
+    /// every other app is Biasa. With `tcp_for_latar`, Latar apps get no QUIC (UDP 443 is
+    /// refused, so they use TCP). Applies at once, to open flows as well; kept across starts.
+    pub fn set_policy(&self, blocked: Vec<i32>, strict: bool, utama: Vec<i32>, latar: Vec<i32>, tcp_for_latar: bool) {
         self.policy.set(Rules {
             blocked: blocked.into_iter().collect(),
             strict,
             utama: utama.into_iter().collect(),
             latar: latar.into_iter().collect(),
+            tcp_for_latar,
         });
         if let Some(s) = lock(&self.shared).as_ref() {
             s.waker.wake();
@@ -488,7 +493,7 @@ mod tests {
         let resolve: Resolve = Box::new(move |f: &Flow| {
             if f.app.to_string() == "10.111.222.1:40100" && f.remote == to { 10123 } else { -1 }
         });
-        e.set_policy(blocked.to_vec(), false, vec![], vec![]);
+        e.set_policy(blocked.to_vec(), false, vec![], vec![], true);
         let w = waker();
         let w2 = w.clone();
         let wake: Wake = Box::new(move || w2.wake());
@@ -573,7 +578,7 @@ mod tests {
         let (app, tun) = tun_pair();
         let counters = Arc::new(Counters::default());
         let e = NpEngine::new();
-        e.set_policy(vec![10123], false, vec![], vec![]);
+        e.set_policy(vec![10123], false, vec![], vec![], true);
         let w = waker();
         let w2 = w.clone();
         let resolve: Resolve = Box::new(|_| {

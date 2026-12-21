@@ -141,6 +141,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   repo, tidak di-commit; `keystore.properties` membacanya). Rilis berikutnya: naikkan `versionCode`/`versionName`,
   `./gradlew assembleRelease`, `gh release create v<versi> <apk>`; aplikasi membaca `releases/latest` dan file `.apk`-nya.
   Build `benchmark` = R8 seperti rilis tapi bertanda debug: pakai untuk menguji rilis di HP tanpa uninstall.
+- QUIC/UDP (2026-12-21): tunnel-core `v0.6.0` (repo sendiri) membatasi unggah UDP lewat `write_budget`; QUIC aplikasi Mengalah
+  ditolak (ICMP) agar memakai TCP (`Rules::quic_to_tcp`, pengaturan "Mengalah lewat TCP", adb `QUIC`, STATUS `quic_to_tcp`,
+  `udp_dropped_up_kb`). Diuji di emulator dengan `nc`; uji Chrome/YouTube sungguhan di HP belum.
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.
@@ -151,8 +154,11 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   `hooks.rs` = `CountingHooks: FlowHooks` (uid per flow lewat thread `np-uid`, statistik per aplikasi;
   kebijakan M3 lewat `policy.rs`; `field.rs` = log lapangan per detik),
   `engine.rs` = antarmuka Kotlin + tes host.
-- `tunnel-core` diambil lewat `git = "https://github.com/esabook/clumsy-droid", tag = "tunnel-core-v0.5.0"`
-  (`rust/Cargo.toml`). Mengubah tunnel-core: kerjakan di clumsy-droid branch `rust-engine`, beri tag
+- `tunnel-core` punya repo sendiri sejak 2026-12-21: `/work/DEV/Repos/tunnel-core`, https://github.com/esabook/tunnel-core
+  (publik, riwayat dari clumsy-droid lewat `git subtree split`; tag `v0.1.0`–`v0.5.0` = tag lama `tunnel-core-v*`, tapi
+  Cargo.toml-nya masih memakai workspace sehingga tidak bisa dipakai sebagai dependensi; mulai `v0.6.0` mandiri).
+  Diambil lewat `git = "https://github.com/esabook/tunnel-core", tag = "v0.6.0"` (`rust/Cargo.toml`). Mengubah
+  tunnel-core: kerjakan di repo itu (`cargo test`, `cargo clippy --all-targets`), beri tag
   baru, push branch dan tagnya, lalu naikkan tag di sini. Untuk sementara boleh `[patch]` ke path lokal.
 - `app/`: `PriorityVpnService` (semua aplikasi kecuali diri sendiri; fail-open: engine mati → VPN
   ditutup; reset semua koneksi saat jaringan fisik berganti; tombol Matikan di notifikasi),

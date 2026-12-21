@@ -15,9 +15,13 @@
     <string name="s_phone_denied">Phone permission denied</string>
     <string name="s_call_unreadable">Can\'t read call status on this phone</string>
     <string name="s_apps_header">Apps</string>
-    <string name="s_apps_info">A profile saves every app priority. Switch profiles to change them all at once.\n\nApp priority shows how many apps you set at each level. The box on the home screen shows what happens now, the First apps using the internet and the apps that are yielding.\n\nStrict mode also blocks connections from apps it can\'t identify. DNS and the system keep working.</string>
+    <string name="s_apps_info">A profile saves every app priority. Switch profiles to change them all at once.\n\nApp priority shows how many apps you set at each level. The box on the home screen shows what happens now, the First apps using the internet and the apps that are yielding.\n\nStrict mode also blocks connections from apps it can\'t identify. DNS and the system keep working.\n\nYield apps over TCP turns off QUIC for Yield apps. They then use TCP, which Roketnas slows down smoothly. Over QUIC Roketnas can only drop their packets.</string>
     <string name="s_app_priority">App priority</string>
     <string name="s_strict">Strict mode</string>
+    <string name="s_tcp_for_latar">Yield apps over TCP</string>
+    <string name="s_tcp_for_latar_sub">Turns off QUIC so Roketnas can slow them smoothly</string>
+    <string name="s_quic_to_tcp">QUIC sent to TCP</string>
+    <string name="s_udp_dropped">UDP dropped</string>
     <string name="s_data_header">Data saving</string>
     <string name="s_data_info">Treat networks as metered makes every network, Wi-Fi too, look metered to apps. Auto updates, photo backups and HD video then wait or get smaller. Changing it reconnects for a moment.\n\nAndroid Data Saver stops background data on metered networks. Roketnas can\'t turn it on for you. Tap to open its settings, or use the Data Saver tile in Quick Settings.</string>
     <string name="s_metered">Treat networks as metered</string>

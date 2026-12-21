@@ -20,7 +20,7 @@
     <string name="ab_source">Kode sumber</string>
     <string name="ab_source_sub">GitHub esabook/roketnas, GPL-3.0-only</string>
     <string name="ab_engine">Mesin jaringan</string>
-    <string name="ab_engine_sub">tunnel-core dari clumsy-droid (GPL-3.0)</string>
+    <string name="ab_engine_sub">GitHub esabook/tunnel-core, GPL-3.0-only</string>
     <string name="ab_support">Dukungan</string>
     <string name="ab_contact">Kontak</string>
     <string name="ab_contact_sub">Telegram @egitsptr</string>

@@ -23,6 +23,8 @@ pub struct Rules {
     /// Tiers for the scheduler (M5): every other app is Biasa.
     pub utama: HashSet<i32>,
     pub latar: HashSet<i32>,
+    /// Latar apps get no QUIC (UDP 443), so they use TCP: see [`Rules::quic_to_tcp`].
+    pub tcp_for_latar: bool,
 }
 
 impl Rules {
@@ -48,6 +50,14 @@ impl Rules {
         }
     }
 
+    /// Whether a flow of an app at `tier` is QUIC that should go over TCP instead. A policer
+    /// can only drop QUIC's datagrams, and QUIC backs off late and in steps; over TCP the
+    /// scheduler sets the window and the pace. Browsers and video apps try TCP at once when
+    /// UDP 443 is unreachable. Utama and Biasa keep QUIC.
+    pub fn quic_to_tcp(&self, flow: &Flow, tier: Tier) -> bool {
+        self.tcp_for_latar && tier == Tier::Latar && is_quic(flow)
+    }
+
     pub fn verdict(&self, uid: i32) -> Verdict {
         if ALWAYS_ALLOWED.contains(&uid) {
             Verdict::Allow
@@ -57,6 +67,11 @@ impl Rules {
             Verdict::Allow
         }
     }
+}
+
+/// QUIC as far as ports tell: UDP to 443 (HTTP/3).
+pub fn is_quic(flow: &Flow) -> bool {
+    flow.proto == tunnel_core::packet::PROTO_UDP && flow.remote.port() == 443
 }
 
 /// Flows that are never held nor blocked, whoever owns them: DNS (the tunnel's resolver, or

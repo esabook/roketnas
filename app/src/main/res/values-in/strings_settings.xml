@@ -11,9 +11,13 @@
     <string name="s_phone_denied">Izin telepon ditolak</string>
     <string name="s_call_unreadable">Status panggilan tidak terbaca di HP ini</string>
     <string name="s_apps_header">Aplikasi</string>
-    <string name="s_apps_info">Profil menyimpan semua prioritas aplikasi. Ganti profil untuk mengubah semuanya sekaligus.\n\nPrioritas aplikasi menampilkan jumlah aplikasi yang Anda tetapkan di tiap tingkat. Kotak di layar utama menampilkan keadaan sekarang, yaitu aplikasi Utama yang sedang memakai internet dan aplikasi yang sedang mengalah.\n\nMode ketat juga memblokir koneksi dari aplikasi yang tidak dikenali. DNS dan sistem tetap berjalan.</string>
+    <string name="s_apps_info">Profil menyimpan semua prioritas aplikasi. Ganti profil untuk mengubah semuanya sekaligus.\n\nPrioritas aplikasi menampilkan jumlah aplikasi yang Anda tetapkan di tiap tingkat. Kotak di layar utama menampilkan keadaan sekarang, yaitu aplikasi Utama yang sedang memakai internet dan aplikasi yang sedang mengalah.\n\nMode ketat juga memblokir koneksi dari aplikasi yang tidak dikenali. DNS dan sistem tetap berjalan.\n\nMengalah lewat TCP mematikan QUIC untuk aplikasi Mengalah. Aplikasi tersebut lalu memakai TCP yang bisa diperlambat Roketnas dengan halus. Lewat QUIC, Roketnas hanya bisa membuang paketnya.</string>
     <string name="s_app_priority">Prioritas aplikasi</string>
     <string name="s_strict">Mode ketat</string>
+    <string name="s_tcp_for_latar">Mengalah lewat TCP</string>
+    <string name="s_tcp_for_latar_sub">Mematikan QUIC agar Roketnas bisa memperlambatnya dengan halus</string>
+    <string name="s_quic_to_tcp">QUIC dialihkan ke TCP</string>
+    <string name="s_udp_dropped">UDP dibuang</string>
     <string name="s_data_header">Hemat data</string>
     <string name="s_data_info">Anggap jaringan berkuota membuat semua jaringan, termasuk Wi-Fi, tampak berkuota bagi aplikasi. Pembaruan otomatis, backup foto, dan video HD lalu menunggu atau mengecil. Saat diubah, koneksi tersambung ulang sebentar.\n\nPenghemat Data milik Android menghentikan data latar di jaringan berkuota. Roketnas tidak bisa menyalakannya untuk Anda. Ketuk untuk membuka pengaturannya, atau pakai ubin Penghemat Data di Quick Settings.</string>
     <string name="s_metered">Anggap jaringan berkuota</string>

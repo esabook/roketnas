@@ -74,6 +74,10 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
   STATUS: `lift_on_screen`, `usage_access`, `lifted` + `lifted_to` (hanya saat ada yang naik; berlaku ≤ 0,5 dtk
   setelah perintah). `utama`/`latar` di STATUS adalah pilihan tersimpan, tanpa kenaikan. Log `NpTunnel`
   `policy: ... lifted <paket> to <TIER>` tiap kali berganti.
+- QUIC aplikasi Latar dialihkan ke TCP (bawaan nyala): UDP 443 aplikasi Latar ditolak dengan ICMP unreachable
+  sehingga aplikasinya memakai TCP. `adb shell am broadcast -p dev.roketnas -a dev.roketnas.QUIC --ez tcp true|false`.
+  STATUS: `tcp_for_latar`, `quic_to_tcp` (jumlah flow yang dialihkan), `udp_dropped_kb` / `udp_dropped_up_kb`
+  (UDP unduh/unggah yang dibuang karena di atas jatah).
 - Ping saat sibuk (M6): STATUS `busy_ping_ms` (median ping probe detik terakhir; -1 = tidak ada unduhan Biasa/Latar),
   `meter_busy_ms`/`meter_idle_ms` (median semenit terakhir dan ping saat sepi, seperti di layar).
 - Ditahan (M6): STATUS `held` = `["paket:laju kbit", ...]`, aplikasi yang anggaran baca/tulisnya benar-benar habis dalam 2 dtk
