@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,9 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -93,8 +95,9 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
     val meter by BusyPing.meter.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val busy = meter.busyMs.takeIf { on && !paused }
     val idle = meter.idleMs.takeIf { on && !paused }
-    val needle by animateFloatAsState(busy?.let(::share) ?: 0f, tween(600), label = "ping")
-    val light by animateColorAsState(
+    // States read only while drawing: their animations redraw, they do not recompose.
+    val needle = animateFloatAsState(busy?.let(::share) ?: 0f, tween(600), label = "ping")
+    val light = animateColorAsState(
         when {
             paused -> c.orange
             starting -> c.blue
@@ -103,7 +106,7 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
         },
         label = "light",
     )
-    val glow by animateColorAsState(if (on && !paused) Color(0xFF0A84FF) else Color.Transparent, label = "glow")
+    val glow = animateColorAsState(if (on && !paused) Color(0xFF0A84FF) else Color.Transparent, label = "glow")
 
     // The dial round the button: a face under the band, the scale's marks and numbers on it.
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
@@ -112,40 +115,30 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
         val style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
         MAJOR.map { (ms, text) -> share(ms) to measurer.measure(text, style) }
     }
+    val live = on && !paused
     Box(Modifier.size(256.dp), contentAlignment = Alignment.Center) {
-        val track = c.secondaryLabel.copy(alpha = 0.5f)
-        val faint = if (dark) 0.3f else 0.22f
+        // What does not move (face, faint bands, scale, numbers) is drawn into a cache once per
+        // size and colours; each frame of the needle only replays it under the lit band.
+        DialFace(c.cell, c.separator, c.secondaryLabel, dark, labels)
         Canvas(Modifier.fillMaxSize()) {
             val w = 14.dp.toPx()
             val inset = w / 2 + 1.dp.toPx()
             val arc = Size(size.width - inset * 2, size.height - inset * 2)
             val tl = Offset(inset, inset)
-            // The face: no gap of page between the band and the button.
-            drawCircle(
-                Brush.radialGradient(
-                    listOf(c.cell, if (dark) Color(0xFF111113) else Color(0xFFE9E9EE)),
-                    center, size.width / 2,
-                ),
-            )
-            drawCircle(c.separator, size.width / 2 - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
-            // The bands, each its colour (faint past the ping), a hair apart as a dial's segments.
-            val gap = 1.2f
+            val f = needle.value
+            // The bands lit up to the ping, a hair apart as a dial's segments.
             var from = 0f
             for ((to, col) in BANDS) {
-                val a0 = START + from * SWEEP + if (from > 0f) gap / 2 else 0f
-                val a1 = START + to * SWEEP - if (to < 1f) gap / 2 else 0f
-                drawArc(col.copy(alpha = faint), a0, a1 - a0, false, tl, arc, style = Stroke(w))
-                val end = START + needle.coerceIn(from, to) * SWEEP
+                val a0 = START + from * SWEEP + if (from > 0f) BAND_GAP / 2 else 0f
+                val a1 = START + to * SWEEP - if (to < 1f) BAND_GAP / 2 else 0f
+                val end = START + f.coerceIn(from, to) * SWEEP
                 if (end > a0) drawArc(col, a0, minOf(end, a1) - a0, false, tl, arc, style = Stroke(w))
                 from = to
             }
-            val scale = inset + w / 2 + 3.dp.toPx()
-            ticks(track, scale)
-            numbers(labels, size.width / 2 - scale - 17.dp.toPx())
             // The quiet ping: a notch across the band.
             idle?.let { mark(share(it), inset, w, c.label) }
             // The needle: from under the button's rim to the band, as a car's.
-            if (on && !paused) needle(needle, 80.dp.toPx(), size.width / 2 - inset + w / 2, c.label)
+            if (live) needle(f, 80.dp.toPx(), size.width / 2 - inset + w / 2, c.label)
         }
         // The button: a metal rim, a dark face, a blue ring while it runs.
         Box(
@@ -153,7 +146,7 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
                 .size(156.dp)
                 .shadow(14.dp, CircleShape)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFFE5E5EA), Color(0xFF8E8E93), Color(0xFF3A3A3C))))
+                .background(RIM)
                 .semantics { contentDescription = if (on) "Matikan Roketnas" else "Nyalakan Roketnas" }
                 .clickable(role = Role.Button, onClick = press),
             contentAlignment = Alignment.Center,
@@ -162,12 +155,15 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
                 Modifier
                     .size(142.dp)
                     .clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color(0xFF2C2C2E), Color(0xFF0B0B0C))))
-                    .border(3.dp, glow, CircleShape),
+                    .background(FACE)
+                    .drawBehind {
+                        val g = glow.value
+                        if (g.alpha > 0f) drawCircle(g, size.minDimension / 2 - 1.5.dp.toPx(), style = Stroke(3.dp.toPx()))
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(width = 22.dp, height = 5.dp).clip(CircleShape).background(light))
+                    Box(Modifier.size(width = 22.dp, height = 5.dp).clip(CircleShape).drawBehind { drawRect(light.value) })
                     Spacer(Modifier.height(10.dp))
                     // As a car's: ENGINE over START STOP, the press's action lit.
                     Text("ENGINE", fontSize = 11.sp, letterSpacing = 2.sp, color = Color(0xFF8E8E93), fontWeight = FontWeight.SemiBold)
@@ -187,6 +183,49 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
         Reading("ping saat sibuk", busy?.let(::ms) ?: "—", busy?.let { colorAt(share(it)) } ?: c.label)
         Reading("ping saat sepi", idle?.let(::ms) ?: "—", c.label)
     }
+}
+
+/** The button's metal rim and its dark face. */
+private val RIM = Brush.linearGradient(listOf(Color(0xFFE5E5EA), Color(0xFF8E8E93), Color(0xFF3A3A3C)))
+private val FACE = Brush.radialGradient(listOf(Color(0xFF2C2C2E), Color(0xFF0B0B0C)))
+
+/** The bands' gap (degrees). */
+private const val BAND_GAP = 1.2f
+
+/**
+ * The dial's still parts: a face under the band (no gap of page between the band and the
+ * button), the bands faint, the scale's marks and numbers. Built into a cache once per size and
+ * colours ([drawWithCache]); the gauge's frames only replay it.
+ */
+@Composable
+private fun DialFace(cell: Color, separator: Color, secondary: Color, dark: Boolean, labels: List<Pair<Float, TextLayoutResult>>) {
+    Spacer(
+        Modifier.fillMaxSize().drawWithCache {
+            val w = 14.dp.toPx()
+            val inset = w / 2 + 1.dp.toPx()
+            val arc = Size(size.width - inset * 2, size.height - inset * 2)
+            val tl = Offset(inset, inset)
+            val face = Brush.radialGradient(listOf(cell, if (dark) Color(0xFF111113) else Color(0xFFE9E9EE)), size.center, size.width / 2)
+            val faint = if (dark) 0.3f else 0.22f
+            val track = secondary.copy(alpha = 0.5f)
+            val band = Stroke(w)
+            val rim = Stroke(1.dp.toPx())
+            val scale = inset + w / 2 + 3.dp.toPx()
+            onDrawBehind {
+                drawCircle(face)
+                drawCircle(separator, size.width / 2 - 0.5.dp.toPx(), style = rim)
+                var from = 0f
+                for ((to, col) in BANDS) {
+                    val a0 = START + from * SWEEP + if (from > 0f) BAND_GAP / 2 else 0f
+                    val a1 = START + to * SWEEP - if (to < 1f) BAND_GAP / 2 else 0f
+                    drawArc(col.copy(alpha = faint), a0, a1 - a0, false, tl, arc, style = band)
+                    from = to
+                }
+                ticks(track, scale)
+                numbers(labels, size.width / 2 - scale - 17.dp.toPx())
+            }
+        },
+    )
 }
 
 @Composable

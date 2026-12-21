@@ -25,8 +25,8 @@ import java.util.Locale
  *
  * The app on screen is [OnScreen.current], which the bridge thread reads before each [write].
  *
- * Called from the tunnel's bridge thread and the service's main thread (synchronized). Nothing
- * here may throw into them.
+ * Called from the tunnel's bridge thread and the service's main thread; the files are written on
+ * one thread of its own ([io]), so neither waits for the disk. Nothing here may throw into them.
  */
 class FieldLog(private val ctx: Context, private val onScreen: OnScreen) {
     companion object {
@@ -34,6 +34,8 @@ class FieldLog(private val ctx: Context, private val onScreen: OnScreen) {
         private const val DIR = "lapangan"
         private const val EVENTS = "peristiwa.csv"
         private const val KEEP_DAYS = 30
+        /** How long the network and signal columns keep one reading (they change slowly). */
+        private const val NET_EVERY_MS = 5_000L
         const val HEADER = "waktu,unix_ms,jaringan,seluler_siaga,wifi_dbm,sel_level,layar,depan," +
             "unduh_B,unggah_B,app1,app1_B,app2,app2_B,app3,app3_B," +
             "rtt_n,rtt_p50_ms,rtt_maks_ms,rtt_maks_app,rtt_maks_min_ms,min_rtt_ms," +
@@ -84,38 +86,84 @@ class FieldLog(private val ctx: Context, private val onScreen: OnScreen) {
     /** The tunnel starting or stopping, at the time of the call; written off the caller's thread. */
     fun event(what: String, detail: String = "") {
         val at = System.currentTimeMillis()
-        io.execute { synchronized(this) { safely {
+        post {
             val f = File(dir, EVENTS)
             val head = !f.exists()
             f.appendText((if (head) EVENTS_HEADER + "\n" else "") + row(at, what, csv(detail)) + "\n")
-        } } }
+        }
     }
 
     /** Appends the engine's seconds, each with the state of the phone now (a second or so later). */
-    @Synchronized
-    fun write(seconds: List<Second>) = safely {
-        if (seconds.isEmpty()) return@safely
-        dir.mkdirs() // the bridge thread may come before the first job on [io]
+    fun write(seconds: List<Second>) {
+        if (seconds.isEmpty()) return
+        post { append(seconds) }
+    }
+
+    /** After the last [write] and [event]: the day's file is closed and the thread ends. */
+    fun close() {
+        post { out?.close(); out = null; outDay = "" }
+        io.shutdown()
+    }
+
+    /** On [io], in order; after [close] nothing more is written (and nothing thrown). */
+    private fun post(block: () -> Unit) {
+        try {
+            io.execute { synchronized(this) { safely(block) } }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+        }
+    }
+
+    /** The day's file, kept open between seconds (not opened, checked and closed each second). */
+    private var out: java.io.Writer? = null
+    private var outDay = ""
+    private val buf = StringBuilder(512)
+
+    private fun append(seconds: List<Second>) {
         val state = phone()
-        val byDay = seconds.groupBy { day.format(Date(it.atMs.toLong())) }
-        for ((d, rows) in byDay) {
-            val f = File(dir, "$d.csv")
-            if (f.exists() && f.length() > 0 && f.bufferedReader().use { it.readLine() } != HEADER) {
-                // Written by an older version with other columns: keep it aside.
-                f.renameTo(File(dir, "$d.${System.currentTimeMillis()}.csv"))
-            }
-            val head = !f.exists()
-            java.io.FileWriter(f, true).buffered().use { w ->
-                if (head) w.write(HEADER + "\n")
-                for (s in rows) w.write(line(s, state) + "\n")
-            }
+        for (s in seconds) {
+            val d = day.format(Date(s.atMs.toLong()))
+            val w = writerFor(d) ?: continue
+            buf.setLength(0)
+            line(s, state, buf)
+            w.write(buf.append('\n').toString())
+        }
+        // Each batch reaches the file: a kill loses at most the second being written.
+        out?.flush()
+    }
+
+    private fun writerFor(d: String): java.io.Writer? {
+        if (d == outDay) return out
+        safely { out?.close() }
+        out = null
+        outDay = d
+        dir.mkdirs()
+        val f = File(dir, "$d.csv")
+        if (f.exists() && f.length() > 0 && f.bufferedReader().use { it.readLine() } != HEADER) {
+            // Written by an older version with other columns: keep it aside.
+            f.renameTo(File(dir, "$d.${System.currentTimeMillis()}.csv"))
+        }
+        val head = !f.exists() || f.length() == 0L
+        return java.io.FileWriter(f, true).buffered(8192).also {
+            if (head) it.write(HEADER + "\n")
+            out = it
         }
     }
 
     private class Phone(val net: String, val cellStandby: Boolean, val wifiDbm: String, val cellLevel: String,
                         val screen: Boolean, val foreground: String)
 
+    /** The network and signal, asked of the system at most every [NET_EVERY_MS] (several binder calls). */
+    private var net: Triple<String, Boolean, Pair<String, String>>? = null
+    private var netAt = 0L
+
     private fun phone(): Phone {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val n = net?.takeIf { now - netAt < NET_EVERY_MS } ?: network().also { net = it; netAt = now }
+        val screen = runCatching { power.isInteractive }.getOrDefault(true)
+        return Phone(n.first, n.second, n.third.first, n.third.second, screen, onScreen.current)
+    }
+
+    private fun network(): Triple<String, Boolean, Pair<String, String>> {
         var net = "tidak_ada"
         var wifiDbm = ""
         var standby = false
@@ -145,33 +193,38 @@ class FieldLog(private val ctx: Context, private val onScreen: OnScreen) {
         val cellLevel = runCatching {
             ctx.getSystemService(TelephonyManager::class.java).signalStrength?.level?.toString()
         }.getOrNull().orEmpty()
-        val screen = runCatching { power.isInteractive }.getOrDefault(true)
-        return Phone(net, standby, wifiDbm, cellLevel, screen, onScreen.current)
+        return Triple(net, standby, wifiDbm to cellLevel)
     }
 
-    private fun line(s: Second, p: Phone): String {
-        val top = (0 until 3).flatMap { i ->
-            s.top.getOrNull(i)?.let { listOf(name(it.uid), (it.bytesDown + it.bytesUp).toString()) } ?: listOf("", "")
+    private fun line(s: Second, p: Phone, b: StringBuilder) {
+        b.append(time.format(Date(s.atMs.toLong()))).append(',').append(s.atMs.toLong())
+        fun col(v: Any) { b.append(',').append(v) }
+        col(p.net); col(if (p.cellStandby) "1" else "0"); col(p.wifiDbm); col(p.cellLevel); col(if (p.screen) "1" else "0")
+        col(p.foreground); col(s.bytesDown); col(s.bytesUp)
+        for (i in 0 until 3) {
+            val t = s.top.getOrNull(i)
+            if (t == null) { col(""); col("") } else { col(name(t.uid)); col(t.bytesDown + t.bytesUp) }
         }
-        val rtt = if (s.rttSamples == 0u) List(6) { "" } else listOf(
-            s.rttSamples.toString(), ms(s.rttP50Us), ms(s.rttMaxUs), name(s.rttMaxUid), ms(s.rttMaxMinUs), ms(s.minRttUs),
-        )
-        val link = listOf(
-            when (s.link) { LinkState.IDLE -> "diam"; LinkState.ACTIVE -> "aktif"; LinkState.CONGESTED -> "padat" },
-            kbit(s.capDown), kbit(s.capUp), s.confDown.toString(), s.confUp.toString(), s.queueMs.toString(),
-        )
-        return row(
-            s.atMs.toLong(), p.net, if (p.cellStandby) "1" else "0", p.wifiDbm, p.cellLevel, if (p.screen) "1" else "0",
-            p.foreground, s.bytesDown.toString(), s.bytesUp.toString(), *top.toTypedArray(), *rtt.toTypedArray(),
-            *link.toTypedArray(),
-        )
+        if (s.rttSamples == 0u) {
+            repeat(6) { col("") }
+        } else {
+            col(s.rttSamples); ms(s.rttP50Us, b); ms(s.rttMaxUs, b); col(name(s.rttMaxUid)); ms(s.rttMaxMinUs, b); ms(s.minRttUs, b)
+        }
+        col(when (s.link) { LinkState.IDLE -> "diam"; LinkState.ACTIVE -> "aktif"; LinkState.CONGESTED -> "padat" })
+        col(kbit(s.capDown)); col(kbit(s.capUp)); col(s.confDown); col(s.confUp); col(s.queueMs)
     }
 
     private fun row(at: Long, vararg cols: String) = (listOf(time.format(Date(at)), at.toString()) + cols).joinToString(",")
 
     private fun kbit(bytesPerSecond: ULong) = (bytesPerSecond.toLong() * 8 / 1000).toString()
 
-    private fun ms(us: UInt) = if (us == 0u) "" else "%.1f".format(Locale.ROOT, us.toDouble() / 1000)
+    /** ",12.3" (ms with one decimal, from µs), or "," when 0; without String.format. */
+    private fun ms(us: UInt, b: StringBuilder) {
+        b.append(',')
+        if (us == 0u) return
+        val tenths = (us.toLong() + 50) / 100
+        b.append(tenths / 10).append('.').append(tenths % 10)
+    }
 
     /** A package name for a uid (the analysis needs names, uids differ per phone). */
     private fun name(uid: Int): String = names.getOrPut(uid) {

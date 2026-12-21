@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +68,12 @@ import dev.roketnas.ui.RoketnasTheme
 import dev.roketnas.vpn.BusyPing
 import dev.roketnas.vpn.NpTunnel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import uniffi.np_core.AppTraffic
 import uniffi.np_core.LinkState
@@ -126,13 +133,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Back from elsewhere: apps may have been installed, removed or updated meanwhile.
+        Pkgs.forget()
+    }
+
     override fun onResume() {
         super.onResume()
         NpTunnel.watched = true
-        // A kill since the last look is noticed here too, and the tunnel comes back.
-        AppSettings.load(this)
-        if (AppSettings.wantOn.value) Watchdog.check(this, "buka", quiet = true)
-        KeepAlive.load(this)
+        // A kill since the last look is noticed here too, and the tunnel comes back. Off the main
+        // thread: prefs files (the first read of a new process is from disk) and binder calls,
+        // in the way of the first frame. The screen follows their flows when they land.
+        val app = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            AppSettings.load(app)
+            if (AppSettings.wantOn.value) Watchdog.check(app, "buka", quiet = true)
+            KeepAlive.load(app)
+        }
     }
 
     override fun onPause() {
@@ -160,31 +178,13 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
     val byUser by PriorityVpnService.paused.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val paused = forCall || byUser
     val error by PriorityVpnService.lastError.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    val stats by NpTunnel.stats.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    val lifted by NpTunnel.lifted.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    // The engine's numbers (every half second) are read by the parts that show them, not here:
+    // the home screen as a whole recomposes only when the tunnel starts, stops or pauses.
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Policy.load(ctx) } }
-    val policy by Policy.state.collectAsStateWithLifecycle()
-    val alerts = rememberAlerts()
-    var sheet by remember { mutableStateOf(false) }
     val on = running || active
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // The mark at the text's height: icon and name read as one.
-            AppIcon()
-            Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(R.string.app_name),
-                Modifier.weight(1f),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = c.label,
-            )
-            HomeButtons(alerts, onAlerts = { sheet = true }, onSettings = { open(Page.SETTINGS) })
-        }
+        HomeHeader(open)
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -224,7 +224,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
             }
             if (running && !paused) {
                 Spacer(Modifier.height(20.dp))
-                PriorityCard(stats.link, policy, lifted, openApps = { open(Page.APPS) })
+                PriorityCard(openApps = { open(Page.APPS) })
             } else {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -245,16 +245,49 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
                 Text(it, fontSize = 15.sp, color = c.red, textAlign = TextAlign.Center)
             }
             if (running && !paused) {
-                if (stats.targetDown > 0uL) {
-                    Spacer(Modifier.height(12.dp))
-                    Tile("Batas unduh sekarang", kbit(stats.targetDown), Modifier.fillMaxWidth())
-                }
+                DownLimit()
                 HeldCard()
             }
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/** The name, then the alerts' bell and settings. */
+@Composable
+private fun HomeHeader(open: (Page) -> Unit) {
+    val c = LocalIos.current
+    val alerts = rememberAlerts()
+    var sheet by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The mark at the text's height: icon and name read as one.
+        AppIcon()
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.app_name),
+            Modifier.weight(1f),
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = c.label,
+        )
+        HomeButtons(alerts, onAlerts = { sheet = true }, onSettings = { open(Page.SETTINGS) })
+    }
     if (sheet && alerts.isNotEmpty()) AlertSheet(alerts, onDismiss = { sheet = false })
+}
+
+/** The scheduler's download limit now, once it has one; recomposes only when the shown number changes. */
+@Composable
+private fun DownLimit() {
+    val limit by remember {
+        NpTunnel.stats.map { s -> s.targetDown.takeIf { it > 0uL }?.let(::kbit) }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(null, minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    limit?.let {
+        Spacer(Modifier.height(12.dp))
+        Tile("Batas unduh sekarang", it, Modifier.fillMaxWidth())
+    }
 }
 
 /** The launcher icon at the size of a title: the rocket on its night sky, rounded as iOS. */
@@ -282,19 +315,22 @@ private fun Tile(label: String, value: String, modifier: Modifier) {
 /** The apps held back now and how fast they still go (RISET §4 Usable no. 4). */
 @Composable
 private fun HeldCard() {
-    val ctx = LocalContext.current
+    val ctx = LocalContext.current.applicationContext
     val c = LocalIos.current
-    val apps by NpTunnel.apps.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    val rates by NpTunnel.rates.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    val held = remember(apps, rates) { NpTunnel.heldNow() }
+    // Names and speeds worked out off the main thread; the card recomposes only when what it shows changes.
+    val held by remember {
+        combine(NpTunnel.apps, NpTunnel.rates) { _, _ ->
+            NpTunnel.heldNow().map { (a, rate) -> HeldLine(a.uid, uidLabel(ctx, a.uid), kbit(rate.toULong())) }
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    }.collectAsStateWithLifecycle(emptyList(), minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     if (held.isEmpty()) return
     Spacer(Modifier.height(12.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.cell).padding(16.dp)) {
         Text("Ditahan sekarang", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
-        for ((a, rate) in held.take(3)) {
+        for (line in held.take(3)) key(line.uid) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(uidLabel(ctx, a.uid), Modifier.weight(1f), fontSize = 17.sp, color = c.label, maxLines = 1)
-                Text(kbit(rate.toULong()), fontSize = 15.sp, color = c.orange, fontWeight = FontWeight.SemiBold)
+                Text(line.name, Modifier.weight(1f), fontSize = 17.sp, color = c.label, maxLines = 1)
+                Text(line.rate, fontSize = 15.sp, color = c.orange, fontWeight = FontWeight.SemiBold)
             }
         }
         if (held.size > 3) {
@@ -303,18 +339,15 @@ private fun HeldCard() {
     }
 }
 
-internal fun appLabel(ctx: Context, pkg: String): String = runCatching {
-    ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
-}.getOrDefault(pkg)
+private data class HeldLine(val uid: Int, val name: String, val rate: String)
+
+internal fun appLabel(ctx: Context, pkg: String): String = Pkgs.label(ctx, pkg)
 
 internal fun ms(v: Int) = if (v < 1000) "$v ms" else "%.1f dtk".format(java.util.Locale.forLanguageTag("id"), v / 1000.0)
 
 /** An app's name for a uid: its label if one package has it, else [uidName]. */
-private val labels = HashMap<Int, String>()
-
-private fun uidLabel(ctx: Context, uid: Int): String = labels.getOrPut(uid) {
-    ctx.packageManager.getPackagesForUid(uid)?.singleOrNull()?.let { appLabel(ctx, it) } ?: uidName(ctx, uid)
-}
+private fun uidLabel(ctx: Context, uid: Int): String =
+    Pkgs.packages(ctx, uid).singleOrNull()?.let { appLabel(ctx, it) } ?: uidName(ctx, uid)
 
 internal fun kbit(bytesPerSecond: ULong) = "${bytesPerSecond.toLong() * 8 / 1000} kbit/s"
 
@@ -361,7 +394,7 @@ private fun uidName(ctx: Context, uid: Int): String = when (uid) {
     1051 -> "DNS sistem"
     1073 -> "Network stack"
     2000 -> "Shell (adb)"
-    else -> runCatching { ctx.packageManager.getNameForUid(uid) }.getOrNull() ?: "Aplikasi lain"
+    else -> Pkgs.nameForUid(ctx, uid) ?: "Aplikasi lain"
 }
 
 internal fun tierName(t: Tier) = when (t) {

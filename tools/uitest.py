@@ -29,7 +29,7 @@ APK = {
     "bench_app": "app/build/outputs/apk/benchmark/app-benchmark.apk",
     "bench": "benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk",
 }
-BENCHES = ["startup", "homeIdle", "settingsScroll", "appsScroll", "sheetOpenClose"]
+BENCHES = ["startup", "homeReturn", "settingsScroll", "appsScroll", "sheetOpenClose"]
 BENCH_OUT = "/sdcard/Android/media/dev.roketnas.benchmark/additional_test_output"
 RUNNER = "androidx.test.runner.AndroidJUnitRunner"
 

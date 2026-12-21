@@ -121,6 +121,15 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   window tiap buka, frame pertamanya ±53 ms); `adjustResize` agar lembar isian duduk di atas keyboard. Blur bilah halaman
   hanya strip di bawah bilah; ikon aplikasi di-upload ke GPU saat dimuat. HP: lembar (i) frame telat P99 31,7 → 7,2 ms,
   daftar aplikasi 5,9 → 3,5 ms.
+- Perenderan ulang (2026-12-21, malam): layar utama tidak lagi recompose tiap snapshot 500 ms (yang membaca angka engine
+  hanya komponen kecilnya; isi kotak prioritas, yang ditahan, dan daftar Prioritas aplikasi dihitung di `Dispatchers.Default`
+  lalu `distinctUntilChanged`, baris hanya menerima teks jadi `AppView`). Ombak diam saat jaringan sepi (tanpa frame).
+  Gauge: wajah dial di `drawWithCache`, per frame hanya pita menyala dan jarum. `Pkgs.kt` = cache PackageManager (label,
+  uid, paket per uid, terpasang) yang dibuang tiap `MainActivity.onStart`; daftar aplikasi dan ikonnya juga di-cache
+  (`Apps.load`). Profil: `Profiles.view` (satu StateFlow di latar; dulu `installed()` = binder per paket di main thread
+  tiap komponen). Log lapangan: ditulis di thread `field-log` dengan file hari itu tetap terbuka, kolom jaringan dibaca
+  tiap 5 dtk (dulu buka-baca header-tutup dan ±6 binder per detik di `np-bridge`); thread ditutup saat tunnel berhenti.
+  `onResume` (prefs, Watchdog) di IO. Baseline Profile + `profileinstaller` (`tools/baseline-profile.sh`).
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
@@ -207,6 +216,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - Ukur kinerja di HP yang dingin (baterai ≤ 36 °C): HP 39–43 °C membuat startup 508 → ±600 ms dan frame telat naik
   tanpa perubahan kode (A/B dengan build lama). Bandingkan A/B bergantian, bukan dengan baseline yang diambil di suhu lain.
 - Aplikasi memulihkan halaman terakhir (saved state) saat dibuka lagi: benchmark membuka task baru (`CLEAR_TASK`).
+- Baca angka engine (StateFlow 500 ms) sedalam mungkin di pohon Compose, atau `map {}.distinctUntilChanged()` dulu:
+  `collectAsState` di layar = seluruh layar recompose dua kali per detik. State animasi dibaca di blok draw saja.
+- Baseline profile dari build R8 tidak berguna (nama kelas teracak): pakai build `profile` (tanpa R8). Dengan
+  `includeInStartupProfile = true` keluarannya hanya `*-startup-prof.txt` (aturan yang sama; ada juga salinan bercap waktu).
 - LeakCanary di APK uji (bukan di aplikasi) gagal: resource-nya tidak ada di context aplikasi. Kebocoran Activity
   diperiksa sendiri (`ActivityLeakRule`).
 - Macrobenchmark membunuh proses `dev.roketnas` sebelum tiap uji, VPN ikut mati; watchdog menyalakannya saat aplikasi

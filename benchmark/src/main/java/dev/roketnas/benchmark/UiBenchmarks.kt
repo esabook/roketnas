@@ -18,9 +18,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val PKG = "dev.roketnas"
-private const val WAIT = 5_000L
-private const val INFO = "Penjelasan kotak ini"
 
 /**
  * What the UI costs, on the app's benchmark build. Frame timings (frameDurationCpuMs: the
@@ -40,9 +37,17 @@ class UiBenchmarks {
         setupBlock = { pressHome() },
     ) { startActivityAndWait() }
 
-    /** The home screen doing nothing: the dial and the priority box's wave draw every frame. */
+    /**
+     * Back to the home screen from Pengaturan, then a while on it: the home screen composing
+     * again, the dial, the wave (still on a quiet link: an idle home screen draws no frames,
+     * which is the point, and leaves nothing to measure).
+     */
     @Test
-    fun homeIdle() = frames(setup = { find(By.desc(INFO)) }) { Thread.sleep(3_000) }
+    fun homeReturn() = frames(setup = { find(By.desc(INFO)); openSettings() }) {
+        device.pressBack()
+        find(By.desc(INFO))
+        Thread.sleep(2_000)
+    }
 
     @Test
     fun settingsScroll() = frames(setup = { openSettings() }) { flingAll() }
@@ -72,24 +77,6 @@ class UiBenchmarks {
         }
     }
 
-    /** Waits for it (the VPN may still be starting): a missing one fails, not a silent skip. */
-    private fun MacrobenchmarkScope.find(by: BySelector, ms: Long = 15_000): UiObject2 =
-        device.wait(Until.findObject(by), ms) ?: run {
-            // What was on screen instead (shell writes /data/local/tmp; tools/uitest.py pulls it).
-            val name = "roketnas-missing-${System.currentTimeMillis()}.png"
-            device.executeShellCommand("screencap -p /data/local/tmp/$name")
-            error("not on screen: $by (layar: $name)")
-        }
-
-    /**
-     * The benchmark kills the app between tests, and the VPN with it; the watchdog brings it back
-     * when the app opens, but not always in time. START as adb would (shell holds DUMP).
-     */
-    private fun MacrobenchmarkScope.vpnOn() {
-        if (device.wait(Until.hasObject(By.desc(INFO)), 3_000)) return
-        device.executeShellCommand("am broadcast --include-stopped-packages -a $PKG.START -n $PKG/.PolicyReceiver")
-    }
-
     private fun frames(setup: MacrobenchmarkScope.() -> Unit, measure: MacrobenchmarkScope.() -> Unit) =
         rule.measureRepeated(
             packageName = PKG, metrics = listOf(FrameTimingMetric()), iterations = 5,
@@ -102,18 +89,4 @@ class UiBenchmarks {
                 setup()
             },
         ) { measure() }
-
-    private fun MacrobenchmarkScope.openSettings() {
-        find(By.desc("Pengaturan")).click()
-        device.wait(Until.hasObject(By.text("Hemat data")), WAIT)
-        device.waitForIdle()
-    }
-
-    private fun MacrobenchmarkScope.flingAll() {
-        val list = find(By.scrollable(true))
-        list.setGestureMargin(device.displayWidth / 5)
-        repeat(2) { list.fling(Direction.DOWN) }
-        repeat(2) { list.fling(Direction.UP) }
-        device.waitForIdle()
-    }
 }

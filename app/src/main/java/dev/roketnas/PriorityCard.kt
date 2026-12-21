@@ -32,13 +32,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +72,12 @@ import dev.roketnas.ui.group
 import dev.roketnas.ui.IosSheet
 import dev.roketnas.vpn.NpTunnel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import uniffi.np_core.AppTraffic
 import uniffi.np_core.LinkState
 import kotlin.math.PI
 import kotlin.math.sin
@@ -84,25 +89,23 @@ import kotlin.math.sin
  * when congested). The counts sit on the left; (i) explains it.
  */
 @Composable
-internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<String, Tier>?, openApps: () -> Unit) {
-    val ctx = LocalContext.current
+internal fun PriorityCard(openApps: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
     val c = LocalIos.current
-    val rates by NpTunnel.rates.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    val traffic by NpTunnel.apps.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     var info by remember { mutableStateOf(false) }
     // What happens now, not what is set: on top the Utama apps using the internet (and the app
     // on screen when it rose to Utama), below the apps held back this moment. How many are set
-    // to each level is on Prioritas aplikasi.
-    val up = lifted?.takeIf { it.second == Tier.UTAMA }?.first
-    val top = remember(policy, up, rates) {
-        val moving = policy.utama.filterTo(HashSet()) { it != up && (Icons.uid(ctx, it)?.let { u -> rates[u] } ?: 0L) > 0 }
-        listOfNotNull(up) + byTraffic(ctx, moving, rates)
-    }
-    val bottom = remember(traffic, rates) {
-        val pm = ctx.packageManager
-        val held = traffic.filter { it.held }.mapNotNullTo(HashSet()) { pm.getPackagesForUid(it.uid)?.firstOrNull() }
-        byTraffic(ctx, held, rates)
-    }
+    // to each level is on Prioritas aplikasi. Worked out off the main thread from the engine's
+    // half-second numbers; the box recomposes only when the icons it shows change.
+    val shown by remember {
+        combine(Policy.state, NpTunnel.lifted, NpTunnel.apps, NpTunnel.rates) { policy, lifted, traffic, rates ->
+            shownNow(ctx, policy, lifted, traffic, rates)
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    }.collectAsStateWithLifecycle(
+        remember { shownNow(ctx, Policy.state.value, NpTunnel.lifted.value, NpTunnel.apps.value, NpTunnel.rates.value) },
+        minActiveState = Lifecycle.State.RESUMED,
+    )
+    val (up, top, bottom) = shown
     val lower = c.track.copy(alpha = 0.2f)
 
     Box(
@@ -114,7 +117,7 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
     ) {
         Column {
             Half(top.size, "didahulukan", top, grey = false, raised = up, ring = c.cell)
-            Wave(link)
+            Wave()
             Box(Modifier.fillMaxWidth().background(lower)) {
                 Half(bottom.size, "mengalah", bottom, grey = true, raised = null, ring = lower.compositeOver(c.cell))
             }
@@ -131,8 +134,26 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
             Icon(Glyphs.info, "Penjelasan kotak ini", Modifier.size(20.dp), tint = c.secondaryLabel)
         }
     }
-    if (info) InfoSheet(link, top.size, bottom.size, onApps = { info = false; openApps() }, onDismiss = { info = false })
+    if (info) InfoSheet(top.size, bottom.size, onApps = { info = false; openApps() }, onDismiss = { info = false })
 }
+
+/** What the box shows: the app on screen lifted to Utama (if any), the apps on top, those held below. */
+private data class Shown(val up: String?, val top: List<String>, val bottom: List<String>)
+
+private fun shownNow(
+    ctx: Context, policy: PolicyState, lifted: Pair<String, Tier>?, traffic: List<AppTraffic>, rates: Map<Int, Long>,
+): Shown {
+    val up = lifted?.takeIf { it.second == Tier.UTAMA }?.first
+    val moving = policy.utama.filterTo(HashSet()) { it != up && (Pkgs.uid(ctx, it)?.let { u -> rates[u] } ?: 0L) > 0 }
+    val held = traffic.filter { it.held }.mapNotNullTo(HashSet()) { Pkgs.packages(ctx, it.uid).firstOrNull() }
+    return Shown(up, listOfNotNull(up) + byTraffic(ctx, moving, rates), byTraffic(ctx, held, rates))
+}
+
+/** The engine's link state, recomposing its reader only when it changes (not on every snapshot). */
+@Composable
+private fun rememberLink(): State<LinkState> = remember {
+    NpTunnel.stats.map { it.link }.distinctUntilChanged()
+}.collectAsStateWithLifecycle(NpTunnel.stats.value.link, minActiveState = Lifecycle.State.RESUMED)
 
 /** Icon size in the stack, and how much of each the next one covers (avatars, as in Sheets). */
 private val ICON = 40.dp
@@ -229,58 +250,68 @@ private fun AppIconTile(pkg: String, grey: Boolean, raised: Boolean, ring: Color
  * Moves only while the screen is started.
  */
 @Composable
-private fun Wave(link: LinkState) {
+private fun Wave() {
     val c = LocalIos.current
+    val link by rememberLink()
     val (ampDp, speed, tint) = when (link) {
-        LinkState.IDLE -> Triple(1.5f, 0.6f, c.tertiaryLabel)
+        LinkState.IDLE -> Triple(1.5f, 0f, c.tertiaryLabel)
         LinkState.ACTIVE -> Triple(3f, 1.4f, c.blue)
         LinkState.CONGESTED -> Triple(5f, 3.2f, c.orange)
     }
-    val amp by animateFloatAsState(ampDp, label = "amp")
-    val color by animateColorAsState(tint, label = "wave")
-    val pace by rememberUpdatedState(speed)
-    var phase by remember { mutableFloatStateOf(0f) }
+    // Read only while drawing: the wave's frames redraw the line, they recompose nothing.
+    val amp = animateFloatAsState(ampDp, label = "amp")
+    val color = animateColorAsState(tint, label = "wave")
+    val phase = remember { mutableFloatStateOf(0f) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var last = -1L
-            while (true) {
-                // Infinite: UI tests pause it (InfiniteAnimationPolicy), or they never idle.
-                androidx.compose.animation.core.withInfiniteAnimationFrameMillis { t ->
-                    if (last >= 0) phase = (phase + (t - last) / 1000f * pace * 2f * PI.toFloat()) % (2f * PI.toFloat())
-                    last = t
+    // A quiet link holds still (no frame at all): the line rests where it was.
+    if (speed > 0f) {
+        LaunchedEffect(lifecycle, speed) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                var last = -1L
+                while (true) {
+                    // Infinite: UI tests pause it (InfiniteAnimationPolicy), or they never idle.
+                    androidx.compose.animation.core.withInfiniteAnimationFrameMillis { t ->
+                        if (last >= 0) {
+                            phase.floatValue = (phase.floatValue + (t - last) / 1000f * speed * 2f * PI.toFloat()) % (2f * PI.toFloat())
+                        }
+                        last = t
+                    }
                 }
             }
         }
     }
     val lower = c.track.copy(alpha = 0.2f)
+    // The two paths are kept and refilled each frame, not allocated anew.
+    val line = remember { Path() }
+    val fill = remember { Path() }
     Canvas(Modifier.fillMaxWidth().height(16.dp)) {
         val mid = size.height / 2
-        val a = amp.dp.toPx()
+        val a = amp.value.dp.toPx()
         val wavelength = 56.dp.toPx()
-        val line = Path()
+        val shift = phase.floatValue
+        line.rewind()
         var x = 0f
         while (x <= size.width + 4f) {
-            val y = mid + a * sin(2f * PI.toFloat() * x / wavelength - phase)
+            val y = mid + a * sin(2f * PI.toFloat() * x / wavelength - shift)
             if (x == 0f) line.moveTo(x, y) else line.lineTo(x, y)
             x += 4f
         }
-        val fill = Path().apply {
-            addPath(line)
-            lineTo(size.width + 4f, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
+        fill.rewind()
+        fill.addPath(line)
+        fill.lineTo(size.width + 4f, size.height)
+        fill.lineTo(0f, size.height)
+        fill.close()
         drawPath(fill, lower)
-        drawPath(line, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(line, color.value, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
 /** The sheet behind (i): what each half, the counts and the wave mean. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit, onDismiss: () -> Unit) {
+private fun InfoSheet(top: Int, bottom: Int, onApps: () -> Unit, onDismiss: () -> Unit) {
     val c = LocalIos.current
+    val link by rememberLink()
     IosSheet("Prioritas Komunikasi", onDismiss) {
         run {
             group {
@@ -322,15 +353,16 @@ private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit
     }
 }
 
-/** Packages by what they move now, the busiest first, then by name. */
+/** Packages by what they move now, the busiest first, then by name (each key worked out once, not per comparison). */
 private fun byTraffic(ctx: Context, pkgs: Set<String>, rates: Map<Int, Long>): List<String> =
-    pkgs.sortedWith(compareByDescending<String> { Icons.uid(ctx, it)?.let { u -> rates[u] } ?: 0L }.thenBy { appLabel(ctx, it).lowercase() })
+    pkgs.map { Triple(it, Pkgs.uid(ctx, it)?.let { u -> rates[u] } ?: 0L, Pkgs.label(ctx, it).lowercase()) }
+        .sortedWith(compareByDescending<Triple<String, Long, String>> { it.second }.thenBy { it.third })
+        .map { it.first }
 
-/** App icons and uids by package, loaded once per process. */
+/** App icons by package, loaded once per process. */
 private object Icons {
     private const val PX = 96
     private val icons = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
-    private val uids = HashMap<String, Int>()
 
     fun cached(pkg: String): ImageBitmap? = icons[pkg]
 
@@ -345,11 +377,4 @@ private object Icons {
         b.asImageBitmap()
     }.getOrNull()?.also { icons[pkg] = it }
 
-    /**
-     * Null for a package that is not installed, and not kept: -1 would be the unknown-uid traffic
-     * in [NpTunnel.rates] (an uninstalled Utama app showed as moving), and the app may be
-     * installed later.
-     */
-    fun uid(ctx: Context, pkg: String): Int? = uids[pkg]
-        ?: runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()?.also { uids[pkg] = it }
 }

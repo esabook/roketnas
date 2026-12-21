@@ -77,7 +77,12 @@ import dev.roketnas.vpn.Usage
 import dev.roketnas.vpn.ago
 import dev.roketnas.vpn.OnScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import androidx.lifecycle.repeatOnLifecycle
+import uniffi.np_core.AppTraffic
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.withContext
@@ -453,12 +458,9 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val ctx = LocalContext()
     val c = LocalIos.current
     val policy by Policy.state.collectAsStateWithLifecycle()
-    val traffic by NpTunnel.apps.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    val rates by NpTunnel.rates.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
-    val heldUids = remember(traffic, rates) { NpTunnel.heldNow().map { it.first.uid }.toSet() }
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     // The view's prefs: their file is read off the main thread, with the apps, before the order.
-    var view by remember { mutableStateOf<android.content.SharedPreferences?>(null) }
+    var prefs by remember { mutableStateOf<android.content.SharedPreferences?>(null) }
     var sort by remember { mutableStateOf(AppSort.NAME) }
     var grouped by remember { mutableStateOf(false) }
     var byTier by remember { mutableStateOf(false) }
@@ -472,10 +474,9 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         grouped = v.getBoolean(GROUPED, false)
         byTier = v.getBoolean(BY_TIER, false)
         folded = v.getStringSet(FOLDED, emptySet())!!.toSet()
-        view = v
+        prefs = v
         apps = list
     }
-    val lastSeen by LastSeen.at.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { LastSeen.load(ctx) } }
     // One callback for every row (a new lambda per row recomposed all of them on each traffic update).
     val choose: (String?, Tier?) -> Unit = remember {
@@ -492,15 +493,23 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     }
     // Edit: every row shows its four choices at once (a tap on a row opens them otherwise).
     var editing by rememberSaveable { mutableStateOf(false) }
-    val totals by Usage.totals.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Usage.load(ctx) } }
-    // The order is fixed when the page opens, the sort changes or a tier moves: re-sorting on
-    // each traffic update (twice a second) made the list jump and scroll heavily. What each row
-    // shows still follows the traffic.
-    val order = remember(apps, sort) {
-        apps?.let { list -> sorted(rows(ctx, list, NpTunnel.apps.value), sort, LastSeen.at.value, Usage.totals.value).map { it.key } }
+    // The list as it shows, worked out off the main thread from the engine's half-second numbers:
+    // the page recomposes only when something shown changes (a row's text, a group), and a row
+    // only when its own line does. The order is fixed when the page opens or the sort changes:
+    // re-sorting on each traffic update made the list jump. What each row says still follows.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val shown by produceState<AppsView?>(null, apps, sort, grouped, byTier) {
+        val list = apps ?: return@produceState
+        val order = withContext(Dispatchers.Default) {
+            sorted(rows(ctx, list, NpTunnel.apps.value), sort, LastSeen.at.value, Usage.totals.value).map { it.key }
+        }
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            combine(Policy.state, NpTunnel.apps, NpTunnel.rates, Usage.totals, LastSeen.at) { policy, traffic, rates, totals, seen ->
+                appsView(ctx, list, order, policy, traffic, rates, totals, seen.takeIf { sort == AppSort.LAST }, grouped, byTier)
+            }.distinctUntilChanged().flowOn(Dispatchers.Default).collect { value = it }
+        }
     }
-    val byKey = remember(apps, traffic) { apps?.let { list -> rows(ctx, list, traffic).associateBy { it.key } } }
 
     IosPage(
         "Prioritas aplikasi",
@@ -521,13 +530,13 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 )
                 SortMenu(sort, grouped, byTier, joinedShape(k + 1, n), onSort = {
                     sort = it
-                    view?.edit()?.putInt(SORT, it.ordinal)?.apply()
+                    prefs?.edit()?.putInt(SORT, it.ordinal)?.apply()
                 }, onGrouped = {
                     grouped = it
-                    view?.edit()?.putBoolean(GROUPED, it)?.apply()
+                    prefs?.edit()?.putBoolean(GROUPED, it)?.apply()
                 }, onByTier = {
                     byTier = it
-                    view?.edit()?.putBoolean(BY_TIER, it)?.apply()
+                    prefs?.edit()?.putBoolean(BY_TIER, it)?.apply()
                 })
             }
         },
@@ -539,47 +548,16 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         ) {
             ProfileRow { open(Page.PROFILES) }
         }
-        val keys = order
-        val lines = byKey
-        if (keys == null || lines == null) {
+        val view = shown
+        if (view == null) {
             item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() } }
         } else {
-            val known = keys.toSet()
-            val all = keys.mapNotNull { lines[it] } + lines.values.filter { it.key !in known }
-            // Two slots: what the user made Utama on top, everything else under it; or one slot per
-            // priority. Each split into user and system apps when asked.
-            val (utama, rest) = all.partition { it.pkg != null && it.pkg in policy.utama }
-            val parts: List<Pair<String, List<AppLine>>> = if (byTier) {
-                val tierOf = { row: AppLine ->
-                    val pkg = row.pkg
-                    when {
-                        pkg == null -> Tier.BIASA
-                        pkg in policy.blocked -> null
-                        else -> Policy.tierOf(policy, pkg)
-                    }
-                }
-                val byLevel = all.groupBy(tierOf)
-                listOf(Tier.UTAMA to "Utama", Tier.BIASA to "Biasa", Tier.LATAR to "Mengalah", null to "Blokir")
-                    .map { (t, name) -> name to byLevel[t].orEmpty() }
-            } else {
-                listOf("Utama" to utama, (if (grouped) "" else "Aplikasi") to rest)
-            }
-            val slots = buildList {
-                for ((name, rows) in parts) {
-                    if (grouped) {
-                        add(listOf(name, "Pengguna").filter { it.isNotEmpty() }.joinToString(" · ") to rows.filter { !it.system })
-                        add(listOf(name, "Sistem").filter { it.isNotEmpty() }.joinToString(" · ") to rows.filter { it.system })
-                    } else {
-                        add(name to rows)
-                    }
-                }
-            }
-            if (utama.isEmpty()) {
+            if (view.noUtama) {
                 group(header = "Utama", icons = false) {
                     Row("Belum ada aplikasi Utama", subtitle = "Ketuk aplikasi di bawah, lalu pilih Utama. Cocok untuk chat, telepon, dan game.")
                 }
             }
-            for ((header, rows) in slots) {
+            for ((header, rows) in view.slots) {
                 if (rows.isEmpty()) continue
                 val isFolded = header in folded
                 groupItems(
@@ -590,21 +568,9 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                     collapsed = isFolded,
                     onHeader = {
                         folded = if (isFolded) folded - header else folded + header
-                        view?.edit()?.putStringSet(FOLDED, folded)?.apply()
+                        prefs?.edit()?.putStringSet(FOLDED, folded)?.apply()
                     },
-                ) { row ->
-                    AppRow(
-                        row,
-                        editing = editing,
-                        total = totals[row.uid],
-                        blocked = row.pkg?.let { it in policy.blocked },
-                        tier = row.pkg?.let { Policy.tierOf(policy, it) },
-                        held = row.traffic?.uid in heldUids,
-                        rate = row.traffic?.let { rates[it.uid] },
-                        seen = lastSeen[row.uid].takeIf { sort == AppSort.LAST },
-                        onChoose = choose,
-                    )
-                }
+                ) { row -> AppRow(row, editing = editing, onChoose = choose) }
             }
         }
         if (Usage.since > 0) {
@@ -620,6 +586,70 @@ internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         }
         item { Spacer(Modifier.height(8.dp)) }
     }
+}
+
+/** One app's line as the list shows it: everything [AppRow] needs, worked out already. */
+private data class AppView(
+    val key: String, val pkg: String?, val label: String, val icon: androidx.compose.ui.graphics.ImageBitmap?,
+    val line: String, val blocked: Boolean?, val tier: Tier?, val held: String?,
+)
+
+/** The list: whether Utama is empty, then each group's name and its apps. */
+private data class AppsView(val noUtama: Boolean, val slots: List<Pair<String, List<AppView>>>)
+
+private fun appsView(
+    ctx: Context, apps: List<AppEntry>, order: List<String>, policy: PolicyState, traffic: List<AppTraffic>,
+    rates: Map<Int, Long>, totals: Map<Int, Pair<Long, Long>>, seen: Map<Int, Long>?, grouped: Boolean, byTier: Boolean,
+): AppsView {
+    val lines = rows(ctx, apps, traffic).associateBy { it.key }
+    val known = order.toHashSet()
+    val all = order.mapNotNull { lines[it] } + lines.values.filter { it.key !in known }
+    val now = System.currentTimeMillis()
+    fun view(row: AppLine): AppView {
+        val total = totals[row.uid]
+        val t = row.traffic
+        val line = when {
+            total == null -> row.detail
+            else -> "↓ ${mb(total.first.toULong())} · ↑ ${mb(total.second.toULong())}" +
+                (if (t != null && t.flowsBlocked > 0uL) " · ${t.flowsBlocked} diblokir" else "")
+        } + (seen?.get(row.uid)?.let { " · ${ago(it, now)}" } ?: "")
+        val rate = t?.let { rates[it.uid] }
+        // Held back now and still moving at least 1 kbit/s (as NpTunnel.heldNow).
+        val held = if (t != null && t.held && (rate ?: 0L) * 8 >= 1000) "Ditahan · ${kbit(rate!!.toULong())}" else null
+        val pkg = row.pkg
+        return AppView(
+            row.key, pkg, row.label, row.icon, line,
+            blocked = pkg?.let { it in policy.blocked }, tier = pkg?.let { Policy.tierOf(policy, it) }, held = held,
+        )
+    }
+    // Two slots: what the user made Utama on top, everything else under it; or one slot per
+    // priority. Each split into user and system apps when asked.
+    val (utama, rest) = all.partition { it.pkg != null && it.pkg in policy.utama }
+    val parts: List<Pair<String, List<AppLine>>> = if (byTier) {
+        val byLevel = all.groupBy { row ->
+            val pkg = row.pkg
+            when {
+                pkg == null -> Tier.BIASA
+                pkg in policy.blocked -> null
+                else -> Policy.tierOf(policy, pkg)
+            }
+        }
+        listOf(Tier.UTAMA to "Utama", Tier.BIASA to "Biasa", Tier.LATAR to "Mengalah", null to "Blokir")
+            .map { (t, name) -> name to byLevel[t].orEmpty() }
+    } else {
+        listOf("Utama" to utama, (if (grouped) "" else "Aplikasi") to rest)
+    }
+    val slots = buildList {
+        for ((name, rows) in parts) {
+            if (grouped) {
+                add(listOf(name, "Pengguna").filter { it.isNotEmpty() }.joinToString(" · ") to rows.filter { !it.system }.map(::view))
+                add(listOf(name, "Sistem").filter { it.isNotEmpty() }.joinToString(" · ") to rows.filter { it.system }.map(::view))
+            } else {
+                add(name to rows.map(::view))
+            }
+        }
+    }
+    return AppsView(utama.isEmpty(), slots)
 }
 
 private const val VIEW_PREFS = "tampilan"
@@ -697,11 +727,10 @@ private fun look(tier: Tier?): TierLook {
  * Blokir cross), name, what it moved. Tapping it opens the four choices.
  */
 @Composable
-private fun AppRow(
-    row: AppLine, editing: Boolean, total: Pair<Long, Long>?, blocked: Boolean?, tier: Tier?, held: Boolean, rate: Long?,
-    seen: Long?, onChoose: (String?, Tier?) -> Unit,
-) {
+private fun AppRow(row: AppView, editing: Boolean, onChoose: (String?, Tier?) -> Unit) {
     val c = LocalIos.current
+    val blocked = row.blocked
+    val tier = row.tier
     val choosable = tier != null && blocked != null
     val current = if (blocked == true) null else tier
     var menu by remember { mutableStateOf(false) }
@@ -741,17 +770,11 @@ private fun AppRow(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(row.label, fontSize = 17.sp, color = c.label, maxLines = 1)
-                val t = row.traffic
-                val line = when {
-                    total == null -> row.detail
-                    else -> "↓ ${mb(total.first.toULong())} · ↑ ${mb(total.second.toULong())}" +
-                        (if (t != null && t.flowsBlocked > 0uL) " · ${t.flowsBlocked} diblokir" else "")
-                } + (seen?.let { " · ${ago(it)}" } ?: "")
-                Text(line, fontSize = 13.sp, color = c.secondaryLabel, maxLines = 1)
+                Text(row.line, fontSize = 13.sp, color = c.secondaryLabel, maxLines = 1)
             }
-            if (held) {
+            row.held?.let { held ->
                 Text(
-                    "Ditahan" + (rate?.let { " · ${kbit(it.toULong())}" } ?: ""),
+                    held,
                     Modifier.clip(CircleShape).background(c.orange.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,

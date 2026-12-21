@@ -77,6 +77,7 @@ object AppSettings {
         _noticeEvery.value = p.getInt(NOTICE_EVERY, 5).takeIf { it in NOTICE_EVERY_CHOICES } ?: 5
         _cardActive.value = p.getBoolean(CARD_ACTIVE, false)
         _forceMetered.value = p.getBoolean(FORCE_METERED, false)
+        startedOnce = p.getBoolean(SUGGESTED, false)
         loaded = true
     }
 
@@ -134,12 +135,18 @@ object AppSettings {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (p.getBoolean(SUGGESTED, false)) return false
         p.edit().putBoolean(SUGGESTED, true).apply()
+        startedOnce = true
         return true
     }
 
     /** Prioritas Komunikasi was turned on at least once (the keep-alive steps are shown from then). */
-    fun startedOnce(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(SUGGESTED, false)
+    fun startedOnce(ctx: Context): Boolean {
+        load(ctx)
+        return startedOnce
+    }
+
+    @Volatile
+    private var startedOnce = false
 
     fun setWantOn(ctx: Context, on: Boolean) {
         load(ctx)

@@ -202,6 +202,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             followRates(_apps.value) // the last half second counts too
             field.write(engine.takeSeconds())
             field.event("berhenti", "detik_hilang=${engine.secondsDropped()}")
+            field.close()
             closed = true
             logUids(_stats.value)
         }

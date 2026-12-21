@@ -1,5 +1,13 @@
 package dev.roketnas
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,8 +22,7 @@ import org.json.JSONObject
 data class Rules(val utama: Set<String> = emptySet(), val latar: Set<String> = emptySet(), val blocked: Set<String> = emptySet()) {
     /** Only the apps still installed: an app removed since does not make a profile differ. */
     fun installed(ctx: Context): Rules {
-        val pm = ctx.packageManager
-        val ok = { pkg: String -> runCatching { pm.getPackageUid(pkg, 0) }.isSuccess }
+        val ok = { pkg: String -> Pkgs.installed(ctx, pkg) }
         return Rules(utama.filter(ok).toSet(), latar.filter(ok).toSet(), blocked.filter(ok).toSet())
     }
 
@@ -25,6 +32,9 @@ data class Rules(val utama: Set<String> = emptySet(), val latar: Set<String> = e
 }
 
 data class Profile(val id: String, val name: String, val desc: String, val rules: Rules)
+
+/** The profiles as the screens show them: all (Default first), the selected one, whether the rules differ from it. */
+data class ProfilesView(val all: List<Profile>, val selected: Profile, val changed: Boolean)
 
 data class ProfilesState(val custom: List<Profile> = emptyList(), val selected: String = Profiles.SARAN)
 
@@ -43,6 +53,26 @@ object Profiles {
     private val _state = MutableStateFlow(ProfilesState())
     val state: StateFlow<ProfilesState> = _state
     private var loaded = false
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @Volatile
+    private var view: StateFlow<ProfilesView?>? = null
+
+    /**
+     * [ProfilesView], worked out off the main thread whenever the rules, the profiles or the
+     * installed apps change (comparing rules asks the package manager about every app in them);
+     * null until the first is ready. One for the process: every row showing the profile shares it.
+     */
+    fun view(ctx: Context): StateFlow<ProfilesView?> = view ?: synchronized(this) {
+        view ?: run {
+            val app = ctx.applicationContext
+            combine(Policy.state, _state, Pkgs.generation) { policy, _, _ ->
+                val all = all(app)
+                val sel = all.firstOrNull { it.id == load(app).selected } ?: all.first()
+                ProfilesView(all, sel, Rules.of(policy).installed(app) != sel.rules.installed(app))
+            }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, null)
+        }.also { view = it }
+    }
 
     @Synchronized
     fun load(ctx: Context): ProfilesState {

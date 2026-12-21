@@ -46,14 +46,29 @@ debug dipasang lagi di akhir.
   ke `files/ui-checks/strictmode.txt` dan dibandingkan dengan `tools/strictmode-baseline.txt`: tanda tangan
   baru = gagal.
 - **Macrobenchmark** (modul `:benchmark`, build `benchmark` = rilis R8 yang profileable, bertanda tangan
-  debug): startup dingin, layar utama diam (gauge dan ombak), gulir Pengaturan dan Prioritas aplikasi, buka
-  tutup lembar. `frameDurationCpuMs` = kerja aplikasi per frame, `frameOverrunMs` > 0 = jank. Dibandingkan
+  debug): startup dingin, kembali ke layar utama dari Pengaturan (`homeReturn`; layar utama yang diam di
+  jaringan sepi tidak menggambar frame sama sekali, jadi tidak ada yang diukur), gulir Pengaturan dan
+  Prioritas aplikasi, buka tutup lembar. Satu uji per `am instrument`; uji yang terputus karena USB diulang
+  sekali. `frameDurationCpuMs` = kerja aplikasi per frame, `frameOverrunMs` > 0 = jank. Dibandingkan
   dengan `tools/ui-baseline.json` (HP) atau `ui-baseline-emu.json` (emulator): frame 25% + 1 ms, startup
   20% + 20 ms. Angka emulator (render perangkat lunak, ±100–170 ms/frame) hanya untuk banding relatif di
   emulator yang sama.
 - `--save`: run yang lulus menjadi baseline.
 
 Elemen yang tidak muncul di macrobenchmark: tangkapan layarnya (lewat `/data/local/tmp`) disalin ke `.temp/uitest/`.
+
+Ukur di HP yang dingin (baterai ≤ 36 °C) dan bandingkan A/B bergantian: HP 39–43 °C menaikkan startup ±20%
+tanpa perubahan kode.
+
+## Baseline Profile (`baseline-profile.sh`)
+
+`tools/baseline-profile.sh [serial]` (HP Android 13+, tanpa root, layar tidak terkunci, ±5–10 menit): build
+`profile` (= build benchmark tanpa R8, agar aturan memakai nama kelas asli; R8 menulis ulang untuk rilis)
+menjalankan perjalanan `BaselineProfile` (modul `:benchmark`: layar utama, lembar (i), Pengaturan, Prioritas
+aplikasi), lalu menulis `app/src/main/baselineProfiles/baseline-prof.txt`. `profileinstaller` memasangnya
+saat aplikasi pertama dibuka (APK di luar Play), jadi startup dan frame pertama tiap halaman sudah
+terkompilasi. Jalankan lagi sesudah perubahan UI besar, lalu commit berkas profilnya. Keluaran mentah di
+`.temp/baseline-profile/`.
 
 ## Ikon (`icon/`)
 

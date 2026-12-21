@@ -61,8 +61,7 @@ internal class Notice(private val ctx: Context, private val iconsReady: () -> Un
         val policy = Policy.state.value
         val apps = NpTunnel.apps.value
         val rates = NpTunnel.rates.value
-        val pm = ctx.packageManager
-        val nameOf = { uid: Int -> pm.getPackagesForUid(uid)?.firstOrNull() }
+        val nameOf = { uid: Int -> Pkgs.packages(ctx, uid).firstOrNull() }
         val held = if (state == State.ON) {
             apps.filter { it.held }.sortedByDescending { rates[it.uid] ?: 0L }.mapNotNull { nameOf(it.uid) }.distinct()
         } else emptyList()

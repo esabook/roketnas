@@ -57,6 +57,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
+        // The benchmark build without R8, for writing the baseline profile (:benchmark
+        // BaselineProfile): its rules must name the real classes; R8 rewrites them for release.
+        create("profile") {
+            initWith(getByName("benchmark"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
     }
 
     androidResources {
@@ -176,6 +183,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     // collectAsStateWithLifecycle: the screen stops taking stats while it is not visible.
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+    // Installs the baseline profile (src/main/baselineProfiles) on phones that get the APK
+    // without Play: startup and first frames compiled ahead of time instead of JIT.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

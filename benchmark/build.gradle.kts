@@ -21,6 +21,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
+        // Against the app's profile build (no R8): BaselineProfile only.
+        create("profile") {
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("benchmark", "release")
+        }
     }
 
     targetProjectPath = ":app"
@@ -39,5 +45,5 @@ dependencies {
 }
 
 androidComponents {
-    beforeVariants(selector().all()) { it.enable = it.buildType == "benchmark" }
+    beforeVariants(selector().all()) { it.enable = it.buildType == "benchmark" || it.buildType == "profile" }
 }

@@ -144,7 +144,18 @@ object KeepAlive {
      * MIUI/HyperOS autostart is app op 10008, readable through the hidden checkOpNoThrow(int, ...)
      * (as the autostart checkers in the wild do); null where that does not work.
      */
-    fun miuiAutostart(ctx: Context): Boolean? = runCatching {
+    fun miuiAutostart(ctx: Context): Boolean? {
+        // One reading serves a whole look at the steps (each step asks twice: readable, done);
+        // the user changes it on another screen, so it is read again on the next look.
+        val now = android.os.SystemClock.elapsedRealtime()
+        autostart?.let { (at, v) -> if (now - at < 1_000) return v }
+        return readAutostart(ctx).also { autostart = now to it }
+    }
+
+    @Volatile
+    private var autostart: Pair<Long, Boolean?>? = null
+
+    private fun readAutostart(ctx: Context): Boolean? = runCatching {
         val ops = ctx.getSystemService(AppOpsManager::class.java)
         val m = AppOpsManager::class.java.getMethod(
             "checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java,

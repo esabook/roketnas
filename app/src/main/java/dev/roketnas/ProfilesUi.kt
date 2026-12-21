@@ -54,30 +54,32 @@ import dev.roketnas.ui.TopToast
 import dev.roketnas.ui.Row
 import dev.roketnas.ui.group
 
-/** The profile in force and whether the rules differ from it, for the rows below. */
+/**
+ * The profiles, the one in force and whether the rules differ from it ([Profiles.view], worked
+ * out off the main thread); null for the moment before the first.
+ */
 @Composable
-private fun profileNow(): Triple<Profile, Boolean, PolicyState> {
+private fun profilesNow(): ProfilesView? {
     val ctx = LocalContext.current
-    val policy by Policy.state.collectAsStateWithLifecycle()
-    val profiles by Profiles.state.collectAsStateWithLifecycle()
-    val selected = remember(profiles) { Profiles.selected(ctx) }
-    val changed = remember(policy, profiles) { Profiles.changed(ctx, policy) }
-    return Triple(selected, changed, policy)
+    return remember { Profiles.view(ctx) }.collectAsStateWithLifecycle().value
 }
+
+/** The name shown for the rules in force: the profile's, or Custom. */
+private val ProfilesView?.shownName get() = this?.let { if (it.changed) CUSTOM else it.selected.name }.orEmpty()
 
 /** Icon, "Profil", the selected profile's name (or Custom when the rules differ from it), arrow. */
 @Composable
 internal fun GroupScope.ProfileRow(onClick: () -> Unit) {
     val c = LocalIos.current
-    val (selected, changed) = profileNow()
-    Row("Profil", Glyphs.layers, c.indigo, chevron = true, onClick = onClick, value = if (changed) CUSTOM else selected.name)
+    val v = profilesNow()
+    Row("Profil", Glyphs.layers, c.indigo, chevron = true, onClick = onClick, value = v.shownName)
 }
 
 /** The profile in force (or Custom) in the dial's opening; a tap opens the Profil page. */
 @Composable
 internal fun ProfilePicker(onManage: () -> Unit) {
     val c = LocalIos.current
-    val (selected, changed) = profileNow()
+    val v = profilesNow()
     Column(
         Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Pilih profil", onClick = onManage)
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -85,7 +87,7 @@ internal fun ProfilePicker(onManage: () -> Unit) {
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (changed) CUSTOM else selected.name, Modifier.widthIn(max = 120.dp),
+                v.shownName, Modifier.widthIn(max = 120.dp),
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.label, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
@@ -107,10 +109,11 @@ private const val CUSTOM = "Custom"
 internal fun ProfileSaveButton(shape: androidx.compose.ui.graphics.Shape = CircleShape) {
     val ctx = LocalContext.current
     val c = LocalIos.current
-    val (selected, _, policy) = profileNow()
+    val selected = profilesNow()?.selected ?: return
     var menu by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    if (saving) SaveProfileSheet(policy) { saving = false }
+    // The rules as they are when saved, read then (not a state this button recomposes for).
+    if (saving) SaveProfileSheet(remember { Policy.state.value }) { saving = false }
     val saveNew = {
         menu = false
         if (Profiles.full(ctx)) TopToast.show("Sudah ${Profiles.MAX} profil. Hapus satu dulu di halaman Profil.", ToastType.WARNING)
@@ -125,7 +128,7 @@ internal fun ProfileSaveButton(shape: androidx.compose.ui.graphics.Shape = Circl
         IosMenu(menu, onDismiss = { menu = false }) {
             IosMenuItem("Simpan ke \"${selected.name}\"", {
                 menu = false
-                Profiles.replace(ctx, policy)
+                Profiles.replace(ctx, Policy.state.value)
                 TopToast.show("Disimpan ke \"${selected.name}\"", ToastType.SUCCESS)
             })
             IosMenuDivider()
@@ -241,9 +244,9 @@ private fun Labeled(label: String, field: @Composable () -> Unit) {
 internal fun ProfilesPage(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val c = LocalIos.current
-    val (selected, changed, _) = profileNow()
-    val profiles by Profiles.state.collectAsStateWithLifecycle()
-    val all = remember(profiles) { Profiles.all(ctx) }
+    val v = profilesNow()
+    val changed = v?.changed == true
+    val all = v?.all.orEmpty()
     var open by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Profile?>(null) }
     var asked by remember { mutableStateOf<Profile?>(null) }
@@ -275,12 +278,12 @@ internal fun ProfilesPage(onBack: () -> Unit) {
             if (changed) {
                 Row(
                     CUSTOM,
-                    subtitle = "Diubah dari \"${selected.name}\", belum disimpan",
+                    subtitle = "Diubah dari \"${v?.selected?.name}\", belum disimpan",
                     leading = { Box(Modifier.size(32.dp), Alignment.Center) { Radio(true) } },
                 )
             }
             for (p in all) {
-                val on = p.id == selected.id && !changed
+                val on = p.id == v?.selected?.id && !changed
                 val own = p.id != Profiles.SARAN
                 Column(Modifier.animateContentSize()) {
                     Row(
