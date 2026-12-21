@@ -133,24 +133,40 @@ internal fun ProfileSaveButton(shape: androidx.compose.ui.graphics.Shape = Circl
 @Composable
 private fun SaveProfileSheet(policy: PolicyState, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    var name by remember { mutableStateOf(Profiles.nextName(ctx)) }
-    var desc by remember { mutableStateOf("") }
+    ProfileSheet(
+        "Profil baru", Profiles.nextName(ctx), "",
+        "Prioritas semua aplikasi saat ini disimpan ke profil ini, lalu profil ini yang dipakai.", onDismiss,
+    ) { name, desc ->
+        Profiles.saveNew(ctx, name, desc, policy)
+        TopToast.show("Profil \"${name.trim()}\" disimpan dan dipakai", ToastType.SUCCESS)
+    }
+}
+
+/**
+ * A form sheet for a profile's name and description: Batal | title | Simpan, the fields captioned
+ * on one card. New profile and Ubah share it.
+ */
+@Composable
+private fun ProfileSheet(
+    title: String, name0: String, desc0: String, footer: String?, onDismiss: () -> Unit, onSave: (String, String) -> Unit,
+) {
+    val c = LocalIos.current
+    var name by remember { mutableStateOf(name0) }
+    var desc by remember { mutableStateOf(desc0) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     IosSheet(
-        "Profil baru", onDismiss, cancel = "Batal", done = "Simpan", doneEnabled = name.isNotBlank(),
+        title, onDismiss, cancel = "Batal", done = "Simpan", doneEnabled = name.isNotBlank(),
         onShown = { runCatching { focus.requestFocus() } },
-        onDone = {
-            Profiles.saveNew(ctx, name, desc, policy)
-            TopToast.show("Profil \"${name.trim()}\" disimpan dan dipakai", ToastType.SUCCESS)
-            onDismiss()
-        },
+        onDone = { onSave(name, desc); onDismiss() },
     ) {
-        group(
-            footer = "Prioritas semua aplikasi saat ini disimpan ke profil ini, lalu profil ini yang dipakai.",
-            icons = false,
-        ) {
-            TextRow(name, { name = it.take(32) }, "Nama", single = true, modifier = Modifier.focusRequester(focus))
-            TextRow(desc, { desc = it.take(140) }, "Keterangan (boleh kosong)", single = false)
+        group(footer = footer, icons = false) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp)) {
+                Labeled("Nama") {
+                    TextRow(name, { name = it.take(32) }, "Wajib diisi", single = true, padH = 0.dp, padTop = 2.dp, modifier = Modifier.focusRequester(focus))
+                }
+                Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
+                Labeled("Keterangan") { TextRow(desc, { desc = it.take(140) }, "Boleh kosong", single = false, padH = 0.dp, padTop = 2.dp) }
+            }
         }
     }
 }
@@ -175,29 +191,6 @@ private fun TextRow(
             }
         },
     )
-}
-
-/** A name field and a description field, then Batal | Simpan. */
-@Composable
-private fun GroupScope.ProfileForm(
-    name0: String, desc0: String, onCancel: () -> Unit, onSave: (String, String) -> Unit, indent: androidx.compose.ui.unit.Dp = 16.dp,
-) {
-    val c = LocalIos.current
-    var name by remember { mutableStateOf(name0) }
-    var desc by remember { mutableStateOf(desc0) }
-    // The same rows as the new profile sheet: on the card, hairlines between, then the buttons.
-    Column(Modifier.fillMaxWidth().padding(start = indent, end = 16.dp, bottom = 14.dp)) {
-        Labeled("Nama") { TextRow(name, { name = it.take(32) }, "Wajib diisi", single = true, padH = 0.dp, padTop = 2.dp) }
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
-        Labeled("Keterangan") { TextRow(desc, { desc = it.take(140) }, "Boleh kosong", single = false, padH = 0.dp, padTop = 2.dp) }
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
-        Spacer(Modifier.height(12.dp))
-        // Batal plain (label on grey, not greyed out), Simpan the filled primary.
-        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Batal", c.gray, Modifier.weight(1f), textColor = c.label, onClick = onCancel)
-            Pill("Simpan", c.blue, Modifier.weight(1f), enabled = name.isNotBlank(), filled = true) { onSave(name, desc) }
-        }
-    }
 }
 
 /** Always two buttons side by side; a null one shows greyed out and does nothing. */
@@ -236,7 +229,7 @@ private fun Labeled(label: String, field: @Composable () -> Unit) {
 /**
  * The profiles, at most [Profiles.MAX]: each a row with a radio button (a tap on it selects the
  * profile), folded; a tap on the row unfolds its description and, for the user's own, Ubah |
- * Hapus (Batal | Simpan while editing). Rules changed since a profile was picked are Custom: a
+ * Hapus (Ubah opens the same sheet as a new profile). Rules changed since a profile was picked are Custom: a
  * row of their own, selected, saved from the toolbar.
  */
 @Composable
@@ -247,12 +240,18 @@ internal fun ProfilesPage(onBack: () -> Unit) {
     val profiles by Profiles.state.collectAsStateWithLifecycle()
     val all = remember(profiles) { Profiles.all(ctx) }
     var open by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<Profile?>(null) }
     var asked by remember { mutableStateOf<Profile?>(null) }
     var deleting by remember { mutableStateOf<Profile?>(null) }
     asked?.let { p ->
         Confirm("Pakai \"${p.name}\"?", "Prioritas Custom yang belum disimpan akan hilang.", "Pakai", { asked = null }) {
             Profiles.select(ctx, p.id)
+        }
+    }
+    editing?.let { p ->
+        ProfileSheet("Ubah profil", p.name, p.desc, null, { editing = null }) { n, d ->
+            Profiles.rename(ctx, p.id, n, d)
+            TopToast.show("Profil disimpan", ToastType.SUCCESS)
         }
     }
     deleting?.let { p ->
@@ -280,10 +279,8 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                 val own = p.id != Profiles.SARAN
                 Column(Modifier.animateContentSize()) {
                     Row(
-                        // While editing, the fields below carry the name: the header says what is going on.
-                        if (editing == p.id) "Ubah profil" else p.name,
-                        titleColor = if (editing == p.id) c.secondaryLabel else c.label,
-                        onClick = { open = if (open == p.id) null else p.id; editing = null },
+                        p.name,
+                        onClick = { open = if (open == p.id) null else p.id },
                         leading = {
                             Box(
                                 Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.RadioButton, onClickLabel = "Pakai ${p.name}") {
@@ -303,18 +300,6 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                         },
                     )
                     if (open == p.id) {
-                        if (editing == p.id) {
-                            ProfileForm(
-                                p.name, p.desc,
-                                indent = 62.dp,
-                                onCancel = { editing = null },
-                                onSave = { n, d ->
-                                    Profiles.rename(ctx, p.id, n, d)
-                                    editing = null
-                                    TopToast.show("Profil disimpan", ToastType.SUCCESS)
-                                },
-                            )
-                        } else {
                             Column(
                                 Modifier.fillMaxWidth().padding(start = 62.dp, end = 16.dp, bottom = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -324,9 +309,8 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                                     "Utama ${p.rules.utama.size} · Mengalah ${p.rules.latar.size} · Blokir ${p.rules.blocked.size}",
                                     fontSize = 13.sp, color = c.secondaryLabel,
                                 )
-                                if (own) Buttons(Triple("Ubah", c.blue, { editing = p.id }), Triple("Hapus", c.red, { deleting = p }))
+                                if (own) Buttons(Triple("Ubah", c.blue, { editing = p }), Triple("Hapus", c.red, { deleting = p }))
                             }
-                        }
                     }
                 }
             }

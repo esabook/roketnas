@@ -594,9 +594,12 @@ fun IosSheet(
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
+        // A form sheet (with Batal | Simpan) has no handle: it closes by its buttons.
+        dragHandle = if (cancel != null || done != null) null else ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }),
         containerColor = c.groupedBackground,
     ) {
         // The bar of a form sheet: Batal on the left, the title, the action (bold) on the right.
+        if (cancel != null || done != null) Spacer(Modifier.height(10.dp))
         Box(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 8.dp)) {
             cancel?.let {
                 Text(
