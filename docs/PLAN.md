@@ -1,6 +1,6 @@
 # Roketnas: rencana pemecahan crate dan MVP
 
-Status: rencana, belum ada kode. Dibuat 2026-12-20, direvisi setelah [RISET.md](RISET.md) pada hari yang sama.
+Status: M0–M4 selesai, M5 dan M6 sebagian, rilis pertama v0.1.0 (2026-12-21). Dibuat 2026-12-20, direvisi setelah [RISET.md](RISET.md) pada hari yang sama.
 Rujukan: [rancangan-chatgpt.md](rancangan-chatgpt.md) (spesifikasi mentah) dan engine Rust clumsy-droid
 (`rust/clumsy-core` di branch `rust-engine`).
 

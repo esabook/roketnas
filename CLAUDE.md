@@ -137,6 +137,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   kolom CSV, nama grup terlipat di prefs tetap Indonesia. Tentang: tombol bagikan (rilis), Donasi, Kontak Telegram dengan
   salam terisi (`Links.kt`); slot lonceng di layar utama = Donasi bila tidak ada peringatan. `tools/uitest.py` menjalankan uji
   dalam bahasa Inggris (`cmd locale set-app-locales`) lalu mengembalikan pilihan pengguna; UiFlowTest memakai `R.string`.
+- Rilis (2026-12-21): v0.1.0 di GitHub Releases (`roketnas-0.1.0.apk`, ditandatangani `roketnas4321.jks` alias `key0` di root
+  repo, tidak di-commit; `keystore.properties` membacanya). Rilis berikutnya: naikkan `versionCode`/`versionName`,
+  `./gradlew assembleRelease`, `gh release create v<versi> <apk>`; aplikasi membaca `releases/latest` dan file `.apk`-nya.
+  Build `benchmark` = R8 seperti rilis tapi bertanda debug: pakai untuk menguji rilis di HP tanpa uninstall.
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.
