@@ -27,6 +27,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +52,7 @@ import dev.roketnas.field.FieldLog
 import dev.roketnas.ui.ActionRow
 import dev.roketnas.ui.Block
 import dev.roketnas.ui.GroupScope
+import dev.roketnas.ui.GlassButton
 import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.IosPage
 import dev.roketnas.ui.LocalIos
@@ -57,7 +61,9 @@ import dev.roketnas.ui.Segmented
 import dev.roketnas.ui.ToggleRow
 import dev.roketnas.ui.group
 import dev.roketnas.ui.groupItems
+import dev.roketnas.vpn.LastSeen
 import dev.roketnas.vpn.NpTunnel
+import dev.roketnas.vpn.ago
 import dev.roketnas.vpn.OnScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -188,8 +194,26 @@ internal fun AppsPage(onBack: () -> Unit) {
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { Apps.load(ctx) } }
     var done by remember { mutableStateOf<Int?>(null) }
+    val lastSeen by LastSeen.at.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { LastSeen.load(ctx) } }
+    val view = remember { ctx.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
+    var sort by remember { mutableStateOf(AppSort.entries.getOrElse(view.getInt(SORT, 0)) { AppSort.NAME }) }
+    var grouped by remember { mutableStateOf(view.getBoolean(GROUPED, false)) }
 
-    IosPage("Tier aplikasi", back = "Pengaturan", onBack = onBack) {
+    IosPage(
+        "Tier aplikasi",
+        back = "Kembali",
+        onBack = onBack,
+        action = {
+            SortMenu(sort, grouped, onSort = {
+                sort = it
+                view.edit().putInt(SORT, it.ordinal).apply()
+            }, onGrouped = {
+                grouped = it
+                view.edit().putBoolean(GROUPED, it).apply()
+            })
+        },
+    ) {
         group(
             footer = "Utama: tidak pernah ditahan (telepon, chat, game). Biasa: bawaan. Latar: hanya memakai sisa " +
                 "kapasitas (unduhan, pembaruan, cadangan). Saat jaringan penuh, Latar ditahan lebih dulu." +
@@ -205,20 +229,43 @@ internal fun AppsPage(onBack: () -> Unit) {
         if (list == null) {
             item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() } }
         } else {
-            groupItems(rows(ctx, list, traffic), key = { it.key }, header = "Aplikasi") { row ->
-                AppRow(
-                    row,
-                    blocked = row.pkg?.let { it in policy.blocked },
-                    tier = row.pkg?.let { Policy.tierOf(policy, it) },
-                    held = row.traffic?.uid in heldUids,
-                    rate = row.traffic?.let { rates[it.uid] },
-                ) { choice ->
-                    val pkg = row.pkg ?: return@AppRow
-                    if (choice == null) {
-                        Policy.setBlocked(ctx, pkg, true)
-                    } else {
-                        if (pkg in policy.blocked) Policy.setBlocked(ctx, pkg, false)
-                        Policy.setTier(ctx, pkg, choice)
+            val all = sorted(rows(ctx, list, traffic), sort, lastSeen)
+            // Two slots: what the user made Utama on top, everything else under it.
+            val (utama, rest) = all.partition { it.pkg != null && it.pkg in policy.utama }
+            val slots = buildList {
+                if (grouped) {
+                    add("Utama · Pengguna" to utama.filter { !it.system })
+                    add("Utama · Sistem" to utama.filter { it.system })
+                    add("Lainnya · Pengguna" to rest.filter { !it.system })
+                    add("Lainnya · Sistem" to rest.filter { it.system })
+                } else {
+                    add("Utama" to utama)
+                    add("Lainnya" to rest)
+                }
+            }
+            if (utama.isEmpty()) {
+                group(header = "Utama", icons = false) {
+                    Row("Belum ada. Pilih Utama pada aplikasi di bawah.", subtitle = "Telepon, chat, dan game cocok di sini.")
+                }
+            }
+            for ((header, rows) in slots) {
+                if (rows.isEmpty()) continue
+                groupItems(rows, key = { it.key }, header = "$header (${rows.size})") { row ->
+                    AppRow(
+                        row,
+                        blocked = row.pkg?.let { it in policy.blocked },
+                        tier = row.pkg?.let { Policy.tierOf(policy, it) },
+                        held = row.traffic?.uid in heldUids,
+                        rate = row.traffic?.let { rates[it.uid] },
+                        seen = lastSeen[row.uid].takeIf { sort == AppSort.LAST },
+                    ) { choice ->
+                        val pkg = row.pkg ?: return@AppRow
+                        if (choice == null) {
+                            Policy.setBlocked(ctx, pkg, true)
+                        } else {
+                            if (pkg in policy.blocked) Policy.setBlocked(ctx, pkg, false)
+                            Policy.setTier(ctx, pkg, choice)
+                        }
                     }
                 }
             }
@@ -235,9 +282,85 @@ internal fun AppsPage(onBack: () -> Unit) {
     }
 }
 
+private const val VIEW_PREFS = "tampilan"
+private const val SORT = "urut_aplikasi"
+private const val GROUPED = "kelompok_sistem"
+
+/** How the app list is ordered. */
+internal enum class AppSort(val label: String) { NAME("Nama"), LAST("Terakhir terhubung"), DATA("Data") }
+
+/** By name; by the last connection (never seen last); or by bytes moved since the tunnel started. */
+private fun sorted(rows: List<AppLine>, sort: AppSort, seen: Map<Int, Long>): List<AppLine> {
+    val byName = compareBy<AppLine> { it.label.lowercase() }
+    return when (sort) {
+        AppSort.NAME -> rows.sortedWith(byName)
+        AppSort.LAST -> rows.sortedWith(compareByDescending<AppLine> { seen[it.uid] ?: 0L }.then(byName))
+        AppSort.DATA -> rows.sortedWith(
+            compareByDescending<AppLine> { it.traffic?.let { t -> t.bytesDown + t.bytesUp } ?: 0uL }.then(byName),
+        )
+    }
+}
+
+/** The sort button and its menu: one order (radio), a line, then grouping (a tick). */
+@Composable
+private fun SortMenu(sort: AppSort, grouped: Boolean, onSort: (AppSort) -> Unit, onGrouped: (Boolean) -> Unit) {
+    val c = LocalIos.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        GlassButton(Glyphs.sort, "Urutkan", { open = true })
+        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = c.cell) {
+            Text(
+                "Urutkan menurut",
+                Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                fontSize = 13.sp,
+                color = c.secondaryLabel,
+            )
+            for (s in AppSort.entries) {
+                DropdownMenuItem(
+                    text = { Text(s.label, fontSize = 17.sp, color = c.label) },
+                    onClick = { onSort(s); open = false },
+                    leadingIcon = { RadioMark(s == sort) },
+                )
+            }
+            HorizontalDivider(color = c.separator)
+            DropdownMenuItem(
+                text = { Text("Kelompokkan pengguna / sistem", fontSize = 17.sp, color = c.label) },
+                onClick = { onGrouped(!grouped); open = false },
+                leadingIcon = { CheckMark(grouped) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RadioMark(on: Boolean) {
+    val c = LocalIos.current
+    Box(
+        Modifier.size(20.dp).clip(CircleShape).border(2.dp, if (on) c.blue else c.tertiaryLabel, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(c.blue))
+    }
+}
+
+@Composable
+private fun CheckMark(on: Boolean) {
+    val c = LocalIos.current
+    Box(
+        Modifier
+            .size(20.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (on) c.blue else androidx.compose.ui.graphics.Color.Transparent)
+            .border(2.dp, if (on) c.blue else c.tertiaryLabel, RoundedCornerShape(5.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Icon(Glyphs.check, null, Modifier.size(14.dp), tint = androidx.compose.ui.graphics.Color.White)
+    }
+}
+
 /** One app: its icon, name, what it moved, and Utama | Biasa | Latar | Blokir. */
 @Composable
-private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, rate: Long?, onChoose: (Tier?) -> Unit) {
+private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, rate: Long?, seen: Long?, onChoose: (Tier?) -> Unit) {
     val c = LocalIos.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,7 +378,7 @@ private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, 
                     t == null -> row.detail
                     else -> "↓ ${mb(t.bytesDown)} · ↑ ${mb(t.bytesUp)}" +
                         (if (t.flowsBlocked > 0uL) " · ${t.flowsBlocked} diblokir" else "")
-                }
+                } + (seen?.let { " · ${ago(it)}" } ?: "")
                 Text(line, fontSize = 13.sp, color = c.secondaryLabel, maxLines = 1)
             }
             if (held) {

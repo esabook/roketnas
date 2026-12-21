@@ -173,7 +173,9 @@ fun GlassButton(
  * into the bar once scrolled away, and the content on the grouped background.
  */
 @Composable
-fun IosPage(title: String, back: String, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
+fun IosPage(
+    title: String, back: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit,
+) {
     BackHandler(onBack = onBack)
     val c = LocalIos.current
     val list = rememberLazyListState()
@@ -210,6 +212,7 @@ fun IosPage(title: String, back: String, onBack: () -> Unit, content: LazyListSc
                 .height(60.dp),
         ) {
             GlassButton(Glyphs.chevronLeft, back, onBack, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
+            action?.let { Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)) { it() } }
             if (scrolled) {
                 Text(
                     title,

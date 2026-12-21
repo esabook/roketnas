@@ -355,7 +355,10 @@ internal fun capacity(bytesPerSecond: ULong, confidence: UByte) = when {
 internal fun mb(bytes: ULong) = "%.1f MB".format(bytes.toDouble() / (1 shl 20))
 
 /** One line of the app list: an installed app, or a uid that used the network without one. */
-internal data class AppLine(val key: String, val label: String, val detail: String, val icon: ImageBitmap?, val traffic: AppTraffic?) {
+internal data class AppLine(
+    val key: String, val label: String, val detail: String, val icon: ImageBitmap?, val traffic: AppTraffic?,
+    val uid: Int, val system: Boolean,
+) {
     /** The package, for an installed app (only those can be blocked). */
     val pkg: String? get() = key.takeUnless { it.startsWith("uid:") }
 }
@@ -368,11 +371,11 @@ internal fun rows(ctx: Context, apps: List<AppEntry>, traffic: List<AppTraffic>)
     val byUid = apps.groupBy { it.uid }
     val used = traffic.map { t ->
         val app = byUid[t.uid]?.first()
-        if (app != null) AppLine(app.packageName, app.label, detail(app), app.icon, t)
-        else AppLine("uid:${t.uid}", uidName(ctx, t.uid), if (t.uid < 0) "tidak diketahui" else "uid ${t.uid}", null, t)
+        if (app != null) AppLine(app.packageName, app.label, detail(app), app.icon, t, app.uid, app.system)
+        else AppLine("uid:${t.uid}", uidName(ctx, t.uid), if (t.uid < 0) "tidak diketahui" else "uid ${t.uid}", null, t, t.uid, true)
     }
     val seen = used.map { it.key }.toSet()
-    return used + apps.filter { it.packageName !in seen }.map { AppLine(it.packageName, it.label, detail(it), it.icon, null) }
+    return used + apps.filter { it.packageName !in seen }.map { AppLine(it.packageName, it.label, detail(it), it.icon, null, it.uid, it.system) }
 }
 
 private fun detail(app: AppEntry) = app.packageName + if (app.system) " · sistem" else ""

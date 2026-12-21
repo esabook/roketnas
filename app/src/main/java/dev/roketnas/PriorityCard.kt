@@ -31,6 +31,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -95,7 +96,13 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
     val bottom = remember(policy, lifted, rates) { byTraffic(ctx, policy.latar - setOfNotNull(lifted?.first), rates) }
     val lower = c.track.copy(alpha = 0.2f)
 
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.cell)) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(c.cell)
+            .clickable(role = Role.Button, onClickLabel = "Buka tier aplikasi", onClick = openApps),
+    ) {
         Column {
             Half(top.size, "didahulukan", top, grey = false, raised = up)
             Wave(link)
@@ -132,7 +139,7 @@ private fun Half(count: Int, label: String, pkgs: List<String>, grey: Boolean, r
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pkgs.isEmpty()) Placeholder("•••")
-            for (pkg in pkgs.take(MAX_ICONS)) AppIconTile(pkg, grey, raised = pkg == raised)
+            for (pkg in pkgs.take(MAX_ICONS)) key(pkg) { AppIconTile(pkg, grey, raised = pkg == raised) }
             if (pkgs.size > MAX_ICONS) Placeholder("+${pkgs.size - MAX_ICONS}")
         }
     }
@@ -153,7 +160,8 @@ private val greyscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSatur
 private fun AppIconTile(pkg: String, grey: Boolean, raised: Boolean) {
     val ctx = LocalContext.current
     val c = LocalIos.current
-    val icon by produceState(Icons.cached(pkg), pkg) { if (value == null) value = withContext(Dispatchers.IO) { Icons.load(ctx, pkg) } }
+    // Keyed by the package: a tile the list hands to another app must not keep the old icon.
+    val icon by produceState(Icons.cached(pkg), pkg) { value = Icons.cached(pkg) ?: withContext(Dispatchers.IO) { Icons.load(ctx, pkg) } }
     val name = remember(pkg) { appLabel(ctx, pkg) }
     Box(Modifier.size(36.dp).semantics { contentDescription = name }) {
         val i = icon
@@ -294,8 +302,11 @@ private object Icons {
 
     fun cached(pkg: String): ImageBitmap? = icons[pkg]
 
+    /** The launcher's icon when there is one: an app's own icon can differ (YouTube's drew a speck). */
     fun load(ctx: Context, pkg: String): ImageBitmap? = icons[pkg] ?: runCatching {
-        val d = ctx.packageManager.getApplicationIcon(pkg)
+        val pm = ctx.packageManager
+        val d = pm.getLaunchIntentForPackage(pkg)?.let { runCatching { pm.getActivityIcon(it) }.getOrNull() }
+            ?: pm.getApplicationIcon(pkg)
         val b = Bitmap.createBitmap(PX, PX, Bitmap.Config.ARGB_8888)
         d.setBounds(0, 0, PX, PX)
         d.draw(AndroidCanvas(b))

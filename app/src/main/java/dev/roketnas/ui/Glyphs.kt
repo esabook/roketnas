@@ -45,6 +45,7 @@ object Glyphs {
     val chart = line("chart", "M5 20V13", "M12 20V5", "M19 20V9", width = 2.6f)
     val doc = line("doc", "M6 3H14L18 7V21H6Z", "M9 12H15", "M9 16H15")
     val info = line("info", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 11V16.5", "M12 7.5V7.6")
+    val sort = line("sort", "M4 7H20", "M7 12H17", "M10 17H14")
     val question = line("question", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9.5 9.5A2.5 2.5 0 1 1 13 11.8C12.3 12.2 12 12.7 12 13.5", "M12 17V17.1")
     val share = line("share", "M12 3V14", "M8 7L12 3L16 7", "M6 11V20H18V11")
     val check = line("check", "M5 12.5L10 17.5L19 7", width = 2.6f)

@@ -149,6 +149,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
 
     /** Hands the TUN over to the engine (it closes it when it stops) and starts. */
     fun start(tun: ParcelFileDescriptor, ipv6Upstream: Boolean) {
+        LastSeen.load(vpn)
         engine.setIpv6Upstream(ipv6Upstream)
         // Before Android 10 there is no getConnectionOwnerUid: the engine reads /proc/net.
         engine.setProcNet(Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
@@ -197,6 +198,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         }
         _lifted.value = null
         _rates.value = emptyMap()
+        LastSeen.save(vpn)
         engine.close()
     }
 
@@ -212,11 +214,15 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
 
     private var lastBytes = emptyMap<Int, ULong>()
     private var lastAt = 0L
+    private var lastFlows = emptyMap<Int, ULong>()
 
     /** Each app's rate from its bytes since the last turn (bridge thread). */
     private fun followRates(apps: List<AppTraffic>) {
         val now = System.currentTimeMillis()
         val bytes = apps.associate { it.uid to it.bytesDown + it.bytesUp }
+        val flows = apps.associate { it.uid to it.flowsTotal }
+        LastSeen.saw(vpn, flows.filter { (uid, n) -> uid >= 0 && n > (lastFlows[uid] ?: 0uL) }.keys, now)
+        lastFlows = flows
         val dt = now - lastAt
         if (lastAt > 0 && dt > 0) {
             val old = _rates.value

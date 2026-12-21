@@ -65,7 +65,9 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M6 (2026-12-21): "Mode Komunikasi" → "Prioritas Komunikasi". Kalimat ringkasan di layar utama diganti kotak
   ikon (`PriorityCard.kt`): atas = ikon Utama (aplikasi di layar yang naik ke Utama diberi panah), bawah = ikon
   Latar abu-abu, dipisah garis ombak beranimasi menurut keadaan jaringan (sepi/lancar/padat), angka di kiri,
-  (i) = lembar penjelas. Diuji di emulator.
+  (i) = lembar penjelas; ketuk kotak = Tier aplikasi. Tier aplikasi: tombol urutkan (Nama / Terakhir terhubung /
+  Data, centang kelompok pengguna/sistem; disimpan di prefs `tampilan`), dua slot (Utama di atas, Lainnya di
+  bawah). "Terakhir terhubung" = `vpn/LastSeen.kt` (per uid, waktu dinding, disimpan antar-jalan). Diuji di HP.
 - **Berikutnya:** (1) unggah EDGE: ramp pacing melampaui link (18 KB/dtk di 12,5) dan tidak turun sampai
   potongan pertama (perbaikan: turun ke laju terukur bila < 80% pace, sedang diuji), (2) uji pembunuhan
   sungguhan di HP (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
