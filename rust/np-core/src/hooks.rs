@@ -708,11 +708,15 @@ fn set_pace(fd: RawFd, rate: u64) {
 fn set_rcvbuf(e: &Entry, fd: RawFd, bytes: usize) {
     set_buffer(fd, libc::SO_RCVBUF, bytes);
     if e.clamped {
-        let v = bytes.min(i32::MAX as usize) as libc::c_int;
-        // SAFETY: as in set_buffer.
-        unsafe {
-            libc::setsockopt(fd, libc::IPPROTO_TCP, libc::TCP_WINDOW_CLAMP, (&v as *const libc::c_int).cast(), 4);
-        }
+        set_window_clamp(fd, bytes);
+    }
+}
+
+fn set_window_clamp(fd: RawFd, bytes: usize) {
+    let v = bytes.min(i32::MAX as usize) as libc::c_int;
+    // SAFETY: as in set_buffer.
+    unsafe {
+        libc::setsockopt(fd, libc::IPPROTO_TCP, libc::TCP_WINDOW_CLAMP, (&v as *const libc::c_int).cast(), 4);
     }
 }
 
@@ -968,6 +972,12 @@ impl FlowHooks for CountingHooks {
                     (RAMP_RCVBUF / (self.bulk_down + 1)).max(MIN_RCVBUF)
                 }
             };
+            // The window scale is chosen at the SYN from min(window clamp, rmem_max): a large clamp
+            // first keeps it, so the window can still grow when the buffer is given back (a small
+            // buffer alone set it to 0: 64 KB a round trip for good, ±32 Mbit/s on Wi-Fi at 16 ms,
+            // with a capacity not measured yet). The kernel lowers the clamp to the buffer after
+            // the handshake; set_rcvbuf raises both.
+            set_window_clamp(fd, FREE_RCVBUF);
             set_buffer(fd, libc::SO_RCVBUF, want);
             e.rcvbuf = want;
             e.clamped = true;
