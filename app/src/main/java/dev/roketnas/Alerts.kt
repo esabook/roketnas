@@ -71,7 +71,7 @@ internal fun rememberAlerts(): List<Alert> {
                     add(Alert(AlertKind.KEEP_ALIVE, Glyphs.battery, c.orange,
                         if (autostart) "Izin mulai otomatis belum ada" else "Agar Roketnas tetap menyala",
                         if (autostart) "Tanpa izin ini HP $brand bisa mematikan Roketnas dan tidak menyalakannya lagi."
-                        else "HP $brand bisa mematikan aplikasi di latar untuk menghemat baterai, dan Mode Komunikasi " +
+                        else "HP $brand bisa mematikan aplikasi di latar untuk menghemat baterai, dan Prioritas Komunikasi " +
                             "ikut mati. Lakukan langkah ini sekali."))
                 }
             }

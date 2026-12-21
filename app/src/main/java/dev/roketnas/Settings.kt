@@ -101,7 +101,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
 
     IosPage("Pengaturan", back = "Roketnas", onBack = onBack) {
         group(
-            header = "Mode Komunikasi",
+            header = "Prioritas Komunikasi",
             footer = "Aplikasi yang sedang dibuka naik satu tier: Latar jadi Biasa, Biasa jadi Utama, jadi video " +
                 "yang ditonton tidak ikut ditahan. Jeda saat panggilan: untuk panggilan lewat Wi-Fi (VoWiFi) " +
                 "yang gagal saat Roketnas aktif.",

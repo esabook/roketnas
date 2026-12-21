@@ -62,6 +62,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M5 (2026-12-21, lanjutan): selama ada aplikasi Latar, flow TCP menunggu uid sebelum `connect()`; flow Latar
   dapat pacing dan `SO_RCVBUF` kecil sejak SYN. Emulator p90: 256 unduh 759 → 457 ms, unggah 2.043 → 1.297,
   4 koneksi 3.083 → 1.096; EDGE unduh 1.043 → 447, unggah 2.949 → 2.296 (rincian PLAN M5).
+- M6 (2026-12-21): "Mode Komunikasi" → "Prioritas Komunikasi". Kalimat ringkasan di layar utama diganti kotak
+  ikon (`PriorityCard.kt`): atas = ikon Utama (aplikasi di layar yang naik ke Utama diberi panah), bawah = ikon
+  Latar abu-abu, dipisah garis ombak beranimasi menurut keadaan jaringan (sepi/lancar/padat), angka di kiri,
+  (i) = lembar penjelas. Diuji di emulator.
 - **Berikutnya:** (1) unggah EDGE: ramp pacing melampaui link (18 KB/dtk di 12,5) dan tidak turun sampai
   potongan pertama (perbaikan: turun ke laju terukur bila < 80% pace, sedang diuji), (2) uji pembunuhan
   sungguhan di HP (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
@@ -125,6 +129,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - Emulator: `-netspeed` tidak berlaku (emulator 37) dan slirp memutus TCP, jadi pembatas di host tidak
   terlihat oleh guest. Kernel guest tanpa netem/ifb: pakai namespace BTS di dalam emulator. netd kadang
   membangun ulang tabel `wlan0` dan rute BTS hilang: cek `ip route get 10.0.2.2` (harus `vd0` atau `tun0`).
+- Android 11 bisa melempar `SecurityException` dari `getNetworkCapabilities` tepat setelah `adb install -r`:
+  bungkus panggilan ConnectivityManager di service dengan `runCatching`.
 - Dengan `adb root`, `adb shell` = uid 0 (selalu Utama): jalankan alat uji dengan `su 2000`.
 - Emulator: netd juga bisa mengosongkan tabel 1077 (BTS → internet): semua ping hilang. `bench.py` memeriksa
   jalur tiap ulangan; pasang lagi dengan `tools/emu-bts.sh up <profil>`.

@@ -177,7 +177,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
                 }
             }
             Spacer(Modifier.height(28.dp))
-            Text("Mode Komunikasi", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.label)
+            Text("Prioritas Komunikasi", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.label)
             Spacer(Modifier.height(4.dp))
             Text(
                 when {
@@ -194,27 +194,30 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
                     else -> c.secondaryLabel
                 },
             )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                when {
-                    paused -> "Menyala lagi setelah panggilan selesai."
-                    running -> modeSummary(stats, policy) + (lifted?.let { (pkg, t) ->
-                        " ${remember(pkg) { appLabel(ctx, pkg) }} sedang dibuka, jadi naik ke ${tierName(t)}."
-                    } ?: "")
-                    else -> "Saat jaringan lambat, chat, telepon, dan game didahulukan; unduhan dan pembaruan di " +
-                        "latar menunggu giliran."
-                },
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                color = c.secondaryLabel,
-                textAlign = TextAlign.Center,
-            )
+            if (running && !paused) {
+                Spacer(Modifier.height(20.dp))
+                PriorityCard(stats.link, policy, lifted, openApps = { open(Page.APPS) })
+            } else {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (paused) {
+                        "Menyala lagi setelah panggilan selesai."
+                    } else {
+                        "Saat jaringan lambat, chat, telepon, dan game didahulukan; unduhan dan pembaruan di " +
+                            "latar menunggu giliran."
+                    },
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    color = c.secondaryLabel,
+                    textAlign = TextAlign.Center,
+                )
+            }
             error?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, fontSize = 15.sp, color = c.red, textAlign = TextAlign.Center)
             }
             if (running && !paused) {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
                 PingTiles(stats)
                 HeldCard()
             }
@@ -338,17 +341,6 @@ private val labels = HashMap<Int, String>()
 
 private fun uidLabel(ctx: Context, uid: Int): String = labels.getOrPut(uid) {
     ctx.packageManager.getPackagesForUid(uid)?.singleOrNull()?.let { appLabel(ctx, it) } ?: uidName(ctx, uid)
-}
-
-/** What the mode is doing now, in a sentence or two. */
-private fun modeSummary(s: Snapshot, p: PolicyState): String {
-    val tiers = "${p.utama.size} aplikasi didahulukan, ${p.latar.size} di Latar."
-    val link = when (s.link) {
-        LinkState.IDLE -> "Jaringan sedang sepi."
-        LinkState.ACTIVE -> "Jaringan lancar."
-        LinkState.CONGESTED -> "Jaringan padat: aplikasi Latar dan Biasa sedang ditahan."
-    }
-    return "$tiers $link"
 }
 
 internal fun kbit(bytesPerSecond: ULong) = "${bytesPerSecond.toLong() * 8 / 1000} kbit/s"

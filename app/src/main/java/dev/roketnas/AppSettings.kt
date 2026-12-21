@@ -65,7 +65,7 @@ object AppSettings {
     }
 
     /**
-     * The first time Mode Komunikasi is turned on, the suggested tiers are applied ([Policy.applySuggestions]):
+     * The first time Prioritas Komunikasi is turned on, the suggested tiers are applied ([Policy.applySuggestions]):
      * a new user gets them without setting anything. Once only, so a user's later changes stay.
      */
     fun takeFirstStart(ctx: Context): Boolean {
@@ -75,7 +75,7 @@ object AppSettings {
         return true
     }
 
-    /** Mode Komunikasi was turned on at least once (the keep-alive steps are shown from then). */
+    /** Prioritas Komunikasi was turned on at least once (the keep-alive steps are shown from then). */
     fun startedOnce(ctx: Context): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(SUGGESTED, false)
 

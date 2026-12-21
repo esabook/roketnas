@@ -292,10 +292,16 @@ class PriorityVpnService : VpnService() {
                     (a.address[0].toInt() and 0xFE) != 0xFC
             }
 
-    /** This app is outside the tunnel, so its default network is the one underneath. */
-    private fun underlyingNetwork(cm: ConnectivityManager): Network? = cm.activeNetwork?.takeUnless {
-        cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != false
-    }
+    /**
+     * This app is outside the tunnel, so its default network is the one underneath. Android 11
+     * can throw a SecurityException ("Package android does not belong to <uid>") right after the
+     * app was updated: not known then, as if there were none.
+     */
+    private fun underlyingNetwork(cm: ConnectivityManager): Network? = runCatching {
+        cm.activeNetwork?.takeUnless {
+            cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != false
+        }
+    }.getOrNull()
 
     /**
      * Follows the network under the tunnel. This app is outside it, so `activeNetwork` is that
