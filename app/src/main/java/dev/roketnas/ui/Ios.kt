@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -153,20 +154,104 @@ fun RoketnasTheme(content: @Composable () -> Unit) {
 fun GlassButton(
     glyph: ImageVector, label: String, onClick: () -> Unit, tint: Color = LocalIos.current.label,
     modifier: Modifier = Modifier, fill: Color = LocalIos.current.glass,
+    shape: androidx.compose.ui.graphics.Shape = CircleShape,
 ) {
     val c = LocalIos.current
     Box(
         modifier
             .size(44.dp)
-            .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.15f), spotColor = Color.Black.copy(alpha = 0.15f))
-            .clip(CircleShape)
+            .shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.15f), spotColor = Color.Black.copy(alpha = 0.15f))
+            .clip(shape)
             .background(fill)
-            .border(0.5.dp, c.glassEdge, CircleShape)
+            .border(0.5.dp, c.glassEdge, shape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(glyph, label, Modifier.size(22.dp), tint = tint)
     }
+}
+
+/**
+ * The shape of one button in a joined group of [count]: the group's outer ends fully round, the
+ * sides where buttons meet nearly square (a connected button group).
+ */
+fun joinedShape(index: Int, count: Int): androidx.compose.ui.graphics.Shape {
+    val outer = 22.dp
+    val inner = 6.dp
+    val start = if (index == 0) outer else inner
+    val end = if (index == count - 1) outer else inner
+    return RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end)
+}
+
+/** Space between the buttons of a joined group. */
+val JOINED_GAP = 2.dp
+
+/**
+ * A pull-down menu in the manner of iOS: a rounded card, 44 dp rows, the check on the leading
+ * side, an icon on the trailing side, hairlines between rows and a wide gap between sections.
+ */
+@Composable
+fun IosMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalIos.current
+    androidx.compose.material3.DropdownMenu(
+        expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.width(260.dp),
+        shape = RoundedCornerShape(14.dp),
+        containerColor = c.cell,
+        tonalElevation = 0.dp,
+        shadowElevation = 18.dp,
+    ) { content() }
+}
+
+/** One menu row: [checked] null leaves no check column. */
+@Composable
+fun IosMenuItem(
+    title: String, onClick: () -> Unit, subtitle: String? = null, checked: Boolean? = null, destructive: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val c = LocalIos.current
+    androidx.compose.foundation.layout.Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(start = if (checked != null) 10.dp else 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (checked != null) {
+            Box(Modifier.width(26.dp)) {
+                if (checked) Icon(Glyphs.check, "dipilih", Modifier.size(16.dp), tint = c.label)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 17.sp, color = if (destructive) c.red else c.label)
+            subtitle?.let { Text(it, fontSize = 13.sp, color = c.secondaryLabel) }
+        }
+        trailing?.let {
+            Spacer(Modifier.width(12.dp))
+            it()
+        }
+    }
+}
+
+/** A hairline between rows, or ([section]) the wide grey gap iOS puts between groups of rows. */
+@Composable
+fun IosMenuDivider(section: Boolean = false) {
+    val c = LocalIos.current
+    if (section) Box(Modifier.fillMaxWidth().height(8.dp).background(c.groupedBackground))
+    else Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(0.5.dp).background(c.separator))
+}
+
+/** A small grey title over a section of a menu. */
+@Composable
+fun IosMenuHeader(text: String) {
+    Text(
+        text,
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        fontSize = 13.sp,
+        color = LocalIos.current.secondaryLabel,
+    )
 }
 
 /**

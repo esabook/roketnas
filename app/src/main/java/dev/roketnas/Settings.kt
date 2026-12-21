@@ -59,6 +59,12 @@ import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.IosPage
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.Row
+import dev.roketnas.ui.JOINED_GAP
+import dev.roketnas.ui.joinedShape
+import dev.roketnas.ui.IosMenuHeader
+import dev.roketnas.ui.IosMenuDivider
+import dev.roketnas.ui.IosMenuItem
+import dev.roketnas.ui.IosMenu
 import dev.roketnas.ui.ToggleRow
 import dev.roketnas.ui.group
 import dev.roketnas.ui.groupItems
@@ -222,15 +228,17 @@ internal fun AppsPage(onBack: () -> Unit) {
         back = "Kembali",
         onBack = onBack,
         action = {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // One joined group: edit on the left, sort on the right.
+            Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
                 GlassButton(
                     Glyphs.pencil,
                     if (editing) "Selesai mengubah" else "Ubah semua",
                     { editing = !editing },
                     tint = if (editing) Color.White else c.label,
                     fill = if (editing) c.blue else c.glass,
+                    shape = joinedShape(0, 2),
                 )
-                SortMenu(sort, grouped, onSort = {
+                SortMenu(sort, grouped, joinedShape(1, 2), onSort = {
                     sort = it
                     view.edit().putInt(SORT, it.ordinal).apply()
                 }, onGrouped = {
@@ -262,6 +270,7 @@ internal fun AppsPage(onBack: () -> Unit) {
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = c.blue,
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
             )
         }
         val keys = order
@@ -361,58 +370,22 @@ private fun sorted(rows: List<AppLine>, sort: AppSort, seen: Map<Int, Long>, tot
 
 /** The sort button and its menu: one order (radio), a line, then grouping (a tick). */
 @Composable
-private fun SortMenu(sort: AppSort, grouped: Boolean, onSort: (AppSort) -> Unit, onGrouped: (Boolean) -> Unit) {
-    val c = LocalIos.current
+private fun SortMenu(
+    sort: AppSort, grouped: Boolean, shape: androidx.compose.ui.graphics.Shape, onSort: (AppSort) -> Unit,
+    onGrouped: (Boolean) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
-        GlassButton(Glyphs.sort, "Urutkan", { open = true })
-        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = c.cell) {
-            Text(
-                "Urutkan",
-                Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                fontSize = 13.sp,
-                color = c.secondaryLabel,
-            )
-            for (s in AppSort.entries) {
-                DropdownMenuItem(
-                    text = { Text(s.label, fontSize = 17.sp, color = c.label) },
-                    onClick = { onSort(s); open = false },
-                    leadingIcon = { RadioMark(s == sort) },
-                )
+        GlassButton(Glyphs.sort, "Urutkan", { open = true }, shape = shape)
+        IosMenu(open, onDismiss = { open = false }) {
+            IosMenuHeader("Urutkan")
+            AppSort.entries.forEachIndexed { i, s ->
+                if (i > 0) IosMenuDivider()
+                IosMenuItem(s.label, { onSort(s); open = false }, checked = s == sort)
             }
-            HorizontalDivider(color = c.separator)
-            DropdownMenuItem(
-                text = { Text("Pisahkan aplikasi sistem", fontSize = 17.sp, color = c.label) },
-                onClick = { onGrouped(!grouped); open = false },
-                leadingIcon = { CheckMark(grouped) },
-            )
+            IosMenuDivider(section = true)
+            IosMenuItem("Pisahkan aplikasi sistem", { onGrouped(!grouped); open = false }, checked = grouped)
         }
-    }
-}
-
-@Composable
-private fun RadioMark(on: Boolean) {
-    val c = LocalIos.current
-    Box(
-        Modifier.size(20.dp).clip(CircleShape).border(2.dp, if (on) c.blue else c.tertiaryLabel, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(c.blue))
-    }
-}
-
-@Composable
-private fun CheckMark(on: Boolean) {
-    val c = LocalIos.current
-    Box(
-        Modifier
-            .size(20.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(if (on) c.blue else androidx.compose.ui.graphics.Color.Transparent)
-            .border(2.dp, if (on) c.blue else c.tertiaryLabel, RoundedCornerShape(5.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (on) Icon(Glyphs.check, null, Modifier.size(14.dp), tint = androidx.compose.ui.graphics.Color.White)
     }
 }
 
@@ -551,19 +524,22 @@ private fun AppRow(
             }
         }
         if (choosable) {
-            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = c.cell) {
+            IosMenu(menu, onDismiss = { menu = false }) {
+                IosMenuHeader("Prioritas ${row.label}")
                 for (choice in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
                     val l = look(choice)
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(l.name, fontSize = 17.sp, color = if (choice == null) c.red else c.label)
-                                Text(l.meaning, fontSize = 13.sp, color = c.secondaryLabel)
-                            }
-                        },
-                        onClick = { menu = false; if (choice != current) onChoose(choice) },
-                        leadingIcon = { TierDot(l, 26.dp) },
-                        trailingIcon = { if (choice == current) Icon(Glyphs.check, "dipilih", Modifier.size(18.dp), tint = c.blue) },
+                    when (choice) {
+                        Tier.UTAMA -> Unit
+                        null -> IosMenuDivider(section = true) // the one that cuts the app off stands apart
+                        else -> IosMenuDivider()
+                    }
+                    IosMenuItem(
+                        l.name,
+                        { menu = false; if (choice != current) onChoose(choice) },
+                        subtitle = l.meaning,
+                        checked = choice == current,
+                        destructive = choice == null,
+                        trailing = { TierDot(l, 24.dp) },
                     )
                 }
             }
