@@ -52,6 +52,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -412,19 +413,32 @@ fun GroupScope.Block(content: @Composable () -> Unit) {
  */
 fun <T> LazyListScope.groupItems(
     items: List<T>, key: (T) -> Any, header: String? = null, footer: String? = null, inset: Dp = 62.dp,
+    headerKey: String? = header, collapsed: Boolean = false, onHeader: (() -> Unit)? = null,
     row: @Composable (T) -> Unit,
 ) {
     header?.let { h ->
-        item(key = "header:$h") {
-            Text(
-                h,
-                Modifier.padding(start = 36.dp, end = 36.dp, top = 24.dp, bottom = 8.dp),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = LocalIos.current.secondaryLabel,
-            )
+        item(key = "header:$headerKey") {
+            val c = LocalIos.current
+            androidx.compose.foundation.layout.Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (onHeader != null) Modifier.clickable(role = Role.Button, onClickLabel = if (collapsed) "Buka" else "Lipat", onClick = onHeader) else Modifier)
+                    .padding(start = 36.dp, end = 36.dp, top = 24.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(h, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
+                if (onHeader != null) {
+                    Icon(
+                        Glyphs.chevronRight,
+                        null,
+                        Modifier.size(14.dp).rotate(if (collapsed) 0f else 90f),
+                        tint = c.secondaryLabel,
+                    )
+                }
+            }
         }
     }
+    if (collapsed) return
     itemsIndexed(items, key = { _, it -> key(it) }) { i, it ->
         val c = LocalIos.current
         val top = if (i == 0) 26.dp else 0.dp

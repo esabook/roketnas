@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,11 +59,13 @@ import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.IosPage
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.Row
+import dev.roketnas.ui.Segmented
 import dev.roketnas.ui.ToggleRow
 import dev.roketnas.ui.group
 import dev.roketnas.ui.groupItems
 import dev.roketnas.vpn.LastSeen
 import dev.roketnas.vpn.NpTunnel
+import dev.roketnas.vpn.Usage
 import dev.roketnas.vpn.ago
 import dev.roketnas.vpn.OnScreen
 import kotlinx.coroutines.Dispatchers
@@ -199,11 +202,17 @@ internal fun AppsPage(onBack: () -> Unit) {
     val view = remember { ctx.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
     var sort by remember { mutableStateOf(AppSort.entries.getOrElse(view.getInt(SORT, 0)) { AppSort.NAME }) }
     var grouped by remember { mutableStateOf(view.getBoolean(GROUPED, false)) }
+    // Edit: every row shows its four choices at once (a tap on a row opens them otherwise).
+    var editing by rememberSaveable { mutableStateOf(false) }
+    // Folded groups, by name (without the count), kept for the next visit.
+    var folded by remember { mutableStateOf(view.getStringSet(FOLDED, emptySet())!!.toSet()) }
+    val totals by Usage.totals.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Usage.load(ctx) } }
     // The order is fixed when the page opens, the sort changes or a tier moves: re-sorting on
     // each traffic update (twice a second) made the list jump and scroll heavily. What each row
     // shows still follows the traffic.
     val order = remember(apps, sort) {
-        apps?.let { list -> sorted(rows(ctx, list, NpTunnel.apps.value), sort, LastSeen.at.value).map { it.key } }
+        apps?.let { list -> sorted(rows(ctx, list, NpTunnel.apps.value), sort, LastSeen.at.value, Usage.totals.value).map { it.key } }
     }
     val byKey = remember(apps, traffic) { apps?.let { list -> rows(ctx, list, traffic).associateBy { it.key } } }
 
@@ -212,18 +221,29 @@ internal fun AppsPage(onBack: () -> Unit) {
         back = "Kembali",
         onBack = onBack,
         action = {
-            SortMenu(sort, grouped, onSort = {
-                sort = it
-                view.edit().putInt(SORT, it.ordinal).apply()
-            }, onGrouped = {
-                grouped = it
-                view.edit().putBoolean(GROUPED, it).apply()
-            })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassButton(
+                    Glyphs.pencil,
+                    if (editing) "Selesai mengedit tier" else "Edit tier",
+                    { editing = !editing },
+                    tint = if (editing) Color.White else c.label,
+                    fill = if (editing) c.blue else c.glass,
+                )
+                SortMenu(sort, grouped, onSort = {
+                    sort = it
+                    view.edit().putInt(SORT, it.ordinal).apply()
+                }, onGrouped = {
+                    grouped = it
+                    view.edit().putBoolean(GROUPED, it).apply()
+                })
+            }
         },
     ) {
         group(
             footer = "Utama: tidak pernah ditahan (telepon, chat, game). Biasa: bawaan. Latar: hanya memakai sisa " +
-                "kapasitas (unduhan, pembaruan, cadangan). Saat jaringan penuh, Latar ditahan lebih dulu." +
+                "kapasitas (unduhan, pembaruan, cadangan). Saat jaringan penuh, Latar ditahan lebih dulu. Sistem dan " +
+                "DNS selalu Utama. Ketuk aplikasi untuk mengganti tiernya, atau ✎ untuk mengedit semuanya." +
+                (if (Usage.since > 0) "\n\nData dihitung sejak ${java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.forLanguageTag("id")).format(java.util.Date(Usage.since))}." else "") +
                 (done?.let {
                     if (it == 0) "\n\nTidak ada yang diubah: aplikasi yang dikenal sudah diatur atau tidak terpasang."
                     else "\n\n$it aplikasi diatur. Pilihan Anda sendiri tidak diubah."
@@ -259,9 +279,22 @@ internal fun AppsPage(onBack: () -> Unit) {
             }
             for ((header, rows) in slots) {
                 if (rows.isEmpty()) continue
-                groupItems(rows, key = { it.key }, header = "$header (${rows.size})") { row ->
+                val isFolded = header in folded
+                groupItems(
+                    rows,
+                    key = { it.key },
+                    header = "$header (${rows.size})",
+                    headerKey = header,
+                    collapsed = isFolded,
+                    onHeader = {
+                        folded = if (isFolded) folded - header else folded + header
+                        view.edit().putStringSet(FOLDED, folded).apply()
+                    },
+                ) { row ->
                     AppRow(
                         row,
+                        editing = editing,
+                        total = totals[row.uid],
                         blocked = row.pkg?.let { it in policy.blocked },
                         tier = row.pkg?.let { Policy.tierOf(policy, it) },
                         held = row.traffic?.uid in heldUids,
@@ -280,32 +313,25 @@ internal fun AppsPage(onBack: () -> Unit) {
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
-        item {
-            Text(
-                "Sistem dan DNS selalu Utama.",
-                Modifier.padding(horizontal = 36.dp, vertical = 8.dp),
-                fontSize = 13.sp,
-                color = c.secondaryLabel,
-            )
-        }
     }
 }
 
 private const val VIEW_PREFS = "tampilan"
 private const val SORT = "urut_aplikasi"
 private const val GROUPED = "kelompok_sistem"
+private const val FOLDED = "grup_dilipat"
 
 /** How the app list is ordered. */
 internal enum class AppSort(val label: String) { NAME("Nama"), LAST("Terakhir terhubung"), DATA("Data") }
 
-/** By name; by the last connection (never seen last); or by bytes moved since the tunnel started. */
-private fun sorted(rows: List<AppLine>, sort: AppSort, seen: Map<Int, Long>): List<AppLine> {
+/** By name; by the last connection (never seen last); or by all the bytes counted ([Usage]). */
+private fun sorted(rows: List<AppLine>, sort: AppSort, seen: Map<Int, Long>, totals: Map<Int, Pair<Long, Long>>): List<AppLine> {
     val byName = compareBy<AppLine> { it.label.lowercase() }
     return when (sort) {
         AppSort.NAME -> rows.sortedWith(byName)
         AppSort.LAST -> rows.sortedWith(compareByDescending<AppLine> { seen[it.uid] ?: 0L }.then(byName))
         AppSort.DATA -> rows.sortedWith(
-            compareByDescending<AppLine> { it.traffic?.let { t -> t.bytesDown + t.bytesUp } ?: 0uL }.then(byName),
+            compareByDescending<AppLine> { totals[it.uid]?.let { t -> t.first + t.second } ?: 0L }.then(byName),
         )
     }
 }
@@ -386,16 +412,20 @@ private fun look(tier: Tier?): TierLook {
  * Blokir cross), name, what it moved. Tapping it opens the four choices.
  */
 @Composable
-private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, rate: Long?, seen: Long?, onChoose: (Tier?) -> Unit) {
+private fun AppRow(
+    row: AppLine, editing: Boolean, total: Pair<Long, Long>?, blocked: Boolean?, tier: Tier?, held: Boolean, rate: Long?,
+    seen: Long?, onChoose: (Tier?) -> Unit,
+) {
     val c = LocalIos.current
     val choosable = tier != null && blocked != null
     val current = if (blocked == true) null else tier
     var menu by remember { mutableStateOf(false) }
+    Column {
     Box {
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (choosable) Modifier.clickable(role = Role.Button, onClickLabel = "Pilih tier") { menu = true } else Modifier)
+                .then(if (choosable && !editing) Modifier.clickable(role = Role.Button, onClickLabel = "Pilih tier") { menu = true } else Modifier)
                 .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -428,9 +458,9 @@ private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, 
                 Text(row.label, fontSize = 17.sp, color = c.label, maxLines = 1)
                 val t = row.traffic
                 val line = when {
-                    t == null -> row.detail
-                    else -> "↓ ${mb(t.bytesDown)} · ↑ ${mb(t.bytesUp)}" +
-                        (if (t.flowsBlocked > 0uL) " · ${t.flowsBlocked} diblokir" else "")
+                    total == null -> row.detail
+                    else -> "↓ ${mb(total.first.toULong())} · ↑ ${mb(total.second.toULong())}" +
+                        (if (t != null && t.flowsBlocked > 0uL) " · ${t.flowsBlocked} diblokir" else "")
                 } + (seen?.let { " · ${ago(it)}" } ?: "")
                 Text(line, fontSize = 13.sp, color = c.secondaryLabel, maxLines = 1)
             }
@@ -461,6 +491,16 @@ private fun AppRow(row: AppLine, blocked: Boolean?, tier: Tier?, held: Boolean, 
                 }
             }
         }
+    }
+    if (choosable && editing) {
+        Segmented(
+            listOf("Utama", "Biasa", "Latar", "Blokir"),
+            selected = if (current == null) 3 else current.ordinal,
+            onSelect = { val choice = if (it == 3) null else Tier.entries[it]; if (choice != current) onChoose(choice) },
+            modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp, bottom = 10.dp),
+            colors = listOf(c.orange, c.label, c.indigo, c.red),
+        )
+    }
     }
 }
 
