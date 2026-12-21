@@ -22,6 +22,7 @@ object Checks {
         val signature get() = "$kind $type $at"
     }
 
+    private val VENDOR = listOf("miui.", "com.miui.", "com.xiaomi.", "com.samsung.", "com.oplus.", "com.vivo.", "com.huawei.")
     private val all = ConcurrentLinkedQueue<Found>()
     val found: List<Found> get() = all.toList()
     fun clear() = all.clear()
@@ -49,8 +50,17 @@ object Checks {
     }
 
     private fun record(kind: String, v: Violation) {
-        val frame = v.stackTrace.firstOrNull { it.className.startsWith("dev.roketnas.") && !it.className.startsWith("dev.roketnas.Checks") }
+        val stack = v.stackTrace
+        val i = stack.indexOfFirst { it.className.startsWith("dev.roketnas.") && !it.className.startsWith("dev.roketnas.Checks") }
+        val frame = stack.getOrNull(i)
         val at = frame?.let { "${it.className.substringBefore('$')}.${it.methodName}" } ?: "?"
+        // Inside a phone maker's additions to the framework (HyperOS: NotificationManager.notify
+        // checks for a file once): not ours to change, logged but not counted.
+        val vendor = stack.take(if (i < 0) stack.size else i).firstOrNull { f -> VENDOR.any { f.className.startsWith(it) } }
+        if (vendor != null) {
+            Log.d("Checks", "$kind ${v.javaClass.simpleName} at $at, in ${vendor.className}: not counted")
+            return
+        }
         all += Found(kind, v.javaClass.simpleName, at)
         Log.d("Checks", "$kind ${v.javaClass.simpleName} at $at")
     }

@@ -67,28 +67,35 @@ class FieldLog(private val ctx: Context, private val onScreen: OnScreen) {
         }
     }
 
-    private val dir = dir(ctx).apply { mkdirs() }
+    private val dir = dir(ctx)
     private val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
     private val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
     private val cm = ctx.getSystemService(ConnectivityManager::class.java)
     private val power = ctx.getSystemService(PowerManager::class.java)
     private val names = HashMap<Int, String>()
 
+    /** Files are touched here when the service's main thread asks (StrictMode: no disk there), in order. */
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "field-log").apply { isDaemon = true } }
+
     init {
-        prune()
+        io.execute { synchronized(this) { safely { dir.mkdirs() }; prune() } }
     }
 
-    @Synchronized
-    fun event(what: String, detail: String = "") = safely {
-        val f = File(dir, EVENTS)
-        val head = !f.exists()
-        f.appendText((if (head) EVENTS_HEADER + "\n" else "") + row(System.currentTimeMillis(), what, csv(detail)) + "\n")
+    /** The tunnel starting or stopping, at the time of the call; written off the caller's thread. */
+    fun event(what: String, detail: String = "") {
+        val at = System.currentTimeMillis()
+        io.execute { synchronized(this) { safely {
+            val f = File(dir, EVENTS)
+            val head = !f.exists()
+            f.appendText((if (head) EVENTS_HEADER + "\n" else "") + row(at, what, csv(detail)) + "\n")
+        } } }
     }
 
     /** Appends the engine's seconds, each with the state of the phone now (a second or so later). */
     @Synchronized
     fun write(seconds: List<Second>) = safely {
         if (seconds.isEmpty()) return@safely
+        dir.mkdirs() // the bridge thread may come before the first job on [io]
         val state = phone()
         val byDay = seconds.groupBy { day.format(Date(it.atMs.toLong())) }
         for ((d, rows) in byDay) {

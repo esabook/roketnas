@@ -27,7 +27,7 @@ import dev.roketnas.vpn.NpTunnel
  * and action buttons, which Android 12+ enforces anyway), so nothing here needs a version check
  * at minSdk 29. The icons are one bitmap per row, drawn again only when the row's apps change.
  */
-internal class Notice(private val ctx: Context) {
+internal class Notice(private val ctx: Context, private val iconsReady: () -> Unit) {
 
     enum class State { ON, PAUSED, CALL }
 
@@ -39,7 +39,10 @@ internal class Notice(private val ctx: Context) {
     private var shownFolded: List<Any>? = null
     private var waitingKey: List<String>? = null
     private var waitingBitmap: Bitmap? = null
-    private val icons = HashMap<String, Bitmap?>()
+    /** Loaded off the main thread (an icon is read from its app's APK): null = has none. */
+    private val icons = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Bitmap>>()
+    private var loading = false
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     init {
         nm.createNotificationChannel(
@@ -88,17 +91,22 @@ internal class Notice(private val ctx: Context) {
             State.PAUSED -> "Lalu lintas berjalan tanpa diatur. Ketuk Lanjutkan untuk menyalakan lagi."
             State.CALL -> "Menyala lagi setelah panggilan selesai."
         }
-        val key = listOf(state, title, text, first, held, showIcons)
+        val needed = if (state == State.ON && showIcons) (first + held).filter { !icons.containsKey(it) } else emptyList()
+        if (needed.isNotEmpty()) load(needed)
+        // Rows waiting for icons are drawn again once they are in.
+        val key = listOf(state, title, text, first, held, showIcons, needed.isEmpty())
         if (!force && key == shown) return null
         shown = key
 
         val folded = held.ifEmpty { first }
-        val foldedKey = listOf(held.isNotEmpty(), folded)
+        val foldedKey = listOf(held.isNotEmpty(), folded, folded.all { icons.containsKey(it) })
         if (foldedKey != shownFolded) { shownFolded = foldedKey; foldedBitmap = stack(folded, grey = held.isNotEmpty(), max = FOLDED_MAX) }
-        if (first != firstKey) { firstKey = first; firstBitmap = stack(first, grey = false) }
+        val firstK = first + first.count { icons.containsKey(it) }.toString()
+        if (firstK != firstKey) { firstKey = firstK; firstBitmap = stack(first, grey = false) }
         // The lower row: the apps held back now; hidden when none is.
         val lower = held
-        if (lower != waitingKey) { waitingKey = lower; waitingBitmap = stack(lower, grey = true) }
+        val lowerK = lower + lower.count { icons.containsKey(it) }.toString()
+        if (lowerK != waitingKey) { waitingKey = lowerK; waitingBitmap = stack(lower, grey = true) }
 
         val small = RemoteViews(ctx.packageName, R.layout.notice_small).apply {
             setTextViewText(R.id.title, title)
@@ -199,17 +207,27 @@ internal class Notice(private val ctx: Context) {
     }
 
     /** The launcher's icon when there is one, as on the home screen; cached per package. */
-    private fun icon(pkg: String): Bitmap? = icons.getOrPut(pkg) {
-        runCatching {
-            val pm = ctx.packageManager
-            val dr = pm.getLaunchIntentForPackage(pkg)?.let { runCatching { pm.getActivityIcon(it) }.getOrNull() }
-                ?: pm.getApplicationIcon(pkg)
-            Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888).also {
-                dr.setBounds(0, 0, ICON_PX, ICON_PX)
-                dr.draw(Canvas(it))
-            }
-        }.getOrNull()
+    private fun icon(pkg: String): Bitmap? = icons[pkg]?.orElse(null)
+
+    /** Reads the icons on a worker (StrictMode: disk reads), then asks for the notification again. */
+    private fun load(pkgs: List<String>) {
+        if (loading) return
+        loading = true
+        LOADER.execute {
+            for (pkg in pkgs) icons.getOrPut(pkg) { java.util.Optional.ofNullable(read(pkg)) }
+            main.post { loading = false; iconsReady() }
+        }
     }
+
+    private fun read(pkg: String): Bitmap? = runCatching {
+        val pm = ctx.packageManager
+        val dr = pm.getLaunchIntentForPackage(pkg)?.let { runCatching { pm.getActivityIcon(it) }.getOrNull() }
+            ?: pm.getApplicationIcon(pkg)
+        Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888).also {
+            dr.setBounds(0, 0, ICON_PX, ICON_PX)
+            dr.draw(Canvas(it))
+        }
+    }.getOrNull()
 
     companion object {
         const val CHANNEL = "status"
@@ -217,5 +235,6 @@ internal class Notice(private val ctx: Context) {
         private const val MAX = 7
         private const val FOLDED_MAX = 4
         private const val ICON_PX = 96
+        private val LOADER = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "notice-icons").apply { isDaemon = true } }
     }
 }

@@ -109,7 +109,7 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   (`QuickTile.kt`, toggle; Android 13+ tombol tambah di Tampilan). HyperOS: ketuk ubin memberi izin FGS 15 dtk
   (`tile onclick`); ubin bulat tanpa subjudul; `cmd statusbar click-tile` hanya jalan saat panel terbuka.
 - Uji UI dan regresi (2026-12-21): `tools/uitest.py` (uji alur UI + StrictMode + kebocoran Activity, macrobenchmark
-  modul `:benchmark`, baseline di `tools/`). Rincian `tools/README.md`. StrictMode hanya di build debug (`Checks.kt`).
+  modul `:benchmark`, baseline di `tools/`: `ui-baseline.json` HP, `ui-baseline-emu.json` emulator). Rincian `tools/README.md`. StrictMode hanya di build debug (`Checks.kt`).
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
@@ -195,6 +195,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   `withInfiniteAnimationFrameMillis` (dijeda oleh test rule).
 - LeakCanary di APK uji (bukan di aplikasi) gagal: resource-nya tidak ada di context aplikasi. Kebocoran Activity
   diperiksa sendiri (`ActivityLeakRule`).
+- Macrobenchmark membunuh proses `dev.roketnas` sebelum tiap uji, VPN ikut mati; watchdog menyalakannya saat aplikasi
+  dibuka, tapi tidak selalu sempat: benchmark mengirim START lewat shell bila kotak layar utama belum ada.
+- StrictMode di HyperOS: `NotificationManager.notify` membaca file sekali (`miui.enterprise`); pelanggaran di dalam kode
+  vendor tidak dihitung `Checks` (tetap di logcat).
 - Lane unggah: byte yang ditulis ke socket berhenti saat buffer kirim penuh, jadi "bulk" per detik bisa 0
   walau unggahan jalan: hitung juga byte ter-ACK (`Lane::carried`). Antrean socket unggah (srtt − minrtt)
   jangan dibuang saat probe ping tidak punya angka.

@@ -141,6 +141,13 @@ try:
                             for stat in ("median", "P50", "P90", "P99"):
                                 if stat in v:
                                     times_now[f"{b['name']} {m} {stat}"] = round(v[stat], 2)
+            shots = glob.glob(os.path.join(d, "**", "missing-*.png"), recursive=True)
+            if shots:
+                keep = os.path.join(ROOT, ".temp", "uitest")
+                os.makedirs(keep, exist_ok=True)
+                for f in shots:
+                    os.replace(f, os.path.join(keep, os.path.basename(f)))
+                print(f"layar saat elemen tidak ada: {keep}")
 finally:
     print("pasang lagi build debug")
     broadcast("STOP")

@@ -287,7 +287,7 @@ class PriorityVpnService : VpnService() {
 
     /** Shows the notification as things are now, and keeps it following the engine. */
     private fun goForeground() {
-        val n = (notice ?: Notice(this).also { notice = it }).build(noticeState(), force = true)!!
+        val n = (notice ?: Notice(this) { if (_active.value) notice?.build(noticeState())?.let { notice?.post(it) } }.also { notice = it }).build(noticeState(), force = true)!!
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {

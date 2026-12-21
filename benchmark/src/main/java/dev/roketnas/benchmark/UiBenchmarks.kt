@@ -12,6 +12,9 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.util.regex.Pattern
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,7 +53,9 @@ class UiBenchmarks {
         openSettings()
         // Compose merges a row's texts ("Prioritas aplikasi, 3, 6") for accessibility.
         find(By.textStartsWith("Prioritas aplikasi")).click()
-        find(By.textStartsWith("Aplikasi (")) // the list loads off the main thread
+        // The list loads off the main thread; its group headers end in a count: "Aplikasi (70)",
+        // or "Utama · Pengguna (3)" when grouped by user/system apps (saved in the app's view prefs).
+        find(By.text(Pattern.compile(".*\\(\\d+\\)")))
 
         device.waitForIdle()
     }) { flingAll() }
@@ -67,7 +72,22 @@ class UiBenchmarks {
 
     /** Waits for it (the VPN may still be starting): a missing one fails, not a silent skip. */
     private fun MacrobenchmarkScope.find(by: BySelector, ms: Long = 15_000): UiObject2 =
-        device.wait(Until.findObject(by), ms) ?: error("not on screen: $by")
+        device.wait(Until.findObject(by), ms) ?: run {
+            // What was on screen instead, next to the results (tools/uitest.py pulls the folder).
+            val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            val name = "missing-${System.currentTimeMillis()}.png"
+            if (dir != null) device.takeScreenshot(File(dir, name).also { it.parentFile?.mkdirs() })
+            error("not on screen: $by (layar: $name)")
+        }
+
+    /**
+     * The benchmark kills the app between tests, and the VPN with it; the watchdog brings it back
+     * when the app opens, but not always in time. START as adb would (shell holds DUMP).
+     */
+    private fun MacrobenchmarkScope.vpnOn() {
+        if (device.wait(Until.hasObject(By.desc(INFO)), 3_000)) return
+        device.executeShellCommand("am broadcast --include-stopped-packages -a $PKG.START -n $PKG/.PolicyReceiver")
+    }
 
     private fun frames(setup: MacrobenchmarkScope.() -> Unit, measure: MacrobenchmarkScope.() -> Unit) =
         rule.measureRepeated(
@@ -76,6 +96,7 @@ class UiBenchmarks {
             setupBlock = {
                 pressHome()
                 startActivityAndWait()
+                vpnOn()
                 setup()
             },
         ) { measure() }

@@ -52,3 +52,5 @@ debug dipasang lagi di akhir.
   20% + 20 ms. Angka emulator (render perangkat lunak, ±100–170 ms/frame) hanya untuk banding relatif di
   emulator yang sama.
 - `--save`: run yang lulus menjadi baseline.
+
+Elemen yang tidak muncul di macrobenchmark: tangkapan layarnya disalin ke `.temp/uitest/`.
