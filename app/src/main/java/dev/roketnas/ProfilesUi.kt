@@ -159,7 +159,7 @@ private fun SaveProfileSheet(policy: PolicyState, onDismiss: () -> Unit) {
 @Composable
 private fun TextRow(
     value: String, onChange: (String) -> Unit, hint: String, single: Boolean, modifier: Modifier = Modifier,
-    padH: androidx.compose.ui.unit.Dp = 16.dp,
+    padH: androidx.compose.ui.unit.Dp = 16.dp, padTop: androidx.compose.ui.unit.Dp = 11.dp,
 ) {
     val c = LocalIos.current
     BasicTextField(
@@ -169,7 +169,7 @@ private fun TextRow(
         textStyle = TextStyle(fontSize = 17.sp, color = c.label),
         cursorBrush = SolidColor(c.blue),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = padH, vertical = 11.dp), Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().heightIn(min = if (padTop < 11.dp) 0.dp else 44.dp).padding(start = padH, end = padH, top = padTop, bottom = 11.dp), Alignment.CenterStart) {
                 if (value.isEmpty()) Text(hint, fontSize = 17.sp, color = c.tertiaryLabel)
                 inner()
             }
@@ -187,9 +187,9 @@ private fun GroupScope.ProfileForm(
     var desc by remember { mutableStateOf(desc0) }
     // The same rows as the new profile sheet: on the card, hairlines between, then the buttons.
     Column(Modifier.fillMaxWidth().padding(start = indent, end = 16.dp, bottom = 14.dp)) {
-        Labeled("Nama") { TextRow(name, { name = it.take(32) }, "Wajib diisi", single = true, padH = 0.dp) }
+        Labeled("Nama") { TextRow(name, { name = it.take(32) }, "Wajib diisi", single = true, padH = 0.dp, padTop = 2.dp) }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
-        Labeled("Keterangan") { TextRow(desc, { desc = it.take(140) }, "Boleh kosong", single = false, padH = 0.dp) }
+        Labeled("Keterangan") { TextRow(desc, { desc = it.take(140) }, "Boleh kosong", single = false, padH = 0.dp, padTop = 2.dp) }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
         Spacer(Modifier.height(12.dp))
         // Batal plain (label on grey, not greyed out), Simpan the filled primary.
@@ -224,12 +224,12 @@ private fun Pill(
     }
 }
 
-/** An iOS form row: a fixed label on the left, the field after it. */
+/** A field with a small caption at its top left. */
 @Composable
 private fun Labeled(label: String, field: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
-        Text(label, Modifier.width(96.dp).padding(top = 11.dp), fontSize = 17.sp, color = LocalIos.current.label)
-        Box(Modifier.weight(1f)) { field() }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Text(label, fontSize = 12.sp, lineHeight = 14.sp, color = LocalIos.current.secondaryLabel)
+        field()
     }
 }
 
