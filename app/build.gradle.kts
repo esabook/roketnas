@@ -24,6 +24,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        // UI tests (app/src/androidTest): pages, sheets, leaks, StrictMode. Run by tools/uitest.py.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The ABIs the Rust engine is built for; JNA's own library comes for these only.
         ndk { abiFilters += rustAbis }
     }
@@ -47,6 +49,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystore != null) signingConfig = signingConfigs.getByName("release")
+        }
+        // As release (R8, not debuggable) but debug-signed and profileable: what the macrobenchmarks
+        // (:benchmark) measure. Installs over the debug build, keeping its data.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
 
@@ -167,4 +176,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     // collectAsStateWithLifecycle: the screen stops taking stats while it is not visible.
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }

@@ -30,3 +30,25 @@ Selama VPN aktif, Roketnas menulis satu baris per detik berlalu lintas ke `files
   byte terbanyak bukan aplikasi di depan (kemacetan buatan HP sendiri). Opsi `--kali`, `--jeda`, `--min-kb`.
 - Baseline = p10 `min_rtt` per hari dan jaringan; server di LAN (mis. `fetch` dari laptop) ikut
   menurunkannya.
+
+## Uji UI dan regresi (`uitest.py`)
+
+`python3 tools/uitest.py [--serial S] [--only ui|bench] [--no-build] [--save]` di HP (layar tidak terkunci)
+atau emulator (`-Pemu` otomatis). Data aplikasi tetap: APK dipasang `install -r` dan dijalankan dengan
+`am instrument`, **jangan** `./gradlew connectedAndroidTest` (meng-uninstall aplikasi sesudahnya: profil,
+prioritas, dan catatan lapangan hilang). VPN dinyalakan selama uji lalu dikembalikan seperti semula; build
+debug dipasang lagi di akhir.
+
+- **Uji UI** (`app/src/androidTest`, `UiFlowTest`): tiap halaman Pengaturan dibuka lalu Kembali, tiap lembar
+  (i) ditutup dengan ✕ dan dengan Kembali. Gagal bila: MainActivity masih dirujuk 5 dtk setelah ditutup
+  (`ActivityLeakRule`, heap dump di `files/ui-checks/*.hprof`), atau StrictMode VM menemukan Closeable,
+  registrasi, atau Activity yang bocor (`Checks.kt`, hanya build debug). Disk/jaringan di main thread dicatat
+  ke `files/ui-checks/strictmode.txt` dan dibandingkan dengan `tools/strictmode-baseline.txt`: tanda tangan
+  baru = gagal.
+- **Macrobenchmark** (modul `:benchmark`, build `benchmark` = rilis R8 yang profileable, bertanda tangan
+  debug): startup dingin, layar utama diam (gauge dan ombak), gulir Pengaturan dan Prioritas aplikasi, buka
+  tutup lembar. `frameDurationCpuMs` = kerja aplikasi per frame, `frameOverrunMs` > 0 = jank. Dibandingkan
+  dengan `tools/ui-baseline.json` (HP) atau `ui-baseline-emu.json` (emulator): frame 25% + 1 ms, startup
+  20% + 20 ms. Angka emulator (render perangkat lunak, ±100–170 ms/frame) hanya untuk banding relatif di
+  emulator yang sama.
+- `--save`: run yang lulus menjadi baseline.

@@ -108,6 +108,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   dinyalakan aplikasi (butuh `MANAGE_NETWORK_POLICY`; adb: `cmd netpolicy set restrict-background`). Ubin Quick Settings
   (`QuickTile.kt`, toggle; Android 13+ tombol tambah di Tampilan). HyperOS: ketuk ubin memberi izin FGS 15 dtk
   (`tile onclick`); ubin bulat tanpa subjudul; `cmd statusbar click-tile` hanya jalan saat panel terbuka.
+- Uji UI dan regresi (2026-12-21): `tools/uitest.py` (uji alur UI + StrictMode + kebocoran Activity, macrobenchmark
+  modul `:benchmark`, baseline di `tools/`). Rincian `tools/README.md`. StrictMode hanya di build debug (`Checks.kt`).
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
@@ -185,6 +187,14 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   emulator. Laju jauh di bawah target dengan antrean 0 = link menganggur: cari pembatas di sisi kita.
 - Linux tidak mem-pace 10 segmen data pertama socket (`SO_MAX_PACING_RATE` baru berlaku sesudahnya): jendela
   awal harus ditahan sendiri (`write_budget`).
+- Jangan `./gradlew connectedAndroidTest` di HP: sesudah uji aplikasi di-uninstall (prefs, profil, catatan
+  lapangan hilang). Pakai `tools/uitest.py` (`install -r` + `am instrument`).
+- HyperOS: dengan VPN mati, Activity uji instrumentasi tertahan di belakang launcher ("Failed to inject touch
+  input"); appop 10021 tidak menolong. Dengan VPN menyala (FGS) lulus. Uji UI dijalankan dengan VPN menyala.
+- Loop animasi Compose `while (true) withFrameMillis` membuat uji Compose tidak pernah idle: pakai
+  `withInfiniteAnimationFrameMillis` (dijeda oleh test rule).
+- LeakCanary di APK uji (bukan di aplikasi) gagal: resource-nya tidak ada di context aplikasi. Kebocoran Activity
+  diperiksa sendiri (`ActivityLeakRule`).
 - Lane unggah: byte yang ditulis ke socket berhenti saat buffer kirim penuh, jadi "bulk" per detik bisa 0
   walau unggahan jalan: hitung juga byte ter-ACK (`Lane::carried`). Antrean socket unggah (srtt − minrtt)
   jangan dibuang saat probe ping tidak punya angka.

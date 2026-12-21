@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Roketnas"
 include(":app")
+// Startup and frame timings of the app's benchmark build (tools/uitest.py).
+include(":benchmark")
