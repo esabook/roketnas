@@ -64,6 +64,12 @@ object Glyphs {
     val question = line("question", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9.5 9.5A2.5 2.5 0 1 1 13 11.8C12.3 12.2 12 12.7 12 13.5", "M12 17V17.1")
     val share = line("share", "M12 3V14", "M8 7L12 3L16 7", "M6 11V20H18V11")
     val check = line("check", "M5 12.5L10 17.5L19 7", width = 2.6f)
+    /** Data up and down: metering. */
+    val data = line("data", "M8 19V5", "M4.5 8.5L8 5L11.5 8.5", "M16 5V19", "M12.5 15.5L16 19L19.5 15.5")
+    /** Android's Data Saver: a ring with a plus. */
+    val saver = line("saver", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 8V16", "M8 12H16")
+    /** A tile of Quick Settings: a rounded square with a switch. */
+    val tile = line("tile", "M4 7A3 3 0 0 1 7 4H17A3 3 0 0 1 20 7V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17Z", "M8 12H16")
     val exclaim = line("exclaim", "M12 5V13.5", "M12 18V18.1", width = 2.6f)
 
     /** A gear: eight teeth around a ring. */

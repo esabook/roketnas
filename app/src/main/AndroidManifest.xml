@@ -65,6 +65,21 @@
                 android:value="On-device traffic prioritization: the local VPN tunnel and its emergency stop" />
         </service>
 
+        <!-- The Quick Settings tile: on and off, the busy ping under it. -->
+        <service
+            android:name=".QuickTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
         <!-- The policy over adb (phone tests, AI tools). DUMP is held by the adb shell and cannot
              be granted to apps, so no other app can change the policy. -->
         <receiver

@@ -100,6 +100,14 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   mengikuti barisnya. `IosAlert` (270 dp ala iOS) menggantikan AlertDialog Material. Profil baru dan Ubah profil satu
   lembar (`ProfileSheet`: Nama/Keterangan bercaption, fokus setelah lembar naik penuh). `IosPage` hanya memberi
   inset atas (dulu halaman turun setinggi keyboard). Diuji di HP (terang dan gelap).
+- M6 gauge (2026-12-21): dial 256 dp dengan latar (tidak ada celah halaman antara pita dan tombol), garis skala panjang
+  di 0/100/300 ms/1/3/10 dtk dan pendek di antaranya, angka di dalam skala; baris "0 / 10s+" dibuang. Diuji di HP (terang).
+- M6 Hemat data (2026-12-21): "Anggap jaringan berkuota" (`AppSettings.forceMetered` → `setMetered(true)`, tunnel dibangun
+  ulang saat diubah; HP Wi-Fi: VPN tanpa `NOT_METERED`); baris Penghemat Data (status dari `restrictBackgroundStatus`,
+  buka `android.settings.DATA_SAVER_SETTINGS`, "Kecualikan Roketnas" bila ikut dibatasi). Penghemat Data tidak bisa
+  dinyalakan aplikasi (butuh `MANAGE_NETWORK_POLICY`; adb: `cmd netpolicy set restrict-background`). Ubin Quick Settings
+  (`QuickTile.kt`, toggle; Android 13+ tombol tambah di Tampilan). HyperOS: ketuk ubin memberi izin FGS 15 dtk
+  (`tile onclick`); ubin bulat tanpa subjudul; `cmd statusbar click-tile` hanya jalan saat panel terbuka.
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.

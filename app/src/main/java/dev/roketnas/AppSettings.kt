@@ -16,6 +16,7 @@ object AppSettings {
     private const val NOTICE_ICONS = "notif_ikon"
     private const val NOTICE_EVERY = "notif_tiap_detik"
     private const val CARD_ACTIVE = "kotak_hanya_aktif"
+    private const val FORCE_METERED = "anggap_berkuota"
 
     /** The choices for [noticeEvery] (seconds). */
     val NOTICE_EVERY_CHOICES = listOf(2, 5, 10, 30)
@@ -35,6 +36,14 @@ object AppSettings {
      * instead of every app in the tier.
      */
     val cardActive: StateFlow<Boolean> = _cardActive
+
+    private val _forceMetered = MutableStateFlow(false)
+    /**
+     * The tunnel tells apps every network is metered, Wi-Fi too (off by default: then it is as
+     * metered as the network under it). Apps and the system then hold back updates, backups
+     * and high-quality video, and Android's Data Saver applies on Wi-Fi as well.
+     */
+    val forceMetered: StateFlow<Boolean> = _forceMetered
 
     private val _pauseOnCall = MutableStateFlow(false)
     /**
@@ -67,6 +76,7 @@ object AppSettings {
         _noticeIcons.value = p.getBoolean(NOTICE_ICONS, true)
         _noticeEvery.value = p.getInt(NOTICE_EVERY, 5).takeIf { it in NOTICE_EVERY_CHOICES } ?: 5
         _cardActive.value = p.getBoolean(CARD_ACTIVE, false)
+        _forceMetered.value = p.getBoolean(FORCE_METERED, false)
         loaded = true
     }
 
@@ -75,6 +85,14 @@ object AppSettings {
         load(ctx)
         _pauseOnCall.value = on
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(PAUSE_ON_CALL, on).apply()
+        if (PriorityVpnService.active.value) PriorityVpnService.settingsChanged(ctx)
+    }
+
+    /** Saved; a running tunnel is set up again with it (its connections reset). */
+    fun setForceMetered(ctx: Context, on: Boolean) {
+        load(ctx)
+        _forceMetered.value = on
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(FORCE_METERED, on).apply()
         if (PriorityVpnService.active.value) PriorityVpnService.settingsChanged(ctx)
     }
 

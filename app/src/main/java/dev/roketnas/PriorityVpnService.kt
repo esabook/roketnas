@@ -96,6 +96,8 @@ class PriorityVpnService : VpnService() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var calls: CallWatcher? = null
     private var notice: Notice? = null
+    /** What the running tunnel tells apps about metering ([AppSettings.forceMetered]). */
+    private var tunnelMetered = false
     private val refresh = object : Runnable {
         override fun run() {
             if (!_active.value) return
@@ -137,6 +139,11 @@ class PriorityVpnService : VpnService() {
             }
             ACTION_SETTINGS -> if (_active.value) {
                 followCalls()
+                // Metering is fixed when the tunnel is set up: set it up again.
+                if (tunnel != null && tunnelMetered != AppSettings.forceMetered.value) {
+                    Log.i(TAG, "metered: ${AppSettings.forceMetered.value}, tunnel set up again")
+                    if (!startTunnel()) exit()
+                }
                 notice?.build(noticeState(), force = true)?.let { notice?.post(it) }
                 main.removeCallbacks(refresh)
                 main.postDelayed(refresh, AppSettings.noticeEvery.value * 1000L)
@@ -147,6 +154,8 @@ class PriorityVpnService : VpnService() {
 
     private fun startTunnel(): Boolean {
         stopTunnel()
+        AppSettings.load(this)
+        val metered = AppSettings.forceMetered.value
         val ipv6 = underlyingHasIpv6()
         val builder = Builder()
             .setSession(getString(R.string.app_name))
@@ -155,7 +164,8 @@ class PriorityVpnService : VpnService() {
             .addAddress("10.111.222.1", 32)
             .addRoute("0.0.0.0", 0)
             .addDisallowedApplication(packageName)
-            .setMetered(false)
+            // false: as metered as the network under it; true: metered whatever it is.
+            .setMetered(metered)
         // IPv6 always comes in, so it cannot bypass the tunnel; without IPv6 under the tunnel the
         // engine drops it and answers AAAA lookups empty, which needs a DNS server over IPv4.
         val dns = underlyingDns().filter { ipv6 || it is Inet4Address }
@@ -182,6 +192,7 @@ class PriorityVpnService : VpnService() {
         }
         Log.i(TAG, "tunnel up, network IPv6: $ipv6")
         _lastError.value = null
+        tunnelMetered = metered
         _running.value = true
         KeepAlive.up(this)
         watchNetwork()

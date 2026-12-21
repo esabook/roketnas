@@ -99,6 +99,12 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val turn = resumeTurn()
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AppSettings.load(ctx); KeepAlive.load(ctx) } }
     val lift by AppSettings.liftOnScreen.collectAsStateWithLifecycle()
+    val metered by AppSettings.forceMetered.collectAsStateWithLifecycle()
+    // Data Saver as it applies to Roketnas: off, on and Roketnas exempt, or on.
+    val saver = remember(turn) {
+        runCatching { ctx.getSystemService(android.net.ConnectivityManager::class.java)?.restrictBackgroundStatus }.getOrNull()
+    }
+    var tileAdded by remember { mutableStateOf(false) }
     val pauseOnCall by AppSettings.pauseOnCall.collectAsStateWithLifecycle()
     val active by PriorityVpnService.active.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val watching by PriorityVpnService.callWatch.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -168,8 +174,38 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
             }
             ToggleRow("Mode ketat", policy.strict, { Policy.setStrict(ctx, it) }, Glyphs.shield, c.red)
         }
+        group(
+            header = "Hemat data",
+            // In the rows' order: Anggap berkuota, Penghemat Data.
+            info = "Anggap jaringan berkuota: semua jaringan, termasuk Wi-Fi, tampil berkuota bagi aplikasi, jadi " +
+                "pembaruan otomatis, backup foto, dan video berkualitas tinggi menunggu atau mengecil. Saat diubah, " +
+                "koneksi tersambung ulang sebentar.\n\nPenghemat Data milik Android menghentikan data latar aplikasi di " +
+                "jaringan berkuota. Roketnas tidak bisa menyalakannya sendiri: ketuk untuk membuka pengaturannya, " +
+                "atau pakai ubin Penghemat data di Quick Settings.",
+        ) {
+            ToggleRow("Anggap jaringan berkuota", metered, { AppSettings.setForceMetered(ctx, it) }, Glyphs.data, c.indigo)
+            val restricted = saver == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+            Row(
+                "Penghemat Data", Glyphs.saver, c.green,
+                value = when (saver) {
+                    null -> null
+                    android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED -> "Mati"
+                    else -> "Aktif"
+                },
+                subtitle = if (restricted) "Roketnas ikut dibatasi" else null, subtitleColor = c.red,
+                chevron = true, onClick = { openDataSaver(ctx) },
+            )
+            if (restricted) ActionRow("Kecualikan Roketnas", { openDataExemption(ctx) })
+        }
         group(header = "Tampilan") {
             Row("Notifikasi", Glyphs.bell, c.red, chevron = true, onClick = { open(Page.NOTICE) })
+            if (Build.VERSION.SDK_INT >= 33) {
+                Row(
+                    "Ubin Quick Settings", Glyphs.tile, c.blue,
+                    value = if (tileAdded) "Ditambahkan" else null, chevron = !tileAdded,
+                    onClick = { QuickTile.requestAdd(ctx) { tileAdded = it } },
+                )
+            }
         }
         group(
             header = "Tetap menyala",
@@ -872,6 +908,19 @@ internal fun askBatteryExemption(ctx: Context) {
 
 internal fun openVpnSettings(ctx: Context) {
     runCatching { ctx.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
+}
+
+/** Android's Data Saver page (public on HyperOS too); else the network settings. */
+internal fun openDataSaver(ctx: Context) {
+    runCatching { ctx.startActivity(Intent("android.settings.DATA_SAVER_SETTINGS")) }.onFailure {
+        runCatching { ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
+    }
+}
+
+/** Roketnas's own data page, with its "unrestricted data" switch for Data Saver. */
+internal fun openDataExemption(ctx: Context) {
+    val direct = Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+    runCatching { ctx.startActivity(direct) }.onFailure { openAppDetails(ctx) }
 }
 
 internal fun openUsageAccess(ctx: Context) {
