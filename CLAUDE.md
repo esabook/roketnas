@@ -144,6 +144,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - QUIC/UDP (2026-12-21): tunnel-core `v0.6.0` (repo sendiri) membatasi unggah UDP lewat `write_budget`; QUIC aplikasi Mengalah
   ditolak (ICMP) agar memakai TCP (`Rules::quic_to_tcp`, pengaturan "Mengalah lewat TCP", adb `QUIC`, STATUS `quic_to_tcp`,
   `udp_dropped_up_kb`). Diuji di emulator dengan `nc`; uji Chrome/YouTube sungguhan di HP belum.
+- Bukti tanpa uji (2026-12-22): `vpn/Story.kt` mencatat kejadian "ada yang ditahan" (selesai 30 dtk tanpa yang ditahan; disimpan
+  bila ≥ 5 MB dan ≥ 20 dtk): aplikasi yang mengalah, MB, aplikasi Utama yang dipakai, median ping saat sibuk; kartu "Yang dilakukan
+  Roketnas" di layar utama (24 jam, prefs `cerita`). Bantuan: "Coba sendiri" (Play Store + WhatsApp/game, nyala vs mati). Speedtest
+  saja tidak menunjukkan apa pun (satu aplikasi, tidak ada yang ditahan). Diuji di emulator 3G (shell Latar).
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.

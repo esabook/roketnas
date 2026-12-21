@@ -7,6 +7,8 @@
     <string name="help_expand">Buka</string>
     <string name="help_how_t">Cara kerja</string>
     <string name="help_how_b">Roketnas menjalankan VPN lokal di HP ini. Lalu lintas semua aplikasi melewatinya dan langsung menuju internet. Roketnas tidak punya server, dan data Anda tidak dikirim ke mana pun. Saat jaringan penuh, aplikasi Mengalah menunggu lebih dulu, lalu aplikasi Biasa, sehingga aplikasi Utama seperti telepon, chat, dan game tetap lancar.</string>
+    <string name="help_try_t">Coba sendiri</string>
+    <string name="help_try_b">Perbedaannya baru terlihat saat 2 jenis lalu lintas bertemu, sehingga uji kecepatan saja tidak menunjukkan apa pun. Coba di data seluler atau Wi-Fi yang lambat.\n\n1. Nyalakan Roketnas.\n2. Buka Play Store lalu perbarui semua aplikasi, atau mulai unduhan besar. Play Store adalah aplikasi Mengalah secara bawaan.\n3. Kembali ke layar utama, lalu telepon lewat WhatsApp atau main game. Ping saat sibuk di layar utama tetap rendah.\n4. Matikan Roketnas lalu ulangi. Setelah 10 sampai 30 detik, suara telepon mulai putus-putus dan game mulai lag.\n\nRoketnas juga menampilkan di layar utama apa yang dilakukannya saat terakhir kali ada aplikasi yang mengalah.</string>
     <string name="help_prio_t">Prioritas aplikasi</string>
     <string name="help_prio_b">Utama (bintang) selalu didahulukan. Biasa (mata) berjalan seperti biasa dan menjadi bawaan semua aplikasi. Mengalah (bulan) menunggu saat jaringan sibuk, cocok untuk unduhan, pembaruan, dan cadangan foto. Blokir (silang) tidak bisa memakai internet. Layanan sistem Android dan DNS selalu Utama.</string>
     <string name="help_open_t">Aplikasi yang sedang dibuka</string>

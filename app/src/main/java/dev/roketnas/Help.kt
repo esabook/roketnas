@@ -24,6 +24,7 @@ private data class Entry(@StringRes val title: Int, @StringRes val body: Int)
 
 private val HOW = listOf(
     Entry(R.string.help_how_t, R.string.help_how_b),
+    Entry(R.string.help_try_t, R.string.help_try_b),
     Entry(R.string.help_prio_t, R.string.help_prio_b),
     Entry(R.string.help_open_t, R.string.help_open_b),
     Entry(R.string.help_ping_t, R.string.help_ping_b),

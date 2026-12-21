@@ -67,6 +67,7 @@ import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.RoketnasTheme
 import dev.roketnas.vpn.BusyPing
 import dev.roketnas.vpn.NpTunnel
+import dev.roketnas.vpn.Story
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
@@ -153,6 +154,7 @@ class MainActivity : ComponentActivity() {
             AppSettings.load(app)
             if (AppSettings.wantOn.value) Watchdog.check(app, "buka", quiet = true)
             KeepAlive.load(app)
+            Story.load(app)
         }
     }
 
@@ -245,6 +247,7 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
             if (running && !paused) {
                 DownLimit()
                 HeldCard()
+                StoryCard()
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -338,6 +341,35 @@ private fun HeldCard() {
 }
 
 private data class HeldLine(val uid: Int, val name: String, val rate: String)
+
+/**
+ * The last time Roketnas held apps back for a while, in one sentence ([Story]): what yielded, how
+ * much it still moved, which First app kept going and the ping meanwhile. Shown for a day.
+ */
+@Composable
+private fun StoryCard() {
+    val ctx = LocalContext.current
+    val c = LocalIos.current
+    val told by Story.last.collectAsStateWithLifecycle()
+    val t = told ?: return
+    val now = remember(t) { System.currentTimeMillis() }
+    if (now - t.at > 86_400_000L) return
+    val text = remember(t) {
+        val yielded = appLabel(ctx, t.yielded).let { if (t.others > 0) ctx.getString(R.string.home_story_more, it, t.others) else it }
+        val size = "%.0f MB".format(locale(ctx), t.bytes / 1_000_000.0)
+        val ping = ms(ctx, t.pingMs)
+        t.first?.let { ctx.getString(R.string.home_story_first, yielded, size, appLabel(ctx, it), ping) }
+            ?: ctx.getString(R.string.home_story, yielded, size, ping)
+    }
+    Spacer(Modifier.height(12.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.cell).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.home_story_title), Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
+            Text(remember(t) { ago(ctx, t.at) }, fontSize = 13.sp, color = c.tertiaryLabel)
+        }
+        Text(text, Modifier.padding(top = 6.dp), fontSize = 15.sp, color = c.label)
+    }
+}
 
 internal fun appLabel(ctx: Context, pkg: String): String = Pkgs.label(ctx, pkg)
 

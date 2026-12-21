@@ -7,6 +7,8 @@
     <string name="help_expand">Open</string>
     <string name="help_how_t">How it works</string>
     <string name="help_how_b">Roketnas runs a local VPN on this phone. All app traffic passes through it and goes straight to the internet. There is no Roketnas server, and your data is not sent anywhere. When the network is full, Yield apps wait first, then Normal apps, so First apps like calls, chat, and games stay smooth.</string>
+    <string name="help_try_t">Try it yourself</string>
+    <string name="help_try_b">You see the difference only when 2 kinds of traffic meet, so a speed test alone shows nothing. Try it on mobile data or slow Wi-Fi.\n\n1. Turn on Roketnas.\n2. Open Play Store and update all apps, or start a big download. Play Store is a Yield app by default.\n3. Go back to Home, then make a WhatsApp call or play a game. Ping when busy on the home screen stays low.\n4. Turn off Roketnas and do it again. After 10 to 30 seconds the call starts to break up and the game lags.\n\nRoketnas also tells you on the home screen what it did the last time an app had to yield.</string>
     <string name="help_prio_t">App priority</string>
     <string name="help_prio_b">First (star) always goes first. Normal (eye) works as usual and is the default for every app. Yield (moon) waits when the network is busy, which suits downloads, updates, and photo backups. Blocked (cross) cannot use the internet. Android system services and DNS are always First.</string>
     <string name="help_open_t">The app you have open</string>

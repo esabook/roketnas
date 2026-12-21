@@ -47,4 +47,8 @@
     <string name="ui_more_info_about">More info about %1$s</string>
     <string name="ui_expand">Expand</string>
     <string name="ui_collapse">Collapse</string>
+    <string name="home_story_title">What Roketnas did</string>
+    <string name="home_story">%1$s used %2$s in the background. Ping stayed at %3$s.</string>
+    <string name="home_story_first">%1$s used %2$s in the background. %3$s still went first, with a ping of %4$s.</string>
+    <string name="home_story_more">%1$s and %2$d more</string>
 </resources>

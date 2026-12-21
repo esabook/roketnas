@@ -197,6 +197,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         try { bridge.join(1000) } catch (_: InterruptedException) { }
         // After the bridge's last turn, which would hand this tunnel back to it.
         BusyPing.stopped(this)
+        Story.stopped(vpn)
         synchronized(lock) {
             if (closed) return
             engine.stop()
@@ -246,6 +247,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             if (d == 0uL && u == 0uL) null else a.uid to (d.toLong() to u.toLong())
         }.toMap()
         Usage.add(vpn, moved, now)
+        Story.follow(vpn, apps, moved, _stats.value.busyPingMs.toLong(), now)
         lastDown = apps.associate { it.uid to it.bytesDown }
         lastUp = apps.associate { it.uid to it.bytesUp }
         val dt = now - lastAt
