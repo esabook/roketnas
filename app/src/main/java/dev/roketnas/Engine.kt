@@ -16,11 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +35,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,6 +60,12 @@ private fun share(ms: Int): Float {
     // 0–100 ms on the first quarter, then 100 ms → 10 s on a log scale over the rest.
     return if (v <= 100f) v / 100f * 0.25f else 0.25f + 0.75f * (ln(v / 100f) / ln(100f))
 }
+
+/** The scale's numbered marks (ms) and their labels. */
+private val MAJOR = listOf(0 to "0", 100 to "100", 300 to "300", 1000 to "1s", 3000 to "3s", 10_000 to "10s")
+
+/** The short marks between them. */
+private val MINOR = listOf(25, 50, 75, 150, 200, 500, 700, 1500, 2000, 5000, 7000)
 
 /** Where the colours change: up to 300 ms good, up to 1 s sluggish, past it bad. */
 private val BANDS = listOf(share(300) to Color(0xFF34C759), share(1000) to Color(0xFFFFCC00), 1f to Color(0xFFFF3B30))
@@ -95,15 +105,29 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
     )
     val glow by animateColorAsState(if (on && !paused) Color(0xFF0A84FF) else Color.Transparent, label = "glow")
 
-    // The dial hugs the button: its band starts a tick's length past the rim.
-    Box(Modifier.size(236.dp), contentAlignment = Alignment.Center) {
+    // The dial round the button: a face under the band, the scale's marks and numbers on it.
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val measurer = rememberTextMeasurer()
+    val labels = remember(measurer, c.secondaryLabel) {
+        val style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
+        MAJOR.map { (ms, text) -> share(ms) to measurer.measure(text, style) }
+    }
+    Box(Modifier.size(256.dp), contentAlignment = Alignment.Center) {
         val track = c.secondaryLabel.copy(alpha = 0.5f)
-        val faint = if (androidx.compose.foundation.isSystemInDarkTheme()) 0.3f else 0.22f
+        val faint = if (dark) 0.3f else 0.22f
         Canvas(Modifier.fillMaxSize()) {
             val w = 14.dp.toPx()
             val inset = w / 2 + 1.dp.toPx()
             val arc = Size(size.width - inset * 2, size.height - inset * 2)
             val tl = Offset(inset, inset)
+            // The face: no gap of page between the band and the button.
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(c.cell, if (dark) Color(0xFF111113) else Color(0xFFE9E9EE)),
+                    center, size.width / 2,
+                ),
+            )
+            drawCircle(c.separator, size.width / 2 - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
             // The bands, each its colour (faint past the ping), a hair apart as a dial's segments.
             val gap = 1.2f
             var from = 0f
@@ -115,7 +139,9 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
                 if (end > a0) drawArc(col, a0, minOf(end, a1) - a0, false, tl, arc, style = Stroke(w))
                 from = to
             }
-            ticks(track, inset + w / 2 + 3.dp.toPx())
+            val scale = inset + w / 2 + 3.dp.toPx()
+            ticks(track, scale)
+            numbers(labels, size.width / 2 - scale - 17.dp.toPx())
             // The quiet ping: a notch across the band.
             idle?.let { mark(share(it), inset, w, c.label) }
             // The needle: from under the button's rim to the band, as a car's.
@@ -152,15 +178,8 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
                 }
             }
         }
-        // The scale's ends under the band's ends, and the caller's content in the opening.
-        Row(
-            Modifier.align(Alignment.BottomCenter).width(176.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("0", fontSize = 11.sp, color = c.secondaryLabel)
-            Text("10s+", fontSize = 11.sp, color = c.secondaryLabel)
-        }
-        Box(Modifier.align(Alignment.BottomCenter)) { opening() }
+        // The caller's content in the opening.
+        Box(Modifier.align(Alignment.BottomCenter).offset(y = (-6).dp)) { opening() }
     }
     // The two numbers under the dial.
     Spacer(Modifier.height(14.dp))
@@ -181,13 +200,24 @@ private fun Reading(label: String, value: String, color: Color) {
     }
 }
 
-/** Short ticks inside the dial at 0, 100 ms, 300 ms, 1 s, 3 s and 10 s. */
+/** The scale inside the band: long marks at [MAJOR], short ones at [MINOR]. */
 private fun DrawScope.ticks(color: Color, inset: Float) {
     val r = size.width / 2 - inset
-    for (ms in listOf(0, 100, 300, 1000, 3000, 10_000)) {
+    fun mark(ms: Int, len: Float, width: Float, col: Color) {
         val a = Math.toRadians((START + share(ms) * SWEEP).toDouble())
         val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
-        drawLine(color, center + dir * r, center + dir * (r - 6.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+        drawLine(col, center + dir * r, center + dir * (r - len), width, StrokeCap.Round)
+    }
+    MINOR.forEach { mark(it, 4.dp.toPx(), 1.dp.toPx(), color.copy(alpha = color.alpha * 0.6f)) }
+    MAJOR.forEach { mark(it.first, 8.dp.toPx(), 2.dp.toPx(), color) }
+}
+
+/** The numbers upright, centred at radius [r] by their marks. */
+private fun DrawScope.numbers(labels: List<Pair<Float, TextLayoutResult>>, r: Float) {
+    for ((f, t) in labels) {
+        val a = Math.toRadians((START + f * SWEEP).toDouble())
+        val at = center + Offset(cos(a).toFloat(), sin(a).toFloat()) * r
+        drawText(t, topLeft = at - Offset(t.size.width / 2f, t.size.height / 2f))
     }
 }
 
