@@ -106,7 +106,9 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val exempt = remember(turn) { Watchdog.batteryExempt(ctx) }
     val guide = remember { BatteryGuide.forThisPhone() }
     val stepsDone = remember(turn, keep.ticked) { guide.steps.indices.count { KeepAlive.done(ctx, guide, it) == true } }
-    val logs = remember(turn) { FieldLog.files(ctx).filter { it.name[0].isDigit() }.let { f -> f.size to f.sumOf { it.length() } } }
+    var cleared by remember { mutableStateOf(0) }
+    var askClear by remember { mutableStateOf(false) }
+    val logs = remember(turn, cleared) { FieldLog.files(ctx).filter { it.name[0].isDigit() }.let { f -> f.size to f.sumOf { it.length() } } }
     var phoneDenied by remember { mutableStateOf(false) }
     val askPhone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         phoneDenied = !granted
@@ -121,13 +123,13 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 "yang gagal saat Roketnas aktif.",
         ) {
             ToggleRow(
-                "Dahulukan aplikasi yang dibuka", lift, { AppSettings.setLiftOnScreen(ctx, it) },
+                "Prioritaskan app terbuka", lift, { AppSettings.setLiftOnScreen(ctx, it) },
                 Glyphs.arrowUp, c.blue,
                 subtitle = if (lift && !access) "Butuh izin Akses Penggunaan" else null, subtitleColor = c.red,
             )
             if (lift && !access) ActionRow("Beri izin Akses Penggunaan", { openUsageAccess(ctx) })
             ToggleRow(
-                "Jeda saat panggilan telepon", pauseOnCall,
+                "Jeda saat telepon", pauseOnCall,
                 { want ->
                     val needAsk = want && Build.VERSION.SDK_INT >= 31 &&
                         ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED
@@ -147,10 +149,18 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
             footer = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.",
         ) {
             Row(
-                "Prioritas aplikasi", Glyphs.star, c.orange,
-                value = "${policy.utama.size} Utama · ${policy.latar.size} Latar", chevron = true,
+                "Prioritas aplikasi", Glyphs.star, c.orange, chevron = true,
                 onClick = { open(Page.APPS) },
-            )
+            ) {
+                // How many are Utama and Latar, as the badges with a count.
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    TierDot(look(Tier.UTAMA), 18.dp)
+                    Text(" ${policy.utama.size}", fontSize = 17.sp, color = c.secondaryLabel)
+                    Spacer(Modifier.width(10.dp))
+                    TierDot(look(Tier.LATAR), 18.dp)
+                    Text(" ${policy.latar.size}", fontSize = 17.sp, color = c.secondaryLabel)
+                }
+            }
             ToggleRow("Mode ketat", policy.strict, { Policy.setStrict(ctx, it) }, Glyphs.shield, c.red)
         }
         group(
@@ -159,7 +169,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 "15 menit dan menyala lagi bila dimatikan, asalkan diizinkan.",
         ) {
             Row(
-                "Panduan ${guide.brand.substringBefore(" (")}", Glyphs.battery, c.green,
+                "Panduan aktif", Glyphs.battery, c.green,
                 value = "$stepsDone dari ${guide.steps.size}", chevron = true,
                 onClick = { open(Page.KEEP_ALIVE) },
             )
@@ -175,17 +185,119 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         ) {
             Row(
                 "Catatan", Glyphs.doc, c.orange,
-                value = if (logs.first == 0) "Belum ada" else "${logs.first} hari · ${logs.second shr 10} KB",
-            )
-            if (logs.first > 0) {
-                ActionRow("Bagikan catatan", { FieldLog.shareIntent(ctx)?.let(ctx::startActivity) }, Glyphs.share)
+                subtitle = if (logs.first == 0) "Belum ada" else "${logs.first} hari · ${logs.second shr 10} KB",
+            ) {
+                if (logs.first > 0) {
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(JOINED_GAP)) {
+                        SmallIconButton(Glyphs.share, "Bagikan catatan", c.blue, joinedShape(0, 2)) {
+                            FieldLog.shareIntent(ctx)?.let(ctx::startActivity)
+                        }
+                        SmallIconButton(Glyphs.trash, "Hapus catatan", c.red, joinedShape(1, 2)) { askClear = true }
+                    }
+                }
             }
             if (!access) ActionRow("Beri izin Akses Penggunaan", { openUsageAccess(ctx) })
         }
         group {
             Row("Rincian jaringan", Glyphs.chart, c.teal, chevron = true, onClick = { open(Page.DETAILS) })
             Row("Bantuan dan batasan", Glyphs.question, c.blue, chevron = true, onClick = { open(Page.HELP) })
-            Row("Versi", value = remember { versionName(ctx) })
+            Row("Tentang Roketnas", Glyphs.info, c.gray, chevron = true, onClick = { open(Page.ABOUT) })
+        }
+        item {
+            Text(
+                "Roketnas ${remember { versionName(ctx) }}",
+                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 32.dp),
+                fontSize = 13.sp,
+                color = c.tertiaryLabel,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+    if (askClear) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askClear = false },
+            title = { Text("Hapus semua catatan?") },
+            text = { Text("Catatan uji lapangan di HP ini akan dihapus dan tidak bisa dikembalikan. Bagikan dulu bila masih diperlukan.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({ FieldLog.clear(ctx); cleared++; askClear = false }) {
+                    Text("Hapus", color = c.red, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ askClear = false }) { Text("Batal", color = c.blue) } },
+            containerColor = c.cell,
+        )
+    }
+}
+
+/** A small round-ish icon button inside a row (30 dp, tinted pale). */
+@Composable
+private fun SmallIconButton(
+    glyph: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color,
+    shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(width = 40.dp, height = 34.dp)
+            .clip(shape)
+            .background(tint.copy(alpha = 0.12f))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(glyph, label, Modifier.size(18.dp), tint = tint)
+    }
+}
+
+/** The app, its version, what it does and what it is built on (as clumsy-droid's About). */
+@Composable
+internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
+    val ctx = LocalContext()
+    val c = LocalIos.current
+    val version = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
+            ?.let { "Versi ${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } ?: ""
+    }
+    IosPage("Tentang", back = "Pengaturan", onBack = onBack) {
+        item {
+            Column(
+                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF16233A)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_fg), null, Modifier.size(120.dp))
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Roketnas", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.label)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Mendahulukan chat, telepon, dan game di jaringan lambat, tanpa root dan tanpa server.",
+                    Modifier.padding(horizontal = 40.dp),
+                    fontSize = 15.sp,
+                    color = c.secondaryLabel,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(version, fontSize = 13.sp, color = c.tertiaryLabel)
+            }
+        }
+        group(header = "Bantuan") {
+            Row("Bantuan dan batasan", Glyphs.question, c.blue, subtitle = "Cara kerja, arti angka, yang belum bisa", chevron = true, onClick = { open(Page.HELP) })
+        }
+        group(header = "Tentang") {
+            Row("Privasi", Glyphs.shield, c.green, subtitle = "Tidak ada server Roketnas. Lalu lintas dan catatan tetap di HP ini.")
+            Row("Lisensi", Glyphs.doc, c.gray, subtitle = "GPL-3.0-only")
+            Row("Mesin jaringan", Glyphs.chart, c.teal, subtitle = "tunnel-core dari clumsy-droid (GPL-3.0)")
+        }
+        item {
+            Text(
+                "Dibuat untuk jaringan pedalaman yang lambat.",
+                Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 32.dp),
+                fontSize = 13.sp,
+                color = c.tertiaryLabel,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
 }

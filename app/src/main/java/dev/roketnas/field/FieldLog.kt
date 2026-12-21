@@ -45,6 +45,11 @@ class FieldLog(private val ctx: Context, private val onScreen: OnScreen) {
         fun files(ctx: Context): List<File> =
             dir(ctx).listFiles { f -> f.name.endsWith(".csv") }?.sortedBy { it.name }.orEmpty()
 
+        /** Deletes every log file (the day's file starts again at the next second). */
+        fun clear(ctx: Context) {
+            files(ctx).forEach { it.delete() }
+        }
+
         /** Every log file, to send through any app (WhatsApp, e-mail, Drive); null if none. */
         fun shareIntent(ctx: Context): Intent? {
             val files = files(ctx).filter { it.length() > 0 }

@@ -72,7 +72,7 @@ import uniffi.np_core.LinkState
 import uniffi.np_core.Snapshot
 
 /** The pages: the home screen, settings, and the pages settings push. */
-internal enum class Page { HOME, SETTINGS, APPS, KEEP_ALIVE, DETAILS, HELP }
+internal enum class Page { HOME, SETTINGS, APPS, KEEP_ALIVE, DETAILS, HELP, ABOUT }
 
 class MainActivity : ComponentActivity() {
 
@@ -95,9 +95,16 @@ class MainActivity : ComponentActivity() {
             RoketnasTheme {
                 // The way back: each page remembers the one under it.
                 var stack by rememberSaveable { mutableStateOf(listOf(Page.HOME.name)) }
+                // Each page on the stack keeps its own saved state (scroll, folds) while a page
+                // above it is open; without this, Pengaturan started at the top again on return.
+                val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 val open: (Page) -> Unit = { stack = stack + it.name }
-                val back: () -> Unit = { stack = stack.dropLast(1) }
+                val back: () -> Unit = {
+                    saved.removeState("${stack.size - 1}:${stack.last()}") // the page left behind starts fresh next time
+                    stack = stack.dropLast(1)
+                }
                 Box(Modifier.fillMaxSize().background(LocalIos.current.groupedBackground)) {
+                    saved.SaveableStateProvider("${stack.size - 1}:${stack.last()}") {
                     when (Page.valueOf(stack.last())) {
                         Page.HOME -> Home(onStart = ::startVpn, onStop = { PriorityVpnService.stop(this@MainActivity) }, open = open)
                         Page.SETTINGS -> SettingsPage(onBack = back, open = open)
@@ -105,6 +112,8 @@ class MainActivity : ComponentActivity() {
                         Page.KEEP_ALIVE -> KeepAlivePage(onBack = back)
                         Page.DETAILS -> DetailsPage(onBack = back)
                         Page.HELP -> HelpScreen(onBack = back)
+                        Page.ABOUT -> AboutPage(onBack = back, open = open)
+                    }
                     }
                 }
             }

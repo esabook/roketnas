@@ -49,6 +49,7 @@ object Glyphs {
     val star = line("star", "M12 3.8L14.5 9L20.2 9.7L16 13.6L17.1 19.3L12 16.5L6.9 19.3L8 13.6L3.8 9.7L9.5 9Z", width = 2.4f)
     val moon = line("moon", "M19.5 14.5A8 8 0 1 1 9.5 4.5A6.3 6.3 0 0 0 19.5 14.5Z", width = 2.4f)
     val cross = line("cross", "M6.5 6.5L17.5 17.5", "M17.5 6.5L6.5 17.5", width = 2.8f)
+    val trash = line("trash", "M4 7H20", "M9.5 7V4.5H14.5V7", "M6 7L7 20H17L18 7", "M10 11V16", "M14 11V16")
     val pencil = line("pencil", "M4.5 19.5L5.3 15.6L15.8 5.1A1.8 1.8 0 0 1 18.4 5.1L18.9 5.6A1.8 1.8 0 0 1 18.9 8.2L8.4 18.7Z", "M13.8 7.1L16.9 10.2")
     val question = line("question", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9.5 9.5A2.5 2.5 0 1 1 13 11.8C12.3 12.2 12 12.7 12 13.5", "M12 17V17.1")
     val share = line("share", "M12 3V14", "M8 7L12 3L16 7", "M6 11V20H18V11")
