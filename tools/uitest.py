@@ -93,11 +93,19 @@ if not args.no_build:
 # leaves it stopped but still wanted.
 status = broadcast("STATUS")
 was_on = '"running":true' in status or '"want_on":true' in status
-# On: the user's VPN consent (given once in the app) is kept by the system; an emulator gets it here.
-sh("appops set dev.roketnas ACTIVATE_VPN allow", check=False)
-if not was_on:
-    broadcast("START")  # want_on: each test's app start brings the VPN back (the watchdog)
+# Off while APKs go in: a notification updated while its package is replaced crashes the app
+# ("Bad notification ... Couldn't inflate contentViews"). On again before each run.
+broadcast("STOP")
 failed = []
+
+
+def vpn_on():
+    """On, as used: the user's consent is kept by the system (an emulator gets it here); want_on
+    makes each test's app start bring it back (the watchdog)."""
+    time.sleep(3)  # the install settles (HyperOS resets the autostart appop a few seconds after)
+    sh("appops set dev.roketnas ACTIVATE_VPN allow", check=False)
+    broadcast("START")
+
 strict_now, times_now = None, None
 
 try:
@@ -105,6 +113,7 @@ try:
         install("debug")
         install("uitest")
         sh(f"run-as {PKG} rm -rf files/ui-checks", check=False)
+        vpn_on()
         print("uji UI ...")
         ok, _ = instrument(f"{PKG}.test", f"{PKG}.UiFlowTest")
         if not ok:
@@ -112,8 +121,10 @@ try:
         strict_now = sorted(set(l for l in sh(f"run-as {PKG} cat files/ui-checks/strictmode.txt", check=False).splitlines() if l.strip()))
 
     if args.only != "ui":
+        broadcast("STOP")
         install("bench_app")
         install("bench")
+        vpn_on()
         sh(f"rm -rf {BENCH_OUT}", check=False)
         print("macrobenchmark ... (beberapa menit; jangan sentuh HP)")
         emu = "-e androidx.benchmark.suppressErrors EMULATOR " if EMU else ""
@@ -132,6 +143,7 @@ try:
                                     times_now[f"{b['name']} {m} {stat}"] = round(v[stat], 2)
 finally:
     print("pasang lagi build debug")
+    broadcast("STOP")
     install("debug")
     for p in (f"{PKG}.test", f"{PKG}.benchmark"):
         adb("uninstall", p, check=False)

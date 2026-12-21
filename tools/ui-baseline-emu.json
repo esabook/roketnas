@@ -1,0 +1,19 @@
+{
+ "appsScroll frameCount median": 83.0,
+ "appsScroll frameDurationCpuMs P50": 106.23,
+ "appsScroll frameDurationCpuMs P90": 119.12,
+ "appsScroll frameDurationCpuMs P99": 133.5,
+ "homeIdle frameCount median": 34.0,
+ "homeIdle frameDurationCpuMs P50": 175.6,
+ "homeIdle frameDurationCpuMs P90": 186.54,
+ "homeIdle frameDurationCpuMs P99": 209.69,
+ "settingsScroll frameCount median": 77.0,
+ "settingsScroll frameDurationCpuMs P50": 105.22,
+ "settingsScroll frameDurationCpuMs P90": 113.82,
+ "settingsScroll frameDurationCpuMs P99": 119.78,
+ "sheetOpenClose frameCount median": 106.0,
+ "sheetOpenClose frameDurationCpuMs P50": 178.73,
+ "sheetOpenClose frameDurationCpuMs P90": 304.83,
+ "sheetOpenClose frameDurationCpuMs P99": 404.67,
+ "startup timeToInitialDisplayMs median": 777.75
+}
