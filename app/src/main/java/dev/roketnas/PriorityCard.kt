@@ -104,7 +104,7 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(c.cell)
-            .clickable(role = Role.Button, onClickLabel = "Buka tier aplikasi", onClick = openApps),
+            .clickable(role = Role.Button, onClickLabel = "Buka prioritas aplikasi", onClick = openApps),
     ) {
         Column {
             Half(top.size, "didahulukan", top, grey = false, raised = up, ring = c.cell)
@@ -289,39 +289,39 @@ private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit
         LazyColumn(Modifier.fillMaxWidth()) {
             group {
                 Row(
-                    "Atas: didahulukan ($top)",
-                    Glyphs.arrowUp,
-                    c.green,
-                    subtitle = "Aplikasi Utama: chat, telepon, game. Paketnya jalan duluan saat jaringan padat. " +
-                        "Aplikasi yang sedang dibuka di layar ikut naik (tanda panah biru).",
+                    "Atas: Utama ($top)",
+                    Glyphs.star,
+                    c.orange,
+                    subtitle = "Chat, telepon, dan game. Selalu didahulukan saat jaringan sibuk. Aplikasi yang " +
+                        "sedang Anda buka ikut naik ke sini (tanda panah biru).",
                 )
                 Row(
-                    "Bawah: di Latar ($bottom)",
-                    Glyphs.layers,
-                    c.gray,
-                    subtitle = "Unduhan, pembaruan, cadangan. Menunggu giliran saat jaringan padat, lalu jalan " +
-                        "lagi saat sepi. Aplikasi lain (Biasa) tidak ditampilkan.",
+                    "Bawah: Latar ($bottom)",
+                    Glyphs.moon,
+                    c.indigo,
+                    subtitle = "Unduhan, pembaruan, dan cadangan. Mengalah saat jaringan sibuk, lalu jalan lagi " +
+                        "saat sepi. Aplikasi Biasa tidak ditampilkan.",
                 )
                 Row(
                     "Garis ombak: jaringan sekarang",
                     Glyphs.chart,
                     c.blue,
-                    subtitle = "Tenang: sepi. Berombak biru: lancar. Ombak oranye tinggi: padat, aplikasi Latar dan " +
-                        "Biasa sedang ditahan. Sekarang: " + when (link) {
+                    subtitle = "Datar: sepi. Ombak biru: lancar. Ombak oranye tinggi: sibuk, aplikasi Latar dan " +
+                        "Biasa sedang mengalah. Sekarang: " + when (link) {
                             LinkState.IDLE -> "sepi."
                             LinkState.ACTIVE -> "lancar."
-                            LinkState.CONGESTED -> "padat."
+                            LinkState.CONGESTED -> "sibuk."
                         },
                 )
                 Row(
                     "Angka di kiri",
                     Glyphs.doc,
                     c.indigo,
-                    subtitle = "Jumlah aplikasi di tiap kelompok. Ikon yang tidak muat diringkas menjadi \"+N\". " +
+                    subtitle = "Jumlah aplikasi di tiap kelompok. Ikon yang tidak muat diringkas jadi \"+N\". " +
                         "\"•••\" berarti kelompok itu masih kosong.",
                 )
             }
-            group { ActionRow("Atur aplikasi", onApps) }
+            group { ActionRow("Atur prioritas aplikasi", onApps) }
             item { Spacer(Modifier.height(32.dp)) }
         }
     }

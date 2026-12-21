@@ -59,7 +59,6 @@ import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.IosPage
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.Row
-import dev.roketnas.ui.Segmented
 import dev.roketnas.ui.ToggleRow
 import dev.roketnas.ui.group
 import dev.roketnas.ui.groupItems
@@ -111,8 +110,8 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     IosPage("Pengaturan", back = "Roketnas", onBack = onBack) {
         group(
             header = "Prioritas Komunikasi",
-            footer = "Aplikasi yang sedang dibuka naik satu tier: Latar jadi Biasa, Biasa jadi Utama, jadi video " +
-                "yang ditonton tidak ikut ditahan. Jeda saat panggilan: untuk panggilan lewat Wi-Fi (VoWiFi) " +
+            footer = "Aplikasi yang sedang Anda buka naik satu tingkat (Latar ke Biasa, Biasa ke Utama), jadi " +
+                "video yang ditonton tidak tersendat. Jeda saat panggilan membantu panggilan Wi-Fi (VoWiFi) " +
                 "yang gagal saat Roketnas aktif.",
         ) {
             ToggleRow(
@@ -142,7 +141,7 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
             footer = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.",
         ) {
             Row(
-                "Tier aplikasi", Glyphs.layers, c.indigo,
+                "Prioritas aplikasi", Glyphs.star, c.orange,
                 value = "${policy.utama.size} Utama · ${policy.latar.size} Latar", chevron = true,
                 onClick = { open(Page.APPS) },
             )
@@ -217,14 +216,14 @@ internal fun AppsPage(onBack: () -> Unit) {
     val byKey = remember(apps, traffic) { apps?.let { list -> rows(ctx, list, traffic).associateBy { it.key } } }
 
     IosPage(
-        "Tier aplikasi",
+        "Prioritas aplikasi",
         back = "Kembali",
         onBack = onBack,
         action = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlassButton(
                     Glyphs.pencil,
-                    if (editing) "Selesai mengedit tier" else "Edit tier",
+                    if (editing) "Selesai mengubah" else "Ubah semua",
                     { editing = !editing },
                     tint = if (editing) Color.White else c.label,
                     fill = if (editing) c.blue else c.glass,
@@ -240,17 +239,35 @@ internal fun AppsPage(onBack: () -> Unit) {
         },
     ) {
         group(
-            footer = "Utama: tidak pernah ditahan (telepon, chat, game). Biasa: bawaan. Latar: hanya memakai sisa " +
-                "kapasitas (unduhan, pembaruan, cadangan). Saat jaringan penuh, Latar ditahan lebih dulu. Sistem dan " +
-                "DNS selalu Utama. Ketuk aplikasi untuk mengganti tiernya, atau ✎ untuk mengedit semuanya." +
-                (if (Usage.since > 0) "\n\nData dihitung sejak ${java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.forLanguageTag("id")).format(java.util.Date(Usage.since))}." else "") +
+            header = "Arti tanda di ikon",
+            footer = "Saat jaringan sibuk, Latar mengalah lebih dulu, lalu Biasa. Ketuk aplikasi untuk mengubah " +
+                "prioritasnya. Sistem Android dan DNS selalu Utama.",
+            icons = false,
+        ) {
+            Block {
+                for (t in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
+                    val l = look(t)
+                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                        TierDot(l, 26.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(l.name, fontSize = 17.sp, color = c.label)
+                            Text(l.meaning, fontSize = 13.sp, color = c.secondaryLabel)
+                        }
+                    }
+                }
+            }
+        }
+        group(
+            footer = "Chat, telepon, dan game jadi Utama; toko aplikasi dan unduhan jadi Latar. Pilihan yang " +
+                "sudah Anda buat tidak diubah." +
                 (done?.let {
-                    if (it == 0) "\n\nTidak ada yang diubah: aplikasi yang dikenal sudah diatur atau tidak terpasang."
-                    else "\n\n$it aplikasi diatur. Pilihan Anda sendiri tidak diubah."
+                    if (it == 0) "\n\nSemua aplikasi sudah sesuai saran."
+                    else "\n\n$it aplikasi diubah."
                 } ?: ""),
             icons = false,
         ) {
-            ActionRow("Terapkan saran tier", { done = Policy.applySuggestions(ctx) })
+            ActionRow("Pakai saran Roketnas", { done = Policy.applySuggestions(ctx) })
         }
         val keys = order
         val lines = byKey
@@ -274,7 +291,7 @@ internal fun AppsPage(onBack: () -> Unit) {
             }
             if (utama.isEmpty()) {
                 group(header = "Utama", icons = false) {
-                    Row("Belum ada. Pilih Utama pada aplikasi di bawah.", subtitle = "Telepon, chat, dan game cocok di sini.")
+                    Row("Belum ada aplikasi Utama", subtitle = "Ketuk aplikasi di bawah, lalu pilih Utama. Cocok untuk chat, telepon, dan game.")
                 }
             }
             for ((header, rows) in slots) {
@@ -312,6 +329,17 @@ internal fun AppsPage(onBack: () -> Unit) {
                 }
             }
         }
+        if (Usage.since > 0) {
+            item {
+                Text(
+                    "Pemakaian data dihitung sejak " +
+                        java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.forLanguageTag("id")).format(java.util.Date(Usage.since)) + ".",
+                    Modifier.padding(horizontal = 36.dp, vertical = 12.dp),
+                    fontSize = 13.sp,
+                    color = c.secondaryLabel,
+                )
+            }
+        }
         item { Spacer(Modifier.height(8.dp)) }
     }
 }
@@ -322,7 +350,7 @@ private const val GROUPED = "kelompok_sistem"
 private const val FOLDED = "grup_dilipat"
 
 /** How the app list is ordered. */
-internal enum class AppSort(val label: String) { NAME("Nama"), LAST("Terakhir terhubung"), DATA("Data") }
+internal enum class AppSort(val label: String) { NAME("Nama"), LAST("Terakhir dipakai"), DATA("Pemakaian data") }
 
 /** By name; by the last connection (never seen last); or by all the bytes counted ([Usage]). */
 private fun sorted(rows: List<AppLine>, sort: AppSort, seen: Map<Int, Long>, totals: Map<Int, Pair<Long, Long>>): List<AppLine> {
@@ -345,7 +373,7 @@ private fun SortMenu(sort: AppSort, grouped: Boolean, onSort: (AppSort) -> Unit,
         GlassButton(Glyphs.sort, "Urutkan", { open = true })
         DropdownMenu(open, onDismissRequest = { open = false }, containerColor = c.cell) {
             Text(
-                "Urutkan menurut",
+                "Urutkan",
                 Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 fontSize = 13.sp,
                 color = c.secondaryLabel,
@@ -359,7 +387,7 @@ private fun SortMenu(sort: AppSort, grouped: Boolean, onSort: (AppSort) -> Unit,
             }
             HorizontalDivider(color = c.separator)
             DropdownMenuItem(
-                text = { Text("Kelompokkan pengguna / sistem", fontSize = 17.sp, color = c.label) },
+                text = { Text("Pisahkan aplikasi sistem", fontSize = 17.sp, color = c.label) },
                 onClick = { onGrouped(!grouped); open = false },
                 leadingIcon = { CheckMark(grouped) },
             )
@@ -393,17 +421,28 @@ private fun CheckMark(on: Boolean) {
     }
 }
 
-/** A tier, or blocked (null), as a badge: its glyph, colour and name. */
-private data class TierLook(val glyph: androidx.compose.ui.graphics.vector.ImageVector, val color: Color, val name: String)
+/** A tier, or blocked (null): its glyph, colour, name and what it means, the same everywhere. */
+private data class TierLook(
+    val glyph: androidx.compose.ui.graphics.vector.ImageVector, val color: Color, val name: String, val meaning: String,
+)
+
+/** The tier's glyph, white on its colour in a circle: the badge, the menu, the key and the picker. */
+@Composable
+private fun TierDot(l: TierLook, size: androidx.compose.ui.unit.Dp, on: Boolean = true) {
+    val c = LocalIos.current
+    Box(Modifier.size(size).clip(CircleShape).background(if (on) l.color else c.track.copy(alpha = 0.45f)), Alignment.Center) {
+        Icon(l.glyph, null, Modifier.size(size * 0.58f), tint = if (on) Color.White else c.tertiaryLabel)
+    }
+}
 
 @Composable
 private fun look(tier: Tier?): TierLook {
     val c = LocalIos.current
     return when (tier) {
-        Tier.UTAMA -> TierLook(Glyphs.star, c.orange, "Utama")
-        Tier.BIASA -> TierLook(Glyphs.eye, c.gray, "Biasa")
-        Tier.LATAR -> TierLook(Glyphs.moon, c.indigo, "Latar")
-        null -> TierLook(Glyphs.cross, c.red, "Blokir")
+        Tier.UTAMA -> TierLook(Glyphs.star, c.orange, "Utama", "Selalu didahulukan")
+        Tier.BIASA -> TierLook(Glyphs.eye, c.gray, "Biasa", "Jalan seperti biasa")
+        Tier.LATAR -> TierLook(Glyphs.moon, c.indigo, "Latar", "Mengalah saat jaringan sibuk")
+        null -> TierLook(Glyphs.cross, c.red, "Blokir", "Tidak bisa memakai internet")
     }
 }
 
@@ -425,7 +464,7 @@ private fun AppRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (choosable && !editing) Modifier.clickable(role = Role.Button, onClickLabel = "Pilih tier") { menu = true } else Modifier)
+                .then(if (choosable && !editing) Modifier.clickable(role = Role.Button, onClickLabel = "Ubah prioritas") { menu = true } else Modifier)
                 .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -466,7 +505,7 @@ private fun AppRow(
             }
             if (held) {
                 Text(
-                    "Ditahan" + (rate?.let { " · ${kbit(it.toULong())}" } ?: ""),
+                    "Mengalah" + (rate?.let { " · ${kbit(it.toULong())}" } ?: ""),
                     Modifier.clip(CircleShape).background(c.orange.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -479,13 +518,14 @@ private fun AppRow(
                 for (choice in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
                     val l = look(choice)
                     DropdownMenuItem(
-                        text = { Text(l.name, fontSize = 17.sp, color = if (choice == null) c.red else c.label) },
-                        onClick = { menu = false; if (choice != current) onChoose(choice) },
-                        leadingIcon = {
-                            Box(Modifier.size(26.dp).clip(CircleShape).background(l.color), Alignment.Center) {
-                                Icon(l.glyph, null, Modifier.size(15.dp), tint = Color.White)
+                        text = {
+                            Column {
+                                Text(l.name, fontSize = 17.sp, color = if (choice == null) c.red else c.label)
+                                Text(l.meaning, fontSize = 13.sp, color = c.secondaryLabel)
                             }
                         },
+                        onClick = { menu = false; if (choice != current) onChoose(choice) },
+                        leadingIcon = { TierDot(l, 26.dp) },
                         trailingIcon = { if (choice == current) Icon(Glyphs.check, "dipilih", Modifier.size(18.dp), tint = c.blue) },
                     )
                 }
@@ -493,13 +533,29 @@ private fun AppRow(
         }
     }
     if (choosable && editing) {
-        Segmented(
-            listOf("Utama", "Biasa", "Latar", "Blokir"),
-            selected = if (current == null) 3 else current.ordinal,
-            onSelect = { val choice = if (it == 3) null else Tier.entries[it]; if (choice != current) onChoose(choice) },
-            modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp, bottom = 10.dp),
-            colors = listOf(c.orange, c.label, c.indigo, c.red),
-        )
+        // The same four dots as the badge and the menu, each named under it: the chosen one in
+        // its colour, the others pale.
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(start = 58.dp, end = 8.dp, bottom = 8.dp)) {
+            for (choice in listOf(Tier.UTAMA, Tier.BIASA, Tier.LATAR, null)) {
+                val l = look(choice)
+                val on = choice == current
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.RadioButton, onClickLabel = l.name) { if (!on) onChoose(choice) }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    TierDot(l, 30.dp, on)
+                    Text(
+                        l.name, fontSize = 12.sp, maxLines = 1,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (on) (if (choice == Tier.BIASA) c.label else l.color) else c.secondaryLabel,
+                    )
+                }
+            }
+        }
     }
     }
 }

@@ -21,13 +21,14 @@ private val HOW = listOf(
             "aplikasi Latar ditahan lebih dulu, lalu Biasa, supaya aplikasi Utama (telepon, chat, game) tetap lancar.",
     ),
     Entry(
-        "Tier aplikasi",
-        "Utama: tidak pernah ditahan. Biasa: bawaan semua aplikasi. Latar: memakai sisa kapasitas saja, " +
-            "cocok untuk unduhan, pembaruan, dan cadangan foto. DNS dan sistem Android selalu Utama.",
+        "Prioritas aplikasi",
+        "Utama (bintang): selalu didahulukan. Biasa (mata): jalan seperti biasa, bawaan semua aplikasi. Latar " +
+            "(bulan): mengalah saat jaringan sibuk, cocok untuk unduhan, pembaruan, dan cadangan foto. Blokir " +
+            "(silang): tidak bisa memakai internet. Sistem Android dan DNS selalu Utama.",
     ),
     Entry(
         "Aplikasi yang sedang dibuka",
-        "Aplikasi di layar naik satu tier selama dibuka: Latar jadi Biasa, Biasa jadi Utama. Jadi TikTok atau " +
+        "Aplikasi di layar naik satu tingkat selama dibuka: Latar jadi Biasa, Biasa jadi Utama. Jadi TikTok atau " +
             "YouTube boleh di Latar: saat ditonton videonya tetap jalan, saat ditinggal tidak merebut jaringan. " +
             "Turun lagi 2 detik setelah ditinggal atau layar mati. Butuh izin Akses Penggunaan; bisa dimatikan " +
             "di Pengaturan.",

@@ -69,7 +69,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   Data, centang kelompok pengguna/sistem; disimpan di prefs `tampilan`), dua slot (Utama di atas, Lainnya di
   bawah); tier = badge di ikon (Utama bintang, Biasa mata, Latar bulan, Blokir silang), ketuk baris = menu
   pilihan, ✎ di toolbar = semua baris menampilkan pilihan; grup bisa dilipat; urutan dibekukan saat halaman
-  dibuka (urut ulang tiap 500 ms membuat scroll berat); data per aplikasi = total antar-jalan (`vpn/Usage.kt`). "Terakhir terhubung" = `vpn/LastSeen.kt` (per uid, waktu dinding, disimpan antar-jalan). Diuji di HP.
+  dibuka (urut ulang tiap 500 ms membuat scroll berat); data per aplikasi = total antar-jalan (`vpn/Usage.kt`).
+  Teks UI tanpa kata "tier": halaman "Prioritas aplikasi", tiap tingkat selalu dengan ikon dan artinya
+  (Utama "Selalu didahulukan", Biasa "Jalan seperti biasa", Latar "Mengalah saat jaringan sibuk", Blokir
+  "Tidak bisa memakai internet"); yang ditahan tampil "Mengalah". "Terakhir terhubung" = `vpn/LastSeen.kt` (per uid, waktu dinding, disimpan antar-jalan). Diuji di HP.
 - M5 (2026-12-21): pace unggah dengan target ≤ laju ter-ACK × 1,1 (≥ target × 0,9). Emulator unggah p90: EDGE
   2.296 → 1.412 ms, 256 1.297 → 863, 3G 179 → 142.
 - **Berikutnya:** (1) unggah EDGE p90 masih 1,4 dtk (target M5 ≤ 0,5 dtk?), (2) uji pembunuhan sungguhan di HP
