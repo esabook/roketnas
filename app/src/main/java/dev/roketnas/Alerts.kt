@@ -32,6 +32,7 @@ import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.Row
 import dev.roketnas.ui.group
+import dev.roketnas.ui.IosSheet
 import dev.roketnas.vpn.OnScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -112,19 +113,8 @@ internal fun AlertSheet(alerts: List<Alert>, onDismiss: () -> Unit) {
     val c = LocalIos.current
     val guide = remember { BatteryGuide.forThisPhone() }
     LaunchedEffect(alerts.isEmpty()) { if (alerts.isEmpty()) onDismiss() }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.groupedBackground,
-    ) {
-        Text(
-            "Perlu tindakan",
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            color = c.label,
-        )
-        LazyColumn(Modifier.fillMaxWidth().background(c.groupedBackground)) {
+    IosSheet("Perlu tindakan", onDismiss) {
+        run {
             for (a in alerts) {
                 group {
                     Row(a.title, a.glyph, a.color, subtitle = a.body)
@@ -145,7 +135,6 @@ internal fun AlertSheet(alerts: List<Alert>, onDismiss: () -> Unit) {
                     }
                 }
             }
-            item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 32.dp)) }
         }
     }
 }

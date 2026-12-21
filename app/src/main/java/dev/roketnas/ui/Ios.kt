@@ -256,6 +256,9 @@ fun IosMenuHeader(text: String) {
     )
 }
 
+/** How far the content scrolls before the bar's blur and tint are fully in. */
+private val FADE = 32.dp
+
 /**
  * A pushed page in the manner of iOS 26 Settings: a glass back button and the title in the bar
  * (no large title: its move into the bar jumped), the content on the grouped background. The bar
@@ -269,7 +272,9 @@ fun IosPage(
     BackHandler(onBack = onBack)
     val c = LocalIos.current
     val list = rememberLazyListState()
-    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 1 || (list.firstVisibleItemIndex == 1 && list.firstVisibleItemScrollOffset > 0) } }
+    // How far the bar's material has come in, 0 to 1 over the first [FADE] scrolled: read in
+    // the draw phase only, so scrolling redraws the bar and recomposes nothing.
+    val fade = { px: Float -> if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / px).coerceIn(0f, 1f) }
     // The page is recorded once a frame; the bar draws it again blurred under itself (iOS's
     // material). RenderEffect needs Android 12: before it the bar is a plain fill.
     val page = androidx.compose.ui.graphics.rememberGraphicsLayer()
@@ -294,20 +299,23 @@ fun IosPage(
             Modifier
                 .fillMaxWidth()
                 .drawWithContent {
-                    if (scrolled) {
+                    val f = fade(FADE.toPx())
+                    if (f > 0f) {
                         if (blur) {
+                            // The blurred page fades in over the sharp one, then the tint.
                             frosted.renderEffect = androidx.compose.ui.graphics.BlurEffect(
                                 30.dp.toPx(), 30.dp.toPx(), androidx.compose.ui.graphics.TileMode.Decal,
                             )
+                            frosted.alpha = f
                             frosted.record(size = page.size) { drawLayer(page) }
                             clipRect { drawLayer(frosted) }
-                            drawRect(c.groupedBackground.copy(alpha = 0.8f))
+                            drawRect(c.groupedBackground.copy(alpha = 0.8f * f))
                         } else {
-                            drawRect(c.groupedBackground)
+                            drawRect(c.groupedBackground.copy(alpha = f))
                         }
                     }
                     drawContent()
-                    if (scrolled) drawRect(c.separator, Offset(0f, size.height - 0.5.dp.toPx()), Size(size.width, 0.5.dp.toPx()))
+                    if (f > 0f) drawRect(c.separator.copy(alpha = c.separator.alpha * f), Offset(0f, size.height - 0.5.dp.toPx()), Size(size.width, 0.5.dp.toPx()))
                 }
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .height(60.dp),
@@ -338,7 +346,7 @@ fun LazyListScope.group(
 ) {
     item {
         val c = LocalIos.current
-        var explain by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        var explain by remember { androidx.compose.runtime.mutableStateOf(false) }
         Column(Modifier.padding(top = if (header == null) 16.dp else 20.dp)) {
             header?.let {
                 androidx.compose.foundation.layout.Row(
@@ -432,6 +440,7 @@ fun GroupScope.Row(
     value: String? = null,
     chevron: Boolean = false,
     onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalIos.current
@@ -444,6 +453,10 @@ fun GroupScope.Row(
                 .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            leading?.let {
+                it()
+                Spacer(Modifier.width(14.dp))
+            }
             glyph?.let {
                 IconTile(it, tile)
                 Spacer(Modifier.width(12.dp))
@@ -536,21 +549,41 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/** A title and a paragraph in a bottom sheet: what a group's (i) opens. */
+/**
+ * The one bottom sheet: a title over grouped rows, fully open, on the grouped background. Every
+ * sheet goes through here so they all look the same. Keep its open flag in a plain `remember`
+ * (not saveable): leaving the page then drops the sheet, it does not come back on return.
+ */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun InfoSheet(title: String, text: String, onDismiss: () -> Unit) {
+fun IosSheet(title: String, onDismiss: () -> Unit, content: LazyListScope.() -> Unit) {
     val c = LocalIos.current
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = c.groupedBackground,
     ) {
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.label)
-            Spacer(Modifier.height(8.dp))
-            Text(text, fontSize = 15.sp, lineHeight = 20.sp, color = c.label)
+        Text(
+            title,
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = c.label,
+            textAlign = TextAlign.Center,
+        )
+        LazyColumn(Modifier.fillMaxWidth()) {
+            content()
+            item { Spacer(Modifier.height(32.dp)) }
         }
+    }
+}
+
+/** A title and a paragraph in a bottom sheet: what a group's (i) opens. */
+@Composable
+fun InfoSheet(title: String, text: String, onDismiss: () -> Unit) {
+    val c = LocalIos.current
+    IosSheet(title, onDismiss) {
+        item { Text(text, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), fontSize = 15.sp, lineHeight = 20.sp, color = c.label) }
     }
 }
 

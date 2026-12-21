@@ -44,7 +44,7 @@ internal class Notice(private val ctx: Context) {
     init {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Status", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Tampil selama Roketnas menyala: aplikasi yang didahulukan dan yang mengantri, " +
+                description = "Tampil selama Roketnas menyala: aplikasi yang didahulukan dan yang mengantre, " +
                     "dengan tombol jeda dan matikan."
                 setShowBadge(false)
             })
@@ -74,7 +74,7 @@ internal class Notice(private val ctx: Context) {
         val title = when (state) {
             State.ON -> "Aktif · " + when (NpTunnel.stats.value.link) {
                 uniffi.np_core.LinkState.IDLE -> "jaringan sepi"
-                uniffi.np_core.LinkState.ACTIVE -> "lancar"
+                uniffi.np_core.LinkState.ACTIVE -> "jaringan lancar"
                 uniffi.np_core.LinkState.CONGESTED -> "jaringan padat"
             }
             State.PAUSED -> "Dijeda"
@@ -82,8 +82,8 @@ internal class Notice(private val ctx: Context) {
         }
         val text = when (state) {
             State.ON -> listOfNotNull(
-                "Antrian: ${held.size}",
-                ping?.let { "ping sibuk $it ms" },
+                "Antrean: ${held.size}",
+                ping?.let { "Ping sibuk: $it ms" },
             ).joinToString(" · ")
             State.PAUSED -> "Lalu lintas berjalan tanpa diatur. Ketuk Lanjutkan untuk menyalakan lagi."
             State.CALL -> "Menyala lagi setelah panggilan selesai."
@@ -113,7 +113,7 @@ internal class Notice(private val ctx: Context) {
             setImageViewResource(R.id.first_label, R.drawable.ic_tier_utama)
             setContentDescription(R.id.first_label, "Didahulukan")
             setImageViewResource(R.id.waiting_label, R.drawable.ic_tier_latar)
-            setContentDescription(R.id.waiting_label, if (held.isEmpty()) "Latar" else "Mengantri")
+            setContentDescription(R.id.waiting_label, if (held.isEmpty()) "Latar" else "Mengantre")
             val on = state == State.ON && showIcons
             val f = firstBitmap
             if (on && f != null) setImageViewBitmap(R.id.first, f) else setViewVisibility(R.id.first_row, android.view.View.GONE)

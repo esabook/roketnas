@@ -57,6 +57,7 @@ import dev.roketnas.ui.GroupScope
 import dev.roketnas.ui.GlassButton
 import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.IosPage
+import dev.roketnas.ui.IosSheet
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.Row
 import dev.roketnas.ui.CompactRow
@@ -147,10 +148,12 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         group(
             header = "Aplikasi",
             info = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.\n\n" +
-                "Angka di kotak layar utama (misalnya 5 didahulukan, 5 di Latar) adalah jumlah aplikasi yang " +
-                "Anda pasang di Utama dan Latar; ubah lewat Prioritas aplikasi. Dengan Hitung yang aktif saja, " +
-                "kotak hanya menghitung dan menampilkan aplikasi yang sedang memakai internet.",
+                "Angka di kotak layar utama adalah jumlah aplikasi yang Anda tetapkan Utama dan Latar, bukan yang " +
+                "sedang berjalan. Latar adalah nama tingkat (mengalah saat jaringan sibuk), bukan \"berjalan di " +
+                "latar belakang\". Dengan Hitung yang aktif saja, kotak hanya menghitung aplikasi yang sedang " +
+                "memakai internet.\n\nProfil menyimpan semua prioritas aplikasi; ganti profil untuk berpindah cepat.",
         ) {
+            ProfileRow { open(Page.PROFILES) }
             Row(
                 "Prioritas aplikasi", Glyphs.star, c.orange, chevron = true,
                 onClick = { open(Page.APPS) },
@@ -294,7 +297,7 @@ internal fun NoticePage(onBack: () -> Unit) {
         group(
             header = "Isi notifikasi",
             info = "Notifikasi tampil selama Roketnas menyala. Ikon di baris Didahulukan adalah aplikasi " +
-                "Utama, yang sedang memakai internet lebih dulu; baris Mengantri berisi aplikasi yang sedang " +
+                "Utama, yang sedang memakai internet lebih dulu; baris Mengantre berisi aplikasi yang sedang " +
                 "ditahan agar yang Utama lancar. Ping adalah waktu tunggu saat jaringan sibuk.",
         ) {
             ToggleRow("Tampilkan ping", ping, { AppSettings.setNotice(ctx, ping = it) }, Glyphs.chart, c.teal)
@@ -404,7 +407,7 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
 
 /** The tiers: what they mean, the suggestions in one tap, and each app's. */
 @Composable
-internal fun AppsPage(onBack: () -> Unit) {
+internal fun AppsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val ctx = LocalContext()
     val c = LocalIos.current
     val policy by Policy.state.collectAsStateWithLifecycle()
@@ -413,7 +416,8 @@ internal fun AppsPage(onBack: () -> Unit) {
     val heldUids = remember(traffic, rates) { NpTunnel.heldNow().map { it.first.uid }.toSet() }
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { Apps.load(ctx) } }
-    var done by remember { mutableStateOf<Int?>(null) }
+    val profiles by Profiles.state.collectAsStateWithLifecycle()
+    val profileChanged = remember(policy, profiles) { Profiles.changed(ctx, policy) }
     val lastSeen by LastSeen.at.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { LastSeen.load(ctx) } }
     val view = remember { ctx.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
@@ -421,7 +425,7 @@ internal fun AppsPage(onBack: () -> Unit) {
     var grouped by remember { mutableStateOf(view.getBoolean(GROUPED, false)) }
     // Edit: every row shows its four choices at once (a tap on a row opens them otherwise).
     var editing by rememberSaveable { mutableStateOf(false) }
-    var meanings by rememberSaveable { mutableStateOf(false) }
+    var meanings by remember { mutableStateOf(false) }
     if (meanings) MeaningSheet { meanings = false }
     // Folded groups, by name (without the count), kept for the next visit.
     var folded by remember { mutableStateOf(view.getStringSet(FOLDED, emptySet())!!.toSet()) }
@@ -460,17 +464,10 @@ internal fun AppsPage(onBack: () -> Unit) {
             }
         },
     ) {
-        group(
-            footer = "Chat, telepon, dan game jadi Utama; toko aplikasi dan unduhan jadi Latar. Pilihan yang " +
-                "sudah Anda buat tidak diubah." +
-                (done?.let {
-                    if (it == 0) "\n\nSemua aplikasi sudah sesuai saran."
-                    else "\n\n$it aplikasi diubah."
-                } ?: ""),
-            icons = false,
-        ) {
-            ActionRow("Pakai saran Roketnas", { done = Policy.applySuggestions(ctx) })
+        group(icons = true) {
+            ProfileRow { open(Page.PROFILES) }
         }
+        if (profileChanged) group(icons = false) { ProfileSaveRows() }
         item(key = "arti") {
             Text(
                 "Arti tanda dan prioritas",
@@ -606,19 +603,8 @@ private fun SortMenu(
 @Composable
 private fun MeaningSheet(onDismiss: () -> Unit) {
     val c = LocalIos.current
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.groupedBackground,
-    ) {
-        Text(
-            "Arti tanda dan prioritas",
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            color = c.label,
-        )
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth()) {
+    IosSheet("Arti tanda dan prioritas", onDismiss) {
+        run {
             group(
                 footer = "Saat jaringan sibuk, Latar mengalah lebih dulu, lalu Biasa. Ketuk aplikasi untuk mengubah " +
                     "prioritasnya, atau tombol pensil di atas untuk mengubah semuanya sekaligus. Sistem Android dan DNS selalu Utama.",
@@ -638,7 +624,6 @@ private fun MeaningSheet(onDismiss: () -> Unit) {
                     }
                 }
             }
-            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 }

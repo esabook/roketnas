@@ -49,6 +49,9 @@ object Policy {
         it.copy(blocked = if (blocked) it.blocked + pkg else it.blocked - pkg)
     }
 
+    /** A profile's rules in force at once ([Profiles.select]); strict mode is not part of them. */
+    fun setRules(ctx: Context, r: Rules) = update(ctx) { it.copy(utama = r.utama, latar = r.latar, blocked = r.blocked) }
+
     fun setStrict(ctx: Context, strict: Boolean) = update(ctx) { it.copy(strict = strict) }
 
     fun setTier(ctx: Context, pkg: String, tier: Tier) = update(ctx) {

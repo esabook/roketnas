@@ -70,6 +70,7 @@ import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.LocalIos
 import dev.roketnas.ui.Row
 import dev.roketnas.ui.group
+import dev.roketnas.ui.IosSheet
 import dev.roketnas.vpn.NpTunnel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -277,19 +278,8 @@ private fun Wave(link: LinkState) {
 @Composable
 private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit, onDismiss: () -> Unit) {
     val c = LocalIos.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.groupedBackground,
-    ) {
-        Text(
-            "Prioritas Komunikasi",
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            color = c.label,
-        )
-        LazyColumn(Modifier.fillMaxWidth()) {
+    IosSheet("Prioritas Komunikasi", onDismiss) {
+        run {
             group {
                 Row(
                     "Atas: Utama ($top)",
@@ -325,7 +315,6 @@ private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit
                 )
             }
             group { ActionRow("Atur prioritas aplikasi", onApps) }
-            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 }

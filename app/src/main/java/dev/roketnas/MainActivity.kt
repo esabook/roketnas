@@ -72,7 +72,7 @@ import uniffi.np_core.LinkState
 import uniffi.np_core.Snapshot
 
 /** The pages: the home screen, settings, and the pages settings push. */
-internal enum class Page { HOME, SETTINGS, APPS, KEEP_ALIVE, DETAILS, HELP, ABOUT, LOGS, NOTICE }
+internal enum class Page { HOME, SETTINGS, APPS, KEEP_ALIVE, DETAILS, HELP, ABOUT, LOGS, NOTICE, PROFILES }
 
 class MainActivity : ComponentActivity() {
 
@@ -108,13 +108,14 @@ class MainActivity : ComponentActivity() {
                     when (Page.valueOf(stack.last())) {
                         Page.HOME -> Home(onStart = ::startVpn, onStop = { PriorityVpnService.stop(this@MainActivity) }, open = open)
                         Page.SETTINGS -> SettingsPage(onBack = back, open = open)
-                        Page.APPS -> AppsPage(onBack = back)
+                        Page.APPS -> AppsPage(onBack = back, open = open)
                         Page.KEEP_ALIVE -> KeepAlivePage(onBack = back)
                         Page.DETAILS -> DetailsPage(onBack = back)
                         Page.HELP -> HelpScreen(onBack = back)
                         Page.ABOUT -> AboutPage(onBack = back, open = open)
                         Page.LOGS -> LogsPage(onBack = back)
                         Page.NOTICE -> NoticePage(onBack = back)
+                        Page.PROFILES -> ProfilesPage(onBack = back)
                     }
                     }
                 }
