@@ -148,6 +148,12 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   bila ≥ 5 MB dan ≥ 20 dtk): aplikasi yang mengalah, MB, aplikasi Utama yang dipakai, median ping saat sibuk; kartu "Yang dilakukan
   Roketnas" di layar utama (24 jam, prefs `cerita`). Bantuan: "Coba sendiri" (Play Store + WhatsApp/game, nyala vs mati). Speedtest
   saja tidak menunjukkan apa pun (satu aplikasi, tidak ada yang ditahan). Diuji di emulator 3G (shell Latar).
+- Transisi (2026-12-22): ganti bahasa di dalam aplikasi tanpa membuat ulang Activity (`Lang.set`: resource diperbarui di
+  tempat, `Lang.generation` → `key()`; `LocaleManager` hanya diberi tahu di `onStop`, berlaku saat mulai berikutnya); manifest
+  `configChanges="locale|layoutDirection|uiMode"`. Ganti bahasa/tema = potret layar lama (`ui/ScreenFade.kt`, `PixelCopy`) yang
+  memudar di atas tampilan baru (animasi warna per frame tidak terlihat: frame pertama ±700 ms). Halaman bergeser ala iOS
+  (`ui/Nav.kt`: `PageStack`, predictive back mengikuti jari); animasi mulai setelah frame pertama halaman baru (`settled`).
+  Uji UI lulus di HP; benchmark belum diukur ulang. v0.2.0.
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.

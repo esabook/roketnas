@@ -85,8 +85,29 @@ internal enum class Page { HOME, SETTINGS, APPS, KEEP_ALIVE, DETAILS, HELP, ABOU
 
 class MainActivity : ComponentActivity() {
 
-    // Before Android 13 the language picked in Settings is applied here (Lang).
+    // Before Android 13 the language picked in Settings is applied here at startup (Lang).
     override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(Lang.wrap(newBase))
+
+    // Language and dark mode change without a new activity (manifest configChanges): Compose
+    // follows the configuration, the bars' icons are set again, and the app's own language pick
+    // stays on top of the system's.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
+        val night = isNight(newConfig)
+        if (night != dark.value || Lang.wouldChange(this)) {
+            dev.roketnas.ui.ScreenFade.over(this) {
+                dark.value = night
+                Lang.reapply(this)
+            }
+        } else Lang.reapply(this)
+    }
+
+    /** The theme the screen shows: changed only once the old screen is copied (ScreenFade). */
+    private val dark = androidx.compose.runtime.mutableStateOf(false)
+
+    private fun isNight(c: android.content.res.Configuration) =
+        c.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     private val askVpn = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (VpnService.prepare(this) == null) PriorityVpnService.start(this)
@@ -97,6 +118,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        dark.value = isNight(resources.configuration)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -104,20 +126,19 @@ class MainActivity : ComponentActivity() {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
-            RoketnasTheme { dev.roketnas.ui.ProvideSheetHost {
-                // The way back: each page remembers the one under it.
-                var stack by rememberSaveable { mutableStateOf(listOf(Page.HOME.name)) }
-                // Each page on the stack keeps its own saved state (scroll, folds) while a page
-                // above it is open; without this, Pengaturan started at the top again on return.
-                val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-                val open: (Page) -> Unit = { stack = stack + it.name }
-                val back: () -> Unit = {
-                    saved.removeState("${stack.size - 1}:${stack.last()}") // the page left behind starts fresh next time
-                    stack = stack.dropLast(1)
-                }
+            RoketnasTheme(dark.value) { dev.roketnas.ui.ProvideSheetHost {
+                // The way back: each page remembers the one under it, and keeps its saved state
+                // (scroll, folds) while a page above it is open. Pages slide as on iOS (ui/Nav.kt).
+                val nav = dev.roketnas.ui.rememberPageNav(Page.HOME.name)
+                val open: (Page) -> Unit = { nav.push(it.name) }
+                val back: () -> Unit = { nav.pop() }
+                // A language switch inside the app rebuilds the pages' text in place (Lang); their
+                // saved state (scroll) stays.
+                val language by Lang.generation.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxSize().background(LocalIos.current.groupedBackground)) {
-                    saved.SaveableStateProvider("${stack.size - 1}:${stack.last()}") {
-                    when (Page.valueOf(stack.last())) {
+                    androidx.compose.runtime.key(language) {
+                    dev.roketnas.ui.PageStack(nav) { name ->
+                    when (Page.valueOf(name)) {
                         Page.HOME -> Home(onStart = ::startVpn, onStop = { PriorityVpnService.stop(this@MainActivity) }, open = open)
                         Page.SETTINGS -> SettingsPage(onBack = back, open = open)
                         Page.APPS -> AppsPage(onBack = back, open = open)
@@ -130,8 +151,10 @@ class MainActivity : ComponentActivity() {
                         Page.PROFILES -> ProfilesPage(onBack = back)
                     }
                     }
+                    }
                     dev.roketnas.ui.SheetLayers()
                     TopToastHost()
+                    dev.roketnas.ui.ScreenFade.Layer()
                 }
             } }
         }
@@ -156,6 +179,12 @@ class MainActivity : ComponentActivity() {
             KeepAlive.load(app)
             Story.load(app)
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A language picked in the app becomes Android's for the next start (Lang).
+        Lang.commit(this)
     }
 
     override fun onPause() {

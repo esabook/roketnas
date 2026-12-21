@@ -131,7 +131,7 @@ private val Light = IosColors(
     track = Color(0x29787880),
 )
 
-private val Dark = IosColors(
+val Dark = IosColors(
     groupedBackground = Color.Black,
     cell = Color(0xFF1C1C1E),
     label = Color.White,
@@ -153,10 +153,12 @@ private val Dark = IosColors(
 
 val LocalIos = staticCompositionLocalOf { Light }
 
+
 /** The app's theme: iOS system colours, and Material's components coloured to match. */
 @Composable
-fun RoketnasTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun RoketnasTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    // Dark mode changes without a new activity (manifest configChanges); the activity passes
+    // [dark] once the old screen is copied for ScreenFade.
     val c = if (dark) Dark else Light
     val scheme = if (dark) {
         darkColorScheme(
@@ -336,7 +338,7 @@ fun IosPage(
     title: String, back: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null,
     showTitle: Boolean = true, content: LazyListScope.() -> Unit,
 ) {
-    BackHandler(onBack = onBack)
+    // Back (button or gesture) is the page stack's (ui/Nav.kt), which animates it.
     val c = LocalIos.current
     val list = rememberLazyListState()
     // How far the bar's material has come in, 0 to 1 over the first [FADE] scrolled: read in

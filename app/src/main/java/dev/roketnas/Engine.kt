@@ -111,7 +111,7 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
     val glow = animateColorAsState(if (on && !paused) Color(0xFF0A84FF) else Color.Transparent, label = "glow")
 
     // The dial round the button: a face under the band, the scale's marks and numbers on it.
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = c === dev.roketnas.ui.Dark
     val measurer = rememberTextMeasurer()
     val labels = remember(measurer, c.secondaryLabel) {
         val style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
