@@ -91,9 +91,15 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M6 profil (lanjutan): "Saran Roketnas" tampil "Default" (tanpa tombol); prioritas yang beda dari profil = "Custom"
   (baris sendiri di halaman Profil), disimpan lewat tombol simpan di toolbar halaman Profil saja (menu: ke profil
   asal / profil baru). Penjelasan tingkat jadi footer di bawah baris Profil (lembar "Arti tanda" dibuang).
-- M6 layar utama (2026-12-21): judul = pemilih profil (menu + "Kelola profil"); tombol daya + ubin ping digabung jadi
-  tombol ala engine start/stop (`Engine.kt`) dengan gauge ping saat sibuk 270° (0–10+ dtk, skala log, tanda putih =
-  ping saat sepi); teks Aktif/Mati dibuang (lampu: hijau nyala, oranye jeda, biru menyalakan).
+- M6 layar utama (2026-12-21): tombol daya + ubin ping digabung jadi tombol ENGINE START STOP (`Engine.kt`, getar
+  CONFIRM) dalam gauge ping saat sibuk 270° (0–10s+, skala log, jarum, tanda = ping saat sepi) yang mepet ke tombol;
+  profil ("Custom ›") di celah bawah gauge, ketuk = halaman Profil (tanpa popup); ping sibuk/sepi sama besar,
+  monospace; ikon merek tanpa latar. Teks Aktif/Mati dibuang (lampu: hijau nyala, oranye jeda, biru menyalakan).
+- M6 lembar dan dialog (2026-12-21): `IosSheet` = kartu melayang 16 dp dari tepi (sudut 28 dp), tanpa pegangan;
+  bilah judul + tombol ✕, atau Batal | judul | Simpan untuk lembar isian; paragraf lembar (i) 13 sp abu-abu, urut
+  mengikuti barisnya. `IosAlert` (270 dp ala iOS) menggantikan AlertDialog Material. Profil baru dan Ubah profil satu
+  lembar (`ProfileSheet`: Nama/Keterangan bercaption, fokus setelah lembar naik penuh). `IosPage` hanya memberi
+  inset atas (dulu halaman turun setinggi keyboard). Diuji di HP (terang dan gelap).
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.
