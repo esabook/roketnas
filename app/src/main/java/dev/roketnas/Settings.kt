@@ -111,6 +111,9 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val turn = resumeTurn()
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AppSettings.load(ctx); KeepAlive.load(ctx) } }
     val lift by AppSettings.liftOnScreen.collectAsStateWithLifecycle()
+    val askBoost by AppSettings.askBoost.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { dev.roketnas.vpn.Boost.load(ctx) } }
+    val never by dev.roketnas.vpn.Boost.never.collectAsStateWithLifecycle()
     val metered by AppSettings.forceMetered.collectAsStateWithLifecycle()
     val tcpForLatar by AppSettings.tcpForLatar.collectAsStateWithLifecycle()
     // Data Saver as it applies to Roketnas: off, on and Roketnas exempt, or on.
@@ -148,6 +151,12 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 subtitle = if (lift && !access) stringResource(R.string.s_needs_usage) else null, subtitleColor = c.red,
             )
             if (lift && !access) ActionRow(stringResource(R.string.s_grant_usage), { openUsageAccess(ctx) })
+            ToggleRow(stringResource(R.string.s_ask_boost), askBoost, { AppSettings.setAskBoost(ctx, it) }, Glyphs.bell, c.orange)
+            if (askBoost && never.isNotEmpty()) {
+                // Counted by app name: the Download Manager is several packages sharing one uid.
+                val apps = remember(never) { never.map { Pkgs.label(ctx, it) }.toSet().size }
+                ActionRow(stringResource(R.string.s_ask_again, apps), { dev.roketnas.vpn.Boost.askAgain(ctx) })
+            }
             ToggleRow(
                 stringResource(R.string.s_pause_on_call), pauseOnCall,
                 { want ->

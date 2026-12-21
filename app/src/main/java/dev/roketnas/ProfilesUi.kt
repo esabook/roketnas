@@ -121,7 +121,7 @@ internal fun ProfileSaveButton(shape: androidx.compose.ui.graphics.Shape = Circl
     Box {
         GlassButton(
             Glyphs.save, stringResource(R.string.prof_save),
-            { if (selected.id == Profiles.SARAN) saveNew() else menu = true },
+            { if (Profiles.builtIn(selected.id)) saveNew() else menu = true },
             tint = Color.White, fill = c.blue, shape = shape,
         )
         IosMenu(menu, onDismiss = { menu = false }) {
@@ -284,9 +284,9 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                     leading = { Box(Modifier.size(32.dp), Alignment.Center) { Radio(true) } },
                 )
             }
-            for (p in all) {
+            for (p in all.map { Profiles.shown(ctx, it) }) {
                 val on = p.id == v?.selected?.id && !changed
-                val own = p.id != Profiles.SARAN
+                val own = !Profiles.builtIn(p.id)
                 Column(Modifier.animateContentSize()) {
                     Row(
                         p.name,
@@ -315,7 +315,7 @@ internal fun ProfilesPage(onBack: () -> Unit) {
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    (if (p.id == Profiles.SARAN) Profiles.saranDesc(ctx) else p.desc).ifEmpty { ctx.getString(R.string.prof_no_desc) },
+                                    Profiles.shown(ctx, p).desc.ifEmpty { ctx.getString(R.string.prof_no_desc) },
                                     fontSize = 13.sp, lineHeight = 18.sp, color = c.secondaryLabel)
                                 Text(
                                     ctx.getString(R.string.c_tier_first) + " ${p.rules.utama.size} · " +

@@ -60,13 +60,15 @@ internal class Notice(private val ctx: Context, private val iconsReady: () -> Un
         val policy = Policy.state.value
         val apps = NpTunnel.apps.value
         val rates = NpTunnel.rates.value
-        val nameOf = { uid: Int -> Pkgs.packages(ctx, uid).firstOrNull() }
+        val nameOf = { uid: Int -> Pkgs.nameOf(ctx, uid, policy) }
+        val firstUids = NpTunnel.firstUids.value
         val held = if (state == State.ON) {
             apps.filter { it.held }.sortedByDescending { rates[it.uid] ?: 0L }.mapNotNull { nameOf(it.uid) }.distinct()
         } else emptyList()
-        // What happens now, as on the home screen: the Utama apps using the internet, busiest first.
-        val first = apps.filter { (rates[it.uid] ?: 0L) > 0 }.sortedByDescending { rates[it.uid] ?: 0L }
-            .mapNotNull { nameOf(it.uid) }.distinct().filter { it in policy.utama }
+        // What happens now, as on the home screen: the apps the engine has as Utama this moment
+        // (set, on screen, boosted) using the internet, busiest first.
+        val first = apps.filter { it.uid in firstUids && (rates[it.uid] ?: 0L) > 0 }.sortedByDescending { rates[it.uid] ?: 0L }
+            .mapNotNull { nameOf(it.uid) }.distinct()
         val measured = BusyPing.meter.value.busyMs ?: NpTunnel.stats.value.busyPingMs.toInt().takeIf { it > 0 }
 
         AppSettings.load(ctx)

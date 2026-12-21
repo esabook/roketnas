@@ -4,10 +4,16 @@
     <string name="prof_choose">Pilih profil</string>
     <string name="prof_custom">Custom</string>
     <string name="prof_default">Default</string>
-    <string name="prof_default_desc">Chat, telepon, dan game didahulukan. Toko aplikasi dan unduhan mengalah. Tidak ada yang diblokir.</string>
-    <string name="prof_default_desc_video">Chat, telepon, dan game didahulukan. Toko aplikasi, unduhan, dan video mengalah. Tidak ada yang diblokir.</string>
+    <string name="prof_default_desc">Chat, telepon, dan game didahulukan. Toko aplikasi, unduhan, dan cadangan mengalah. Tidak ada yang diblokir.</string>
+    <string name="prof_default_desc_video">Chat, telepon, dan game didahulukan. Toko aplikasi, unduhan, cadangan, dan video mengalah. Tidak ada yang diblokir.</string>
+    <string name="prof_game">Main game</string>
+    <string name="prof_game_desc">Game dan Discord didahulukan. Chat berjalan seperti biasa. Toko aplikasi, unduhan, cadangan, video, dan media sosial mengalah. Tidak ada yang diblokir.</string>
+    <string name="prof_calls">Telepon dan rapat</string>
+    <string name="prof_calls_desc">Telepon, rapat, dan chat didahulukan. Game, toko aplikasi, unduhan, cadangan, video, dan media sosial mengalah. Tidak ada yang diblokir.</string>
+    <string name="prof_downloads">Unduhan dulu</string>
+    <string name="prof_downloads_desc">Toko aplikasi, pembaruan, dan unduhan didahulukan, bersama telepon dan chat. Video, media sosial, dan cadangan mengalah. Tidak ada yang diblokir.</string>
     <string name="prof_numbered">Profil %1$d</string>
-    <string name="prof_full">Sudah ada %1$d profil. Hapus satu profil dulu di halaman Profil.</string>
+    <string name="prof_full">Sudah ada %1$d profil buatan Anda. Hapus satu profil dulu di halaman Profil.</string>
     <string name="prof_save">Simpan profil</string>
     <string name="prof_save_to">Simpan ke \"%1$s\"</string>
     <string name="prof_saved_to">Disimpan ke \"%1$s\"</string>
@@ -28,7 +34,7 @@
     <string name="prof_delete_q">Hapus \"%1$s\"?</string>
     <string name="prof_delete_keeps">Prioritas aplikasi yang sedang berlaku tidak berubah.</string>
     <string name="prof_deleted">Profil \"%1$s\" dihapus</string>
-    <string name="prof_footer">Profil menyimpan prioritas semua aplikasi. Anda dapat memiliki paling banyak %1$d profil. Profil menjadi Custom saat Anda mengubah prioritas. Simpan perubahan itu dengan tombol simpan di atas. Default tidak dapat diubah.</string>
+    <string name="prof_footer">Profil menyimpan prioritas semua aplikasi. Anda dapat memiliki paling banyak %1$d profil buatan sendiri. Profil menjadi Custom saat Anda mengubah prioritas. Simpan perubahan itu dengan tombol simpan di atas. Profil bawaan (Default, Main game, Telepon dan rapat, Unduhan dulu) tidak dapat diubah.</string>
     <string name="prof_changed_from">Diubah dari \"%1$s\", belum disimpan</string>
     <string name="prof_no_desc">Tanpa keterangan</string>
 </resources>

@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalDensity
 
 import androidx.compose.ui.layout.onSizeChanged
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -684,8 +683,18 @@ private fun SheetLayer(e: SheetEntry) {
         shown.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
         e.onShown()
     }
-    BackHandler { e.onDismiss() }
     val far = with(density) { 120.dp.toPx() }
+    // The back gesture pulls the card down with the finger (predictive back); released, it goes.
+    androidx.activity.compose.PredictiveBackHandler { progress ->
+        try {
+            progress.collect { b -> pull.snapTo(b.progress * far) }
+            e.onDismiss()
+        } catch (x: kotlinx.coroutines.CancellationException) {
+            // Cancelled gesture: this coroutine is cancelled too, so the way back must not be.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { pull.animateTo(0f) }
+            throw x
+        }
+    }
     fun settle(velocity: Float) {
         scope.launch {
             if (pull.value > far || (velocity > 1500f && pull.value > 0f)) e.onDismiss()

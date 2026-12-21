@@ -105,8 +105,15 @@
                 <action android:name="dev.roketnas.WATCHDOG" />
                 <action android:name="dev.roketnas.LIFT" />
                 <action android:name="dev.roketnas.QUIC" />
+                <action android:name="dev.roketnas.BOOST" />
+                <action android:name="dev.roketnas.UNBOOST" />
             </intent-filter>
         </receiver>
+
+        <!-- The buttons of the "go first for now?" notification (vpn/Boost.kt). -->
+        <receiver
+            android:name=".vpn.BoostReceiver"
+            android:exported="false" />
 
         <!-- The watchdog (Watchdog.kt): its alarm, boot, and app updates. -->
         <receiver

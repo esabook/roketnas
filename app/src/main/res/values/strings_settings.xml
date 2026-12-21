@@ -7,8 +7,10 @@
 <resources>
     <!-- Settings -->
     <string name="s_comm_header">Communication priority</string>
-    <string name="s_comm_info">The app you have open moves up one level, from Yield to Normal or from Normal to First, so the video you watch doesn\'t stall. Pause during calls helps Wi-Fi calls (VoWiFi) that fail while Roketnas is on.</string>
+    <string name="s_comm_info">The app you have open moves up one level, from Yield to Normal or from Normal to First, so the video you watch doesn\'t stall. Pause during calls helps Wi-Fi calls (VoWiFi) that fail while Roketnas is on.\n\nAsk when an app waits long shows a notification when an app has yielded for 10 seconds with data still to move, such as a system update. Go first lets it through until it goes quiet or Roketnas restarts. Your profile stays the same.</string>
     <string name="s_lift">Boost the open app</string>
+    <string name="s_ask_boost">Ask when an app waits long</string>
+    <string name="s_ask_again">Ask again for skipped apps (%1$d)</string>
     <string name="s_needs_usage">Needs usage access</string>
     <string name="s_grant_usage">Allow usage access</string>
     <string name="s_pause_on_call">Pause during calls</string>

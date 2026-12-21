@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_paused_call">Dijeda selama panggilan</string>
-    <string name="home_paused">Dijeda</string>
     <string name="home_resume">Lanjutkan</string>
     <string name="home_back_after_call">Roketnas menyala lagi setelah panggilan selesai.</string>
     <string name="home_intro">Chat, telepon, dan game didahulukan saat jaringan lambat. Unduhan dan pembaruan di latar menunggu giliran.</string>

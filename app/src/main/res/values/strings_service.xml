@@ -21,6 +21,16 @@
     <string name="notice_resume">Resume</string>
     <string name="notice_turn_off">Turn off</string>
 
+    <string name="boost_channel">Questions</string>
+    <string name="boost_channel_desc">Asks whether an app that has been yielding for a while should go first until it finishes.</string>
+    <string name="boost_ask_title">%1$s is waiting</string>
+    <string name="boost_ask_text">It has yielded to other apps for %1$d seconds and still has data to move. Let it go first until it finishes?</string>
+    <string name="boost_go">Go first</string>
+    <string name="boost_never">Don\'t ask again</string>
+    <string name="boost_on_title">%1$s goes first</string>
+    <string name="boost_on_text">Until it goes quiet or Roketnas restarts</string>
+    <string name="boost_undo">Undo</string>
+
     <string name="tile_paused_call">Paused for a call</string>
     <string name="tile_paused">Paused</string>
     <string name="tile_ping">Ping %1$s</string>

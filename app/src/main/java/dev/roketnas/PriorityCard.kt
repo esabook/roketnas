@@ -94,16 +94,18 @@ internal fun PriorityCard(openApps: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val c = LocalIos.current
     var info by remember { mutableStateOf(false) }
-    // What happens now, not what is set: on top the Utama apps using the internet (and the app
-    // on screen when it rose to Utama), below the apps held back this moment. How many are set
-    // to each level is on Prioritas aplikasi. Worked out off the main thread from the engine's
-    // half-second numbers; the box recomposes only when the icons it shows change.
+    // What happens now, not what is set: on top the apps the engine has as Utama this moment
+    // (set so, lifted on screen, boosted) using the internet, below the apps held back this
+    // moment. How many are set to each level is on Prioritas aplikasi. Worked out off the main
+    // thread from the engine's half-second numbers; the box recomposes only when its icons change.
     val shown by remember {
-        combine(Policy.state, NpTunnel.lifted, NpTunnel.apps, NpTunnel.rates) { policy, lifted, traffic, rates ->
-            shownNow(ctx, policy, lifted, traffic, rates)
+        combine(Policy.state, NpTunnel.firstUids, NpTunnel.raisedUids, NpTunnel.apps, NpTunnel.rates) { policy, first, raised, traffic, rates ->
+            shownNow(ctx, policy, first, raised, traffic, rates)
         }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }.collectAsStateWithLifecycle(
-        remember { shownNow(ctx, Policy.state.value, NpTunnel.lifted.value, NpTunnel.apps.value, NpTunnel.rates.value) },
+        remember {
+            shownNow(ctx, Policy.state.value, NpTunnel.firstUids.value, NpTunnel.raisedUids.value, NpTunnel.apps.value, NpTunnel.rates.value)
+        },
         minActiveState = Lifecycle.State.RESUMED,
     )
     val (up, top, bottom) = shown
@@ -120,7 +122,7 @@ internal fun PriorityCard(openApps: () -> Unit) {
             Half(top.size, stringResource(R.string.card_going_first), top, grey = false, raised = up, ring = c.cell)
             Wave()
             Box(Modifier.fillMaxWidth().background(lower)) {
-                Half(bottom.size, stringResource(R.string.c_yielding), bottom, grey = true, raised = null, ring = lower.compositeOver(c.cell))
+                Half(bottom.size, stringResource(R.string.c_yielding), bottom, grey = true, raised = emptySet(), ring = lower.compositeOver(c.cell))
             }
         }
         Box(
@@ -138,16 +140,20 @@ internal fun PriorityCard(openApps: () -> Unit) {
     if (info) InfoSheet(top.size, bottom.size, onApps = { info = false; openApps() }, onDismiss = { info = false })
 }
 
-/** What the box shows: the app on screen lifted to Utama (if any), the apps on top, those held below. */
-private data class Shown(val up: String?, val top: List<String>, val bottom: List<String>)
+/**
+ * What the box shows: [up] the apps Utama only for now (on screen, boosted), shown first and with
+ * an arrow even while quiet; [top] those and the other Utama apps moving data; [bottom] those held.
+ */
+private data class Shown(val up: Set<String>, val top: List<String>, val bottom: List<String>)
 
 private fun shownNow(
-    ctx: Context, policy: PolicyState, lifted: Pair<String, Tier>?, traffic: List<AppTraffic>, rates: Map<Int, Long>,
+    ctx: Context, policy: PolicyState, first: Set<Int>, raised: Set<Int>, traffic: List<AppTraffic>, rates: Map<Int, Long>,
 ): Shown {
-    val up = lifted?.takeIf { it.second == Tier.UTAMA }?.first
-    val moving = policy.utama.filterTo(HashSet()) { it != up && (Pkgs.uid(ctx, it)?.let { u -> rates[u] } ?: 0L) > 0 }
-    val held = traffic.filter { it.held }.mapNotNullTo(HashSet()) { Pkgs.packages(ctx, it.uid).firstOrNull() }
-    return Shown(up, listOfNotNull(up) + byTraffic(ctx, moving, rates), byTraffic(ctx, held, rates))
+    val name = { uid: Int -> Pkgs.nameOf(ctx, uid, policy) }
+    val up = raised.mapNotNullTo(HashSet()) { name(it) }
+    val moving = first.filter { it !in raised && (rates[it] ?: 0L) > 0 }.mapNotNullTo(HashSet()) { name(it) } - up
+    val held = traffic.filter { it.held }.mapNotNullTo(HashSet()) { name(it.uid) }
+    return Shown(up, byTraffic(ctx, up, rates) + byTraffic(ctx, moving, rates), byTraffic(ctx, held, rates))
 }
 
 /** The engine's link state, recomposing its reader only when it changes (not on every snapshot). */
@@ -167,7 +173,7 @@ private val RING = 2.5.dp
  * one under it.
  */
 @Composable
-private fun Half(count: Int, label: String, pkgs: List<String>, grey: Boolean, raised: String?, ring: Color) {
+private fun Half(count: Int, label: String, pkgs: List<String>, grey: Boolean, raised: Set<String>, ring: Color) {
     val c = LocalIos.current
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 44.dp, top = 14.dp, bottom = 14.dp),
@@ -183,7 +189,7 @@ private fun Half(count: Int, label: String, pkgs: List<String>, grey: Boolean, r
             val shown = if (pkgs.size <= room) pkgs.size else (room - 1).coerceAtLeast(0)
             Row(horizontalArrangement = Arrangement.spacedBy(-OVERLAP), verticalAlignment = Alignment.CenterVertically) {
                 if (pkgs.isEmpty()) Bubble("•••", ring)
-                for (pkg in pkgs.take(shown)) key(pkg) { AppIconTile(pkg, grey, raised = pkg == raised, ring = ring) }
+                for (pkg in pkgs.take(shown)) key(pkg) { AppIconTile(pkg, grey, raised = pkg in raised, ring = ring) }
                 if (pkgs.size > shown) Bubble("+${pkgs.size - shown}", ring)
             }
         }

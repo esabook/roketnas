@@ -4,10 +4,16 @@
     <string name="prof_choose">Choose profile</string>
     <string name="prof_custom">Custom</string>
     <string name="prof_default">Default</string>
-    <string name="prof_default_desc">Chat, calls, and games go first. App stores and downloads yield. Nothing is blocked.</string>
-    <string name="prof_default_desc_video">Chat, calls, and games go first. App stores, downloads, and video yield. Nothing is blocked.</string>
+    <string name="prof_default_desc">Chat, calls, and games go first. App stores, downloads, and backups yield. Nothing is blocked.</string>
+    <string name="prof_default_desc_video">Chat, calls, and games go first. App stores, downloads, backups, and video yield. Nothing is blocked.</string>
+    <string name="prof_game">Gaming</string>
+    <string name="prof_game_desc">Games and Discord go first. Chat runs as usual. App stores, downloads, backups, video, and social feeds yield. Nothing is blocked.</string>
+    <string name="prof_calls">Calls and meetings</string>
+    <string name="prof_calls_desc">Calls, meetings, and chat go first. Games, app stores, downloads, backups, video, and social feeds yield. Nothing is blocked.</string>
+    <string name="prof_downloads">Downloads first</string>
+    <string name="prof_downloads_desc">App stores, updates, and downloads go first, with calls and chat. Video, social feeds, and backups yield. Nothing is blocked.</string>
     <string name="prof_numbered">Profile %1$d</string>
-    <string name="prof_full">You have %1$d profiles. Delete one on the Profile page first.</string>
+    <string name="prof_full">You have %1$d profiles of your own. Delete one on the Profile page first.</string>
     <string name="prof_save">Save profile</string>
     <string name="prof_save_to">Save to \"%1$s\"</string>
     <string name="prof_saved_to">Saved to \"%1$s\"</string>
@@ -28,7 +34,7 @@
     <string name="prof_delete_q">Delete \"%1$s\"?</string>
     <string name="prof_delete_keeps">The app priorities in use now stay the same.</string>
     <string name="prof_deleted">Profile \"%1$s\" deleted</string>
-    <string name="prof_footer">A profile saves the priority of every app. You can have up to %1$d profiles. When you change a priority, the profile becomes Custom. Save it with the save button at the top. You can\'t change Default.</string>
+    <string name="prof_footer">A profile saves the priority of every app. You can have up to %1$d profiles of your own. When you change a priority, the profile becomes Custom. Save it with the save button at the top. You can\'t change the built-in profiles (Default, Gaming, Calls and meetings, Downloads first).</string>
     <string name="prof_changed_from">Changed from \"%1$s\", not saved</string>
     <string name="prof_no_desc">No description</string>
 </resources>

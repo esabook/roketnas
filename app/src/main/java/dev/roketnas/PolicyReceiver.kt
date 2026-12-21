@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.util.Log
+import dev.roketnas.vpn.Boost
 import dev.roketnas.vpn.BusyPing
 import dev.roketnas.vpn.NpTunnel
 import dev.roketnas.vpn.OnScreen
@@ -22,6 +23,8 @@ import dev.roketnas.vpn.OnScreen
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.CALLPAUSE --ez on true
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.LIFT --ez on true
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.QUIC --ez tcp true   (Latar without QUIC)
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.BOOST --es pkg com.android.chrome   (Utama for now)
+ *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.UNBOOST --es pkg com.android.chrome
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.WATCHDOG
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.STATUS
  *     adb shell am broadcast -p dev.roketnas -a dev.roketnas.START
@@ -53,6 +56,15 @@ class PolicyReceiver : BroadcastReceiver() {
             "dev.roketnas.CALLPAUSE" -> AppSettings.setPauseOnCall(ctx, intent.getBooleanExtra("on", false))
             "dev.roketnas.LIFT" -> AppSettings.setLiftOnScreen(ctx, intent.getBooleanExtra("on", true))
             "dev.roketnas.QUIC" -> AppSettings.setTcpForLatar(ctx, intent.getBooleanExtra("tcp", true))
+            "dev.roketnas.BOOST", "dev.roketnas.UNBOOST" -> {
+                val uid = pkg?.let { runCatching { ctx.packageManager.getPackageUid(it, 0) }.getOrNull() }
+                when {
+                    uid == null -> error = "paket tidak ditemukan: $pkg"
+                    intent.action == "dev.roketnas.BOOST" && !PriorityVpnService.running.value -> error = "Roketnas tidak menyala"
+                    intent.action == "dev.roketnas.BOOST" -> Boost.boost(ctx, uid)
+                    else -> Boost.end(ctx, uid)
+                }
+            }
             "dev.roketnas.WATCHDOG" -> Watchdog.check(ctx, "adb")
             "dev.roketnas.STATUS" -> {}
             "dev.roketnas.START" -> error = when {
@@ -99,11 +111,15 @@ class PolicyReceiver : BroadcastReceiver() {
             NpTunnel.lifted.value?.let { (app, tier) ->
                 append(",\"lifted\":\"").append(app).append("\",\"lifted_to\":\"").append(tier.name.lowercase()).append("\"")
             }
+            append(",\"ask_boost\":").append(AppSettings.askBoost.value)
+            append(",\"boosted\":[").append(Boost.uids.value.joinToString(",") { uid ->
+                "\"" + (Pkgs.packages(ctx, uid).firstOrNull() ?: "uid$uid") + "\""
+            }).append("]")
             val m = BusyPing.meter.value
             append(",\"busy_ping_ms\":").append(s.busyPingMs)
             append(",\"meter_busy_ms\":").append(m.busyMs ?: -1).append(",\"meter_idle_ms\":").append(m.idleMs ?: -1)
             append(",\"held\":[").append(NpTunnel.heldNow().joinToString(",") { (a, rate) ->
-                val name = Pkgs.packages(ctx, a.uid).firstOrNull() ?: "uid${a.uid}"
+                val name = Pkgs.nameOf(ctx, a.uid, p) ?: "uid${a.uid}"
                 "\"$name:${rate * 8 / 1000}kbit\""
             }).append("]")
             append(",\"flows_blocked\":").append(s.flowsBlocked)

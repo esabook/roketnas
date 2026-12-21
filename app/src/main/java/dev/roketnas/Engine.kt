@@ -109,6 +109,7 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
         label = "light",
     )
     val glow = animateColorAsState(if (on && !paused) Color(0xFF0A84FF) else Color.Transparent, label = "glow")
+    val blink = rememberBlink(paused)
 
     // The dial round the button: a face under the band, the scale's marks and numbers on it.
     val dark = c === dev.roketnas.ui.Dark
@@ -167,7 +168,7 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(width = 22.dp, height = 5.dp).clip(CircleShape).drawBehind { drawRect(light.value) })
+                    Box(Modifier.size(width = 22.dp, height = 5.dp).clip(CircleShape).drawBehind { drawRect(light.value.copy(alpha = light.value.alpha * blinkAlpha(blink.floatValue, 0.15f))) })
                     Spacer(Modifier.height(10.dp))
                     // As a car's: ENGINE over START STOP, the press's action lit.
                     Text("ENGINE", fontSize = 11.sp, letterSpacing = 2.sp, color = Color(0xFF8E8E93), fontWeight = FontWeight.SemiBold)
@@ -188,6 +189,31 @@ internal fun EngineButton(on: Boolean, paused: Boolean, starting: Boolean, onCli
         Reading(stringResource(R.string.home_ping_quiet), idle?.let { ms(ctx, it) } ?: "—", c.label)
     }
 }
+
+/**
+ * 1 → 0 → 1 every [BLINK_MS] while [on] (paused), else 1. Taken from the frame clock, so every
+ * caller in a frame (the lamp, the Resume button) blinks in step. An infinite-animation frame:
+ * UI tests pause it instead of never going idle.
+ */
+@Composable
+internal fun rememberBlink(on: Boolean): androidx.compose.runtime.MutableFloatState {
+    val v = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    androidx.compose.runtime.LaunchedEffect(on) {
+        v.floatValue = 1f
+        if (!on) return@LaunchedEffect
+        while (true) {
+            androidx.compose.animation.core.withInfiniteAnimationFrameMillis { t ->
+                v.floatValue = (0.5 + 0.5 * kotlin.math.cos(2 * Math.PI * (t % BLINK_MS) / BLINK_MS)).toFloat()
+            }
+        }
+    }
+    return v
+}
+
+/** A blink phase as an alpha from [low] (dark) to 1 (lit). */
+internal fun blinkAlpha(phase: Float, low: Float) = low + (1f - low) * phase
+
+private const val BLINK_MS = 1200L
 
 /** The button's metal rim and its dark face. */
 private val RIM = Brush.linearGradient(listOf(Color(0xFFE5E5EA), Color(0xFF8E8E93), Color(0xFF3A3A3C)))

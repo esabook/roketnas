@@ -152,7 +152,25 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   tempat, `Lang.generation` → `key()`; `LocaleManager` hanya diberi tahu di `onStop`, berlaku saat mulai berikutnya); manifest
   `configChanges="locale|layoutDirection|uiMode"`. Ganti bahasa/tema = potret layar lama (`ui/ScreenFade.kt`, `PixelCopy`) yang
   memudar di atas tampilan baru (animasi warna per frame tidak terlihat: frame pertama ±700 ms). Halaman berganti tanpa
-  animasi (`ui/Nav.kt`): geser ala iOS dicoba dan terasa lag (frame pertama halaman baru ratusan ms), dibuang. v0.2.0.
+  animasi (`ui/Nav.kt`): geser ala iOS dicoba dan terasa lag (frame pertama halaman baru ratusan ms), dibuang. v0.2.0. Gestur kembali
+  (2026-12-22) = `PredictiveBackHandler` gaya Material: hanya halaman atas mengecil/bergeser mengikuti jari (halaman bawah
+  tidak digambar selama gestur), dilepas = ganti seketika; lembar turun mengikuti gestur. Jangan pakai `BackHandler` biasa:
+  pratinjau kembali jadi mati.
+- Dahulukan sementara (2026-12-22): `vpn/Boost.kt`: aplikasi yang ditahan ≥ 10 dtk dan masih bergerak (≥ 128 KB) → notifikasi
+  "Dahulukan?" (kanal `tanya`, Dahulukan | Jangan tanya lagi); Utama sampai 30 dtk sepi atau tunnel berhenti, tidak disimpan
+  di profil. Pengaturan: "Tanya bila aplikasi lama menunggu" + "Tanya lagi aplikasi yang dilewati"; adb `BOOST`/`UNBOOST`.
+  Diuji di emulator 3G (shell Latar). Engine: `TCP_WINDOW_CLAMP` 4 MB dipasang sebelum `SO_RCVBUF` kecil di `before_connect`,
+  jadi skala jendela tidak terkunci 0 (HP Wi-Fi: unduhan HyperOS Latar di tunnel baru tertahan ±32 Mbit = 64 KB/RTT). Emulator:
+  wscale terima 6, 19 MB/dtk; p90 256 kbit 464 ms, EDGE ±593 ms (A/B HEAD ±590: setara). Melonggarkan syarat (tanpa buffer kecil
+  saat kapasitas belum terukur) dicoba: p90 256 457 → 767 ms, dibuang.
+- Layar utama dan notifikasi mengikuti engine, bukan profil (2026-12-22): `NpTunnel.firstUids` (Utama yang dikirim ke engine:
+  profil + aplikasi di layar + didahulukan) dan `raisedUids` (yang naik sementara, ikon berpanah); nama/ikon uid bersama lewat
+  `Pkgs.nameOf` (paket yang punya tingkat). Jeda manual = satu tombol "Lanjutkan"; jeda telepon = teks saja. Saat jeda lampu tombol ENGINE dan tombol Lanjutkan berkedip serempak (`rememberBlink`, jam frame, 1,2 dtk). Diuji di HP.
+- Profil bawaan (2026-12-22): `TierSuggestions` = kelompok aplikasi (chat, games, downloads, backup, video, social) dan
+  `presets`: Default (chat+game Utama; toko/unduhan/cadangan Latar; video Latar bila tier otomatis jalan), Main game (game +
+  Discord Utama; sisanya yang berat Latar, chat Biasa), Telepon dan rapat (chat Utama; game dan yang berat Latar), Unduhan dulu
+  (toko/unduhan + chat Utama; video, sosial, cadangan Latar). Semua bawaan tidak bisa diubah (`Profiles.builtIn`); profil
+  pengguna maks 6 (`Profiles.MAX`), tidak termasuk bawaan. Diuji di HP.
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.
@@ -223,7 +241,8 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - Dengan `adb root`, `adb shell` = uid 0 (selalu Utama): jalankan alat uji dengan `su 2000`.
 - Emulator: netd juga bisa mengosongkan tabel 1077 (BTS → internet): semua ping hilang. `bench.py` memeriksa
   jalur tiap ulangan; pasang lagi dengan `tools/emu-bts.sh up <profil>`.
-- `SO_RCVBUF` sebelum `connect()` mengunci skala jendela TCP ke 0 seumur flow (maks 64 KB per RTT), dan
+- `SO_RCVBUF` sebelum `connect()` mengunci skala jendela TCP ke 0 seumur flow (maks 64 KB per RTT), kecuali
+  `TCP_WINDOW_CLAMP` besar dipasang lebih dulu (kernel memilih skala dari min(clamp, rmem_max)), dan
   `SO_RCVBUF` kapan pun mematikan autotuning kernel. Sentuh hanya flow yang aplikasinya sudah dikenal dan
   memang perlu ditahan.
 - Median antrean estimator tertinggal saat satu flow unggah memenuhi link (sampel basi flow lain): untuk unggahan

@@ -20,6 +20,16 @@
     <string name="notice_resume">Lanjutkan</string>
     <string name="notice_turn_off">Matikan</string>
 
+    <string name="boost_channel">Pertanyaan</string>
+    <string name="boost_channel_desc">Bertanya apakah aplikasi yang sudah lama mengalah boleh didahulukan sampai selesai.</string>
+    <string name="boost_ask_title">%1$s sedang menunggu</string>
+    <string name="boost_ask_text">Sudah %1$d detik mengalah ke aplikasi lain dan masih ada data yang berjalan. Dahulukan sampai selesai?</string>
+    <string name="boost_go">Dahulukan</string>
+    <string name="boost_never">Jangan tanya lagi</string>
+    <string name="boost_on_title">%1$s didahulukan</string>
+    <string name="boost_on_text">Sampai sepi atau Roketnas dinyalakan ulang</string>
+    <string name="boost_undo">Batalkan</string>
+
     <string name="tile_paused_call">Dijeda karena panggilan</string>
     <string name="tile_paused">Dijeda</string>
     <string name="tile_ping">Ping %1$s</string>

@@ -2,7 +2,6 @@
 <resources>
     <!-- Home screen (MainActivity, Engine) -->
     <string name="home_paused_call">Paused during a call</string>
-    <string name="home_paused">Paused</string>
     <string name="home_resume">Resume</string>
     <string name="home_back_after_call">Roketnas turns back on after the call.</string>
     <string name="home_intro">When the network is slow, chat, calls, and games go first. Downloads and updates in the background wait their turn.</string>

@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -237,32 +238,36 @@ private fun Home(onStart: () -> Unit, onStop: () -> Unit, open: (Page) -> Unit) 
                 opening = { ProfilePicker(onManage = { open(Page.PROFILES) }) },
             )
             Spacer(Modifier.height(16.dp))
-            if (paused) {
+            if (forCall) {
+                // Paused for a call: it comes back by itself, nothing to press.
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(if (forCall) R.string.home_paused_call else R.string.home_paused),
-                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.orange,
-                )
-            }
-            if (byUser && !forCall) {
+                Text(stringResource(R.string.home_paused_call), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.orange)
+            } else if (byUser) {
+                // Paused by the user: one button brings it back, blinking with the button's lamp.
                 Spacer(Modifier.height(8.dp))
+                val blink = rememberBlink(true)
+                val orange = c.orange
                 Text(
                     stringResource(R.string.home_resume),
                     Modifier
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
+                        .drawBehind { drawRect(orange.copy(alpha = blinkAlpha(blink.floatValue, 0.45f))) }
                         .clickable(role = androidx.compose.ui.semantics.Role.Button) { PriorityVpnService.pause(ctx, false) }
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(vertical = 14.dp),
                     fontSize = 17.sp,
-                    color = c.blue,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
                 )
             }
             if (running && !paused) {
                 Spacer(Modifier.height(20.dp))
                 PriorityCard(openApps = { open(Page.APPS) })
-            } else {
+            } else if (!byUser || forCall) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(if (paused) R.string.home_back_after_call else R.string.home_intro),
+                    stringResource(if (forCall) R.string.home_back_after_call else R.string.home_intro),
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     color = c.secondaryLabel,

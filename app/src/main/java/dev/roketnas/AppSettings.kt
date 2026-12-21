@@ -12,6 +12,7 @@ object AppSettings {
     private const val WANT_ON = "ingin_menyala"
     private const val SUGGESTED = "saran_diterapkan"
     private const val LIFT_ON_SCREEN = "naikkan_yang_dibuka"
+    private const val ASK_BOOST = "tanya_dahulukan"
     private const val NOTICE_PING = "notif_ping"
     private const val NOTICE_ICONS = "notif_ikon"
     private const val NOTICE_EVERY = "notif_tiap_detik"
@@ -71,6 +72,9 @@ object AppSettings {
      * watched is what the user wants now. Needs Usage Access ([OnScreen.allowed]).
      */
     val liftOnScreen: StateFlow<Boolean> = _liftOnScreen
+    private val _askBoost = MutableStateFlow(true)
+    /** Ask, in a notification, whether an app held back for a while goes first for now ([Boost]). */
+    val askBoost: StateFlow<Boolean> = _askBoost
     private var loaded = false
 
     @Synchronized
@@ -80,6 +84,7 @@ object AppSettings {
         _pauseOnCall.value = p.getBoolean(PAUSE_ON_CALL, false)
         _wantOn.value = p.getBoolean(WANT_ON, false)
         _liftOnScreen.value = p.getBoolean(LIFT_ON_SCREEN, true)
+        _askBoost.value = p.getBoolean(ASK_BOOST, true)
         _noticePing.value = p.getBoolean(NOTICE_PING, true)
         _noticeIcons.value = p.getBoolean(NOTICE_ICONS, true)
         _noticeEvery.value = p.getInt(NOTICE_EVERY, 5).takeIf { it in NOTICE_EVERY_CHOICES } ?: 5
@@ -118,6 +123,13 @@ object AppSettings {
         load(ctx)
         _liftOnScreen.value = on
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(LIFT_ON_SCREEN, on).apply()
+    }
+
+    /** Read by the running tunnel at its next per-app read. */
+    fun setAskBoost(ctx: Context, on: Boolean) {
+        load(ctx)
+        _askBoost.value = on
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ASK_BOOST, on).apply()
     }
 
     /** Notification settings: saved, and the running service shows the change at once. */

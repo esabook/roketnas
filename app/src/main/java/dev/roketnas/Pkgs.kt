@@ -55,6 +55,16 @@ internal object Pkgs {
         runCatching { ctx.packageManager.getPackagesForUid(uid)?.toList() }.getOrNull().orEmpty()
     }
 
+    /**
+     * The package that stands for [uid] on screen: of a uid shared by several (the Download Manager
+     * shares one with Media Storage and MTP), the one with a level of its own in [policy], so the
+     * name and icon are the ones the user set; else the first. Null for a uid without packages.
+     */
+    fun nameOf(ctx: Context, uid: Int, policy: PolicyState): String? {
+        val pkgs = packages(ctx, uid)
+        return pkgs.firstOrNull { it in policy.utama || it in policy.latar || it in policy.blocked } ?: pkgs.firstOrNull()
+    }
+
     /** The system's name for a uid without an app ("android.uid.system:1000"), null if none. */
     fun nameForUid(ctx: Context, uid: Int): String? = uidNames.getOrPut(uid) {
         runCatching { ctx.packageManager.getNameForUid(uid) }.getOrNull().orEmpty()

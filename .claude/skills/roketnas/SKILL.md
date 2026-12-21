@@ -78,6 +78,10 @@ adb shell ip route get 8.8.8.8      # "dev tun0" = VPN aktif
   sehingga aplikasinya memakai TCP. `adb shell am broadcast -p dev.roketnas -a dev.roketnas.QUIC --ez tcp true|false`.
   STATUS: `tcp_for_latar`, `quic_to_tcp` (jumlah flow yang dialihkan), `udp_dropped_kb` / `udp_dropped_up_kb`
   (UDP unduh/unggah yang dibuang karena di atas jatah).
+- Dahulukan sementara: aplikasi yang ditahan ≥ 10 dtk (dan bergerak ≥ 128 KB) memunculkan notifikasi "Dahulukan?";
+  jika ya, uid-nya Utama sampai 30 dtk sepi atau tunnel berhenti (profil tidak berubah). Uji tanpa menunggu:
+  `adb shell am broadcast -p dev.roketnas -a dev.roketnas.BOOST|UNBOOST --es pkg <paket>`. STATUS: `boosted`,
+  `ask_boost`; log `policy: ... boosted [uid]`. Build debug juga menanyakan shell (uid 2000, uji emulator).
 - Ping saat sibuk (M6): STATUS `busy_ping_ms` (median ping probe detik terakhir; -1 = tidak ada unduhan Biasa/Latar),
   `meter_busy_ms`/`meter_idle_ms` (median semenit terakhir dan ping saat sepi, seperti di layar).
 - Ditahan (M6): STATUS `held` = `["paket:laju kbit", ...]`, aplikasi yang anggaran baca/tulisnya benar-benar habis dalam 2 dtk

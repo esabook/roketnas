@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import dev.roketnas.AppSettings
 import dev.roketnas.KeepAlive
+import dev.roketnas.Pkgs
 import dev.roketnas.Policy
 import dev.roketnas.PolicyState
 import dev.roketnas.Tier
@@ -72,6 +73,17 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             .filter { it.second * 8 >= 1000 }
             .sortedByDescending { it.second }
 
+        private val _firstUids = MutableStateFlow<Set<Int>>(emptySet())
+        /**
+         * The uids the engine has as Utama now: set so, the app on screen lifted to Utama, or
+         * boosted for now ([Boost]). What the screens show as going first; empty after a stop.
+         */
+        val firstUids: StateFlow<Set<Int>> = _firstUids
+
+        private val _raisedUids = MutableStateFlow<Set<Int>>(emptySet())
+        /** Of [firstUids], the ones Utama only for now (lifted on screen, boosted): shown with an arrow. */
+        val raisedUids: StateFlow<Set<Int>> = _raisedUids
+
         private val _lifted = MutableStateFlow<Pair<String, Tier>?>(null)
         /** The app on screen and the tier it rose to, while it rises; null after a stop. */
         val lifted: StateFlow<Pair<String, Tier>?> = _lifted
@@ -89,6 +101,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     /** The policy the engine has now, lift included; under [lock]. */
     private var sent: PolicyState? = null
     private var sentTcp: Boolean? = null
+    private var sentBoost: Set<Int>? = null
     private val bridge = Thread(::bridgeLoop, "np-bridge").apply { isDaemon = true }
 
     @Volatile
@@ -135,15 +148,21 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         val p = Policy.lifted(saved, pkg)
         _lifted.value = pkg?.let { Policy.liftOf(saved, it) }?.let { pkg to it }
         val tcp = AppSettings.tcpForLatar.value
-        if (p == sent && tcp == sentTcp) return@withEngine
+        // Apps going first for now (asked in a notification): Utama wins over Latar in the engine.
+        val boost = Boost.uids.value
+        if (p == sent && tcp == sentTcp && boost == sentBoost) return@withEngine
         sent = p
         sentTcp = tcp
+        sentBoost = boost
         val uids = Policy.uids(vpn, p.blocked)
-        val utama = Policy.uids(vpn, p.utama)
+        val utama = (Policy.uids(vpn, p.utama) + boost).distinct()
+        val liftedUid = _lifted.value?.takeIf { (_, t) -> t == Tier.UTAMA }?.let { (k, _) -> Pkgs.uid(vpn, k) }
+        _firstUids.value = utama.toSet()
+        _raisedUids.value = boost + listOfNotNull(liftedUid)
         val latar = Policy.uids(vpn, p.latar)
         it.setPolicy(uids, p.strict, utama, latar, tcp)
         Log.i(TAG, "policy: ${uids.size} apps blocked, strict ${p.strict}, utama $utama, latar $latar, tcp for latar $tcp, " +
-            "lifted ${_lifted.value?.let { (k, t) -> "$k to $t" } ?: "none"}")
+            "lifted ${_lifted.value?.let { (k, t) -> "$k to $t" } ?: "none"}, boosted $boost")
     }
 
     /** Follows the app on screen; the engine's tiers change when the lifted app does. Bridge thread. */
@@ -177,6 +196,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         }
         running = true
         Policy.onChange = ::applyPolicy
+        Boost.onChange = ::applyPolicy
         field.event("mulai", if (ipv6Upstream) "ipv6" else "")
         bridge.start()
     }
@@ -193,11 +213,13 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     fun shutdown() {
         running = false
         Policy.onChange = null
+        Boost.onChange = null
         bridge.interrupt()
         try { bridge.join(1000) } catch (_: InterruptedException) { }
         // After the bridge's last turn, which would hand this tunnel back to it.
         BusyPing.stopped(this)
         Story.stopped(vpn)
+        Boost.stopped(vpn)
         synchronized(lock) {
             if (closed) return
             engine.stop()
@@ -211,6 +233,8 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
             logUids(_stats.value)
         }
         _lifted.value = null
+        _firstUids.value = emptySet()
+        _raisedUids.value = emptySet()
         _rates.value = emptyMap()
         LastSeen.save(vpn)
         Usage.save(vpn)
@@ -248,6 +272,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         }.toMap()
         Usage.add(vpn, moved, now)
         Story.follow(vpn, apps, moved, _stats.value.busyPingMs.toLong(), now)
+        if (running) Boost.follow(vpn, apps, moved, now)
         lastDown = apps.associate { it.uid to it.bytesDown }
         lastUp = apps.associate { it.uid to it.bytesUp }
         val dt = now - lastAt
@@ -273,8 +298,11 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
                 var died = false
                 var seconds = emptyList<Second>()
                 turn++
-                // Unwatched, the per-app list follows as often as the notification shows it.
-                val apps = watched || turn % (dev.roketnas.AppSettings.noticeEvery.value * 2L).coerceAtLeast(1L) == 0L
+                // Unwatched, the per-app list follows as often as the notification shows it, but
+                // every 2 s while the scheduler holds apps back (Boost times how long they wait).
+                val s0 = _stats.value
+                val every = if (s0.targetDown > 0uL || s0.targetUp > 0uL) 4L else dev.roketnas.AppSettings.noticeEvery.value * 2L
+                val apps = watched || turn % every.coerceAtLeast(1L) == 0L
                 withEngine {
                     _stats.value = it.snapshot()
                     if (apps) _apps.value = it.apps()
