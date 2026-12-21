@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +44,10 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -72,8 +77,6 @@ import uniffi.np_core.LinkState
 import kotlin.math.PI
 import kotlin.math.sin
 
-/** Icons shown per half; the rest are a "+N". */
-private const val MAX_ICONS = 5
 
 /**
  * What Prioritas Komunikasi does now, in icons: the apps that go first above, the Latar ones
@@ -104,10 +107,10 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
             .clickable(role = Role.Button, onClickLabel = "Buka tier aplikasi", onClick = openApps),
     ) {
         Column {
-            Half(top.size, "didahulukan", top, grey = false, raised = up)
+            Half(top.size, "didahulukan", top, grey = false, raised = up, ring = c.cell)
             Wave(link)
             Box(Modifier.fillMaxWidth().background(lower)) {
-                Half(bottom.size, "di Latar", bottom, grey = true, raised = null)
+                Half(bottom.size, "di Latar", bottom, grey = true, raised = null, ring = lower.compositeOver(c.cell))
             }
         }
         Box(
@@ -125,57 +128,91 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
     if (info) InfoSheet(link, top.size, bottom.size, onApps = { info = false; openApps() }, onDismiss = { info = false })
 }
 
-/** One half: the count on the left, then the icons; a "•••" tile when there are none. */
+/** Icon size in the stack, and how much of each the next one covers (avatars, as in Sheets). */
+private val ICON = 40.dp
+private val OVERLAP = 14.dp
+private val RING = 2.5.dp
+
+/**
+ * One half: the count on the left, then the icons stacked, as many as fit (the rest a "+N");
+ * a "•••" when there are none. [ring] is the half's background: each icon is cut out of the
+ * one under it.
+ */
 @Composable
-private fun Half(count: Int, label: String, pkgs: List<String>, grey: Boolean, raised: String?) {
+private fun Half(count: Int, label: String, pkgs: List<String>, grey: Boolean, raised: String?, ring: Color) {
     val c = LocalIos.current
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 44.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.width(96.dp)) {
+        Column(Modifier.width(88.dp)) {
             Text("$count", fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = if (grey) c.secondaryLabel else c.label)
             Text(label, fontSize = 12.sp, lineHeight = 14.sp, color = c.secondaryLabel)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (pkgs.isEmpty()) Placeholder("•••")
-            for (pkg in pkgs.take(MAX_ICONS)) key(pkg) { AppIconTile(pkg, grey, raised = pkg == raised) }
-            if (pkgs.size > MAX_ICONS) Placeholder("+${pkgs.size - MAX_ICONS}")
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val step = ICON - OVERLAP
+            val room = ((maxWidth - ICON) / step).toInt() + 1
+            val shown = if (pkgs.size <= room) pkgs.size else (room - 1).coerceAtLeast(0)
+            Row(horizontalArrangement = Arrangement.spacedBy(-OVERLAP), verticalAlignment = Alignment.CenterVertically) {
+                if (pkgs.isEmpty()) Bubble("•••", ring)
+                for (pkg in pkgs.take(shown)) key(pkg) { AppIconTile(pkg, grey, raised = pkg == raised, ring = ring) }
+                if (pkgs.size > shown) Bubble("+${pkgs.size - shown}", ring)
+            }
         }
     }
 }
 
+/** A round tile with a word in it, ringed like the icons. */
 @Composable
-private fun Placeholder(text: String) {
+private fun Bubble(text: String, ring: Color) {
     val c = LocalIos.current
-    Box(Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(c.track), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.size(ICON).clip(CircleShape).background(ring).padding(RING).clip(CircleShape).background(c.track),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.secondaryLabel)
     }
 }
 
-private val greyscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+/** Grey and faded toward white, without transparency (the icon under it must not show through). */
+private val greyscale = ColorFilter.colorMatrix(
+    ColorMatrix().apply {
+        setToSaturation(0f)
+        timesAssign(ColorMatrix(floatArrayOf(0.55f, 0f, 0f, 0f, 115f, 0f, 0.55f, 0f, 0f, 115f, 0f, 0f, 0.55f, 0f, 115f, 0f, 0f, 0f, 1f, 0f)))
+    },
+)
 
-/** An app's icon (loaded once, off the main thread); the one on screen gets an arrow. */
+/** An app's icon in a ringed circle (loaded once, off the main thread); the one on screen gets an arrow. */
 @Composable
-private fun AppIconTile(pkg: String, grey: Boolean, raised: Boolean) {
+private fun AppIconTile(pkg: String, grey: Boolean, raised: Boolean, ring: Color) {
     val ctx = LocalContext.current
     val c = LocalIos.current
     // Keyed by the package: a tile the list hands to another app must not keep the old icon.
     val icon by produceState(Icons.cached(pkg), pkg) { value = Icons.cached(pkg) ?: withContext(Dispatchers.IO) { Icons.load(ctx, pkg) } }
     val name = remember(pkg) { appLabel(ctx, pkg) }
-    Box(Modifier.size(36.dp).semantics { contentDescription = name }) {
+    Box(Modifier.size(ICON).semantics { contentDescription = name }) {
         val i = icon
         if (i != null) {
-            Image(i, null, Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)), colorFilter = if (grey) greyscale else null, alpha = if (grey) 0.55f else 1f)
+            Box(Modifier.size(ICON).clip(CircleShape).background(ring).padding(RING).clip(CircleShape).background(Color.White)) {
+                Image(i, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (grey) greyscale else null)
+            }
         } else {
-            Placeholder(name.take(1).uppercase())
+            Bubble(name.take(1).uppercase(), ring)
         }
         if (raised) {
             Box(
-                Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp).size(16.dp).clip(CircleShape).background(c.blue),
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(3.dp, (-3).dp)
+                    .size(17.dp)
+                    .clip(CircleShape)
+                    .background(ring)
+                    .padding(1.5.dp)
+                    .clip(CircleShape)
+                    .background(c.blue),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Glyphs.arrowUp, null, Modifier.size(11.dp), tint = androidx.compose.ui.graphics.Color.White)
+                Icon(Glyphs.arrowUp, null, Modifier.size(10.dp), tint = Color.White)
             }
         }
     }
@@ -280,7 +317,7 @@ private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit
                     "Angka di kiri",
                     Glyphs.doc,
                     c.indigo,
-                    subtitle = "Jumlah aplikasi di tiap kelompok. Paling banyak $MAX_ICONS ikon tampil; sisanya \"+N\". " +
+                    subtitle = "Jumlah aplikasi di tiap kelompok. Ikon yang tidak muat diringkas menjadi \"+N\". " +
                         "\"•••\" berarti kelompok itu masih kosong.",
                 )
             }

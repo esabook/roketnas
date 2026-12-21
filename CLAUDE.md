@@ -63,7 +63,7 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   dapat pacing dan `SO_RCVBUF` kecil sejak SYN. Emulator p90: 256 unduh 759 → 457 ms, unggah 2.043 → 1.297,
   4 koneksi 3.083 → 1.096; EDGE unduh 1.043 → 447, unggah 2.949 → 2.296 (rincian PLAN M5).
 - M6 (2026-12-21): "Mode Komunikasi" → "Prioritas Komunikasi". Kalimat ringkasan di layar utama diganti kotak
-  ikon (`PriorityCard.kt`): atas = ikon Utama (aplikasi di layar yang naik ke Utama diberi panah), bawah = ikon
+  ikon bulat bertumpuk ala avatar Sheets (`PriorityCard.kt`, sebanyak yang muat, sisanya "+N"): atas = ikon Utama (aplikasi di layar yang naik ke Utama diberi panah), bawah = ikon
   Latar abu-abu, dipisah garis ombak beranimasi menurut keadaan jaringan (sepi/lancar/padat), angka di kiri,
   (i) = lembar penjelas; ketuk kotak = Tier aplikasi. Tier aplikasi: tombol urutkan (Nama / Terakhir terhubung /
   Data, centang kelompok pengguna/sistem; disimpan di prefs `tampilan`), dua slot (Utama di atas, Lainnya di
