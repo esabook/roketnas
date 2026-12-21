@@ -25,18 +25,18 @@ private val HOW = listOf(
         "Cara kerja",
         "Roketnas memasang VPN lokal: lalu lintas semua aplikasi lewat Roketnas di HP ini lalu langsung ke " +
             "internet. Tidak ada server Roketnas; data Anda tidak dikirim ke mana pun. Saat jaringan penuh, " +
-            "aplikasi Latar ditahan lebih dulu, lalu Biasa, supaya aplikasi Utama (telepon, chat, game) tetap lancar.",
+            "aplikasi Mengalah ditahan lebih dulu, lalu Biasa, supaya aplikasi Utama (telepon, chat, game) tetap lancar.",
     ),
     Entry(
         "Prioritas aplikasi",
-        "Utama (bintang): selalu didahulukan. Biasa (mata): jalan seperti biasa, bawaan semua aplikasi. Latar " +
-            "(bulan): mengalah saat jaringan sibuk, cocok untuk unduhan, pembaruan, dan cadangan foto. Blokir " +
+        "Utama (bintang): selalu didahulukan. Biasa (mata): jalan seperti biasa, bawaan semua aplikasi. Mengalah " +
+            "(bulan): menunggu saat jaringan sibuk, cocok untuk unduhan, pembaruan, dan cadangan foto. Blokir " +
             "(silang): tidak bisa memakai internet. Sistem Android dan DNS selalu Utama.",
     ),
     Entry(
         "Aplikasi yang sedang dibuka",
-        "Aplikasi di layar naik satu tingkat selama dibuka: Latar jadi Biasa, Biasa jadi Utama. Jadi TikTok atau " +
-            "YouTube boleh di Latar: saat ditonton videonya tetap jalan, saat ditinggal tidak merebut jaringan. " +
+        "Aplikasi di layar naik satu tingkat selama dibuka: Mengalah jadi Biasa, Biasa jadi Utama. Jadi TikTok atau " +
+            "YouTube boleh dijadikan Mengalah: saat ditonton videonya tetap jalan, saat ditinggal tidak merebut jaringan. " +
             "Turun lagi 2 detik setelah ditinggal atau layar mati. Butuh izin Akses Penggunaan; bisa dimatikan " +
             "di Pengaturan.",
     ),
@@ -93,8 +93,8 @@ private val LIMITS = listOf(
             "jaringan BTS sendiri padat, semua aplikasi tetap lambat.",
     ),
     Entry(
-        "Unduhan Latar lebih lambat",
-        "Memang begitu: aplikasi Latar menunggu selama aplikasi lain butuh jaringan. Pindahkan ke Biasa " +
+        "Unduhan aplikasi Mengalah lebih lambat",
+        "Memang begitu: aplikasi Mengalah menunggu selama aplikasi lain butuh jaringan. Pindahkan ke Biasa " +
             "bila unduhannya sedang Anda tunggu.",
     ),
 )

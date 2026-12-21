@@ -89,18 +89,21 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
     val ctx = LocalContext.current
     val c = LocalIos.current
     val rates by NpTunnel.rates.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val traffic by NpTunnel.apps.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     var info by remember { mutableStateOf(false) }
-    val onlyActive by AppSettings.cardActive.collectAsStateWithLifecycle()
-    // With "Hitung yang aktif saja": only the apps moving something now.
-    val moving = { pkgs: Set<String> -> if (onlyActive) pkgs.filterTo(HashSet()) { (rates[Icons.uid(ctx, it)] ?: 0L) > 0 } else pkgs }
-    // The app on screen goes first when it was lifted to Utama; one lifted out of Latar is no
-    // longer waiting.
+    // What happens now, not what is set: on top the Utama apps using the internet (and the app
+    // on screen when it rose to Utama), below the apps held back this moment. How many are set
+    // to each level is on Prioritas aplikasi.
     val up = lifted?.takeIf { it.second == Tier.UTAMA }?.first
-    val top = remember(policy, up, rates, onlyActive) {
-        val busy = byTraffic(ctx, moving(policy.utama - setOfNotNull(up)), rates)
-        listOfNotNull(up) + busy
+    val top = remember(policy, up, rates) {
+        val moving = policy.utama.filterTo(HashSet()) { it != up && (rates[Icons.uid(ctx, it)] ?: 0L) > 0 }
+        listOfNotNull(up) + byTraffic(ctx, moving, rates)
     }
-    val bottom = remember(policy, lifted, rates, onlyActive) { byTraffic(ctx, moving(policy.latar - setOfNotNull(lifted?.first)), rates) }
+    val bottom = remember(traffic, rates) {
+        val pm = ctx.packageManager
+        val held = traffic.filter { it.held }.mapNotNullTo(HashSet()) { pm.getPackagesForUid(it.uid)?.firstOrNull() }
+        byTraffic(ctx, held, rates)
+    }
     val lower = c.track.copy(alpha = 0.2f)
 
     Box(
@@ -111,10 +114,10 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
             .clickable(role = Role.Button, onClickLabel = "Buka prioritas aplikasi", onClick = openApps),
     ) {
         Column {
-            Half(top.size, if (onlyActive) "didahulukan, aktif" else "didahulukan", top, grey = false, raised = up, ring = c.cell)
+            Half(top.size, "didahulukan", top, grey = false, raised = up, ring = c.cell)
             Wave(link)
             Box(Modifier.fillMaxWidth().background(lower)) {
-                Half(bottom.size, if (onlyActive) "di Latar, aktif" else "di Latar", bottom, grey = true, raised = null, ring = lower.compositeOver(c.cell))
+                Half(bottom.size, "mengalah", bottom, grey = true, raised = null, ring = lower.compositeOver(c.cell))
             }
         }
         Box(
@@ -282,25 +285,25 @@ private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit
         run {
             group {
                 Row(
-                    "Atas: Utama ($top)",
+                    "Atas: didahulukan sekarang ($top)",
                     Glyphs.star,
                     c.orange,
-                    subtitle = "Chat, telepon, dan game. Selalu didahulukan saat jaringan sibuk. Aplikasi yang " +
-                        "sedang Anda buka ikut naik ke sini (tanda panah biru).",
+                    subtitle = "Aplikasi Utama yang sedang memakai internet. Aplikasi yang sedang Anda buka ikut " +
+                        "naik ke sini (tanda panah biru).",
                 )
                 Row(
-                    "Bawah: Latar ($bottom)",
+                    "Bawah: sedang mengalah ($bottom)",
                     Glyphs.moon,
                     c.indigo,
-                    subtitle = "Unduhan, pembaruan, dan cadangan. Mengalah saat jaringan sibuk, lalu jalan lagi " +
-                        "saat sepi. Aplikasi Biasa tidak ditampilkan.",
+                    subtitle = "Aplikasi yang saat ini ditahan agar yang didahulukan lancar. Jalan lagi saat " +
+                        "jaringan sepi. Kosong berarti tidak ada yang perlu ditahan.",
                 )
                 Row(
                     "Garis ombak: jaringan sekarang",
                     Glyphs.chart,
                     c.blue,
-                    subtitle = "Datar: sepi. Ombak biru: lancar. Ombak oranye tinggi: sibuk, aplikasi Latar dan " +
-                        "Biasa sedang mengalah. Sekarang: " + when (link) {
+                    subtitle = "Datar: sepi. Ombak biru: lancar. Ombak oranye tinggi: sibuk, aplikasi Mengalah dan " +
+                        "Biasa sedang ditahan. Sekarang: " + when (link) {
                             LinkState.IDLE -> "sepi."
                             LinkState.ACTIVE -> "lancar."
                             LinkState.CONGESTED -> "sibuk."
@@ -310,8 +313,8 @@ private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit
                     "Angka di kiri",
                     Glyphs.doc,
                     c.indigo,
-                    subtitle = "Jumlah aplikasi di tiap kelompok. Ikon yang tidak muat diringkas jadi \"+N\". " +
-                        "\"•••\" berarti kelompok itu masih kosong.",
+                    subtitle = "Jumlah aplikasi di tiap baris saat ini, bukan jumlah yang Anda tetapkan (itu ada di " +
+                        "Prioritas aplikasi). Ikon yang tidak muat diringkas jadi \"+N\"; \"•••\" berarti kosong.",
                 )
             }
             group { ActionRow("Atur prioritas aplikasi", onApps) }

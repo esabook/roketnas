@@ -63,9 +63,9 @@ internal class Notice(private val ctx: Context) {
         val held = if (state == State.ON) {
             apps.filter { it.held }.sortedByDescending { rates[it.uid] ?: 0L }.mapNotNull { nameOf(it.uid) }.distinct()
         } else emptyList()
-        // Utama apps moving something now first, then the rest by name.
-        val busy = apps.filter { (rates[it.uid] ?: 0L) > 0 }.mapNotNull { nameOf(it.uid) }.toSet()
-        val first = policy.utama.sortedWith(compareBy<String> { it !in busy }.thenBy { it })
+        // What happens now, as on the home screen: the Utama apps using the internet, busiest first.
+        val first = apps.filter { (rates[it.uid] ?: 0L) > 0 }.sortedByDescending { rates[it.uid] ?: 0L }
+            .mapNotNull { nameOf(it.uid) }.distinct().filter { it in policy.utama }
         val measured = BusyPing.meter.value.busyMs ?: NpTunnel.stats.value.busyPingMs.toInt().takeIf { it > 0 }
 
         AppSettings.load(ctx)
@@ -82,13 +82,13 @@ internal class Notice(private val ctx: Context) {
         }
         val text = when (state) {
             State.ON -> listOfNotNull(
-                "Antrean: ${held.size}",
+                "Mengalah: ${held.size}",
                 ping?.let { "Ping sibuk: $it ms" },
             ).joinToString(" · ")
             State.PAUSED -> "Lalu lintas berjalan tanpa diatur. Ketuk Lanjutkan untuk menyalakan lagi."
             State.CALL -> "Menyala lagi setelah panggilan selesai."
         }
-        val key = listOf(state, title, text, first, held, policy.latar, showIcons)
+        val key = listOf(state, title, text, first, held, showIcons)
         if (!force && key == shown) return null
         shown = key
 
@@ -96,8 +96,8 @@ internal class Notice(private val ctx: Context) {
         val foldedKey = listOf(held.isNotEmpty(), folded)
         if (foldedKey != shownFolded) { shownFolded = foldedKey; foldedBitmap = stack(folded, grey = held.isNotEmpty(), max = FOLDED_MAX) }
         if (first != firstKey) { firstKey = first; firstBitmap = stack(first, grey = false) }
-        // The lower row: the apps waiting, or else (none waiting) the Latar apps, as on the home screen.
-        val lower = held.ifEmpty { policy.latar.sorted() }
+        // The lower row: the apps held back now; hidden when none is.
+        val lower = held
         if (lower != waitingKey) { waitingKey = lower; waitingBitmap = stack(lower, grey = true) }
 
         val small = RemoteViews(ctx.packageName, R.layout.notice_small).apply {
@@ -113,12 +113,12 @@ internal class Notice(private val ctx: Context) {
             setImageViewResource(R.id.first_label, R.drawable.ic_tier_utama)
             setContentDescription(R.id.first_label, "Didahulukan")
             setImageViewResource(R.id.waiting_label, R.drawable.ic_tier_latar)
-            setContentDescription(R.id.waiting_label, if (held.isEmpty()) "Latar" else "Mengantre")
+            setContentDescription(R.id.waiting_label, "Mengalah")
             val on = state == State.ON && showIcons
             val f = firstBitmap
-            if (on && f != null) setImageViewBitmap(R.id.first, f) else setViewVisibility(R.id.first_row, android.view.View.GONE)
+            if (on && f != null && first.isNotEmpty()) setImageViewBitmap(R.id.first, f) else setViewVisibility(R.id.first_row, android.view.View.GONE)
             val w = waitingBitmap
-            if (on && w != null) setImageViewBitmap(R.id.waiting, w) else setViewVisibility(R.id.waiting_row, android.view.View.GONE)
+            if (on && w != null && lower.isNotEmpty()) setImageViewBitmap(R.id.waiting, w) else setViewVisibility(R.id.waiting_row, android.view.View.GONE)
         }
 
         val open = PendingIntent.getActivity(ctx, 1,

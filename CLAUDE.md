@@ -84,6 +84,10 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
 - M6 (2026-12-21, malam): Profil (`Profiles.kt`, `ProfilesUi.kt`): "Saran Roketnas" (dari `TierSuggestions`, tidak
   bisa diubah, bawaan) + profil pengguna, maks 7; beda dari profil = "diubah" (banding set aplikasi terpasang);
   simpan ke profil / profil baru / kembalikan. Semua lembar lewat `IosSheet`; blur bar bertahap 32 dp. Diuji di HP.
+- M6 (2026-12-21, malam): tingkat "Latar" tampil "Mengalah" (kode tetap `Tier.LATAR`); kotak layar utama dan
+  notifikasi menampilkan keadaan sekarang (Utama yang memakai internet / yang ditahan), opsi "Hitung yang aktif
+  saja" dibuang; profil: dua tombol (Ubah|Hapus atau Atur ulang, mode ubah Batal|Simpan), ikon pensil-garis =
+  diubah; `ui/TopToast.kt` (dari clumsy-droid).
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Belum ada yang di-push; repo ini belum punya remote. Push hanya kalau pemilik meminta.

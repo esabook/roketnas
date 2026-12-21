@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.roketnas.ui.TopToastHost
 import dev.roketnas.ui.GlassButton
 import dev.roketnas.ui.Glyphs
 import dev.roketnas.ui.LocalIos
@@ -118,6 +119,7 @@ class MainActivity : ComponentActivity() {
                         Page.PROFILES -> ProfilesPage(onBack = back)
                     }
                     }
+                    TopToastHost()
                 }
             }
         }
@@ -427,5 +429,5 @@ private fun uidName(ctx: Context, uid: Int): String = when (uid) {
 internal fun tierName(t: Tier) = when (t) {
     Tier.UTAMA -> "Utama"
     Tier.BIASA -> "Biasa"
-    Tier.LATAR -> "Latar"
+    Tier.LATAR -> "Mengalah"
 }

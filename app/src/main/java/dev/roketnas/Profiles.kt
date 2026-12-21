@@ -90,9 +90,12 @@ object Profiles {
         save(ctx) { it.copy(selected = id) }
     }
 
+    /** No room for another profile. */
+    fun full(ctx: Context) = load(ctx).custom.size >= MAX - 1
+
     /** The rules in force as a new profile, selected; null when there are [MAX] already. */
     fun saveNew(ctx: Context, name: String, desc: String, policy: PolicyState): String? {
-        if (load(ctx).custom.size >= MAX - 1) return null
+        if (full(ctx)) return null
         val id = "p" + System.currentTimeMillis()
         save(ctx) { it.copy(custom = it.custom + Profile(id, name.trim(), desc.trim(), Rules.of(policy)), selected = id) }
         return id

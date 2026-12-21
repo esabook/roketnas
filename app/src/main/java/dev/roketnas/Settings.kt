@@ -115,11 +115,10 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         if (granted) AppSettings.setPauseOnCall(ctx, true)
     }
 
-    val cardActive by AppSettings.cardActive.collectAsStateWithLifecycle()
     IosPage("Pengaturan", back = "Roketnas", onBack = onBack) {
         group(
             header = "Prioritas Komunikasi",
-            info = "Aplikasi yang sedang Anda buka naik satu tingkat (Latar ke Biasa, Biasa ke Utama), jadi " +
+            info = "Aplikasi yang sedang Anda buka naik satu tingkat (Mengalah ke Biasa, Biasa ke Utama), jadi " +
                 "video yang ditonton tidak tersendat. Jeda saat panggilan membantu panggilan Wi-Fi (VoWiFi) " +
                 "yang gagal saat Roketnas aktif.",
         ) {
@@ -148,10 +147,9 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
         group(
             header = "Aplikasi",
             info = "Mode ketat memblokir juga koneksi yang aplikasinya tidak dikenali. DNS dan sistem tetap jalan.\n\n" +
-                "Angka di kotak layar utama adalah jumlah aplikasi yang Anda tetapkan Utama dan Latar, bukan yang " +
-                "sedang berjalan. Latar adalah nama tingkat (mengalah saat jaringan sibuk), bukan \"berjalan di " +
-                "latar belakang\". Dengan Hitung yang aktif saja, kotak hanya menghitung aplikasi yang sedang " +
-                "memakai internet.\n\nProfil menyimpan semua prioritas aplikasi; ganti profil untuk berpindah cepat.",
+                "Kotak di layar utama menampilkan keadaan sekarang: aplikasi Utama yang sedang memakai internet, " +
+                "dan aplikasi yang sedang ditahan. Jumlah yang Anda tetapkan per tingkat ada di Prioritas aplikasi." +
+                "\n\nProfil menyimpan semua prioritas aplikasi; ganti profil untuk berpindah cepat.",
         ) {
             ProfileRow { open(Page.PROFILES) }
             Row(
@@ -168,9 +166,6 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
                 }
             }
             ToggleRow("Mode ketat", policy.strict, { Policy.setStrict(ctx, it) }, Glyphs.shield, c.red)
-            ToggleRow(
-                "Hitung yang aktif saja", cardActive, { AppSettings.setCardActive(ctx, it) }, Glyphs.chart, c.teal,
-            )
         }
         group(header = "Tampilan") {
             Row("Notifikasi", Glyphs.bell, c.red, chevron = true, onClick = { open(Page.NOTICE) })
@@ -606,7 +601,7 @@ private fun MeaningSheet(onDismiss: () -> Unit) {
     IosSheet("Arti tanda dan prioritas", onDismiss) {
         run {
             group(
-                footer = "Saat jaringan sibuk, Latar mengalah lebih dulu, lalu Biasa. Ketuk aplikasi untuk mengubah " +
+                footer = "Saat jaringan sibuk, aplikasi Mengalah ditahan lebih dulu, lalu Biasa. Ketuk aplikasi untuk mengubah " +
                     "prioritasnya, atau tombol pensil di atas untuk mengubah semuanya sekaligus. Sistem Android dan DNS selalu Utama.",
                 icons = false,
             ) {
@@ -648,7 +643,7 @@ private fun look(tier: Tier?): TierLook {
     return when (tier) {
         Tier.UTAMA -> TierLook(Glyphs.star, c.orange, "Utama", "Selalu didahulukan")
         Tier.BIASA -> TierLook(Glyphs.eye, c.gray, "Biasa", "Jalan seperti biasa")
-        Tier.LATAR -> TierLook(Glyphs.moon, c.indigo, "Latar", "Mengalah saat jaringan sibuk")
+        Tier.LATAR -> TierLook(Glyphs.moon, c.indigo, "Mengalah", "Menunggu saat jaringan sibuk")
         null -> TierLook(Glyphs.cross, c.red, "Blokir", "Tidak bisa memakai internet")
     }
 }
@@ -712,7 +707,7 @@ private fun AppRow(
             }
             if (held) {
                 Text(
-                    "Mengalah" + (rate?.let { " · ${kbit(it.toULong())}" } ?: ""),
+                    "Ditahan" + (rate?.let { " · ${kbit(it.toULong())}" } ?: ""),
                     Modifier.clip(CircleShape).background(c.orange.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
