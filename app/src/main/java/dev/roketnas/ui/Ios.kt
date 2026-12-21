@@ -594,21 +594,20 @@ fun IosSheet(
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
-        // iOS's: no Material handle (it took 22 dp above the title). A form sheet closes by its
-        // buttons; any other has a small grabber and a round close button.
+        // A floating card, 16 dp from the screen's edges with the dimmed page showing round it:
+        // the sheet itself is clear, no handle (a form sheet closes by its buttons, any other by
+        // its round close button, a swipe or a tap outside).
         dragHandle = null,
-        containerColor = c.groupedBackground,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(0.dp),
     ) {
-        val form = cancel != null || done != null
-        Box(Modifier.fillMaxWidth().height(if (form) 10.dp else 8.dp)) {
-            if (!form) {
-                Box(
-                    Modifier.align(Alignment.BottomCenter).size(width = 36.dp, height = 5.dp)
-                        .clip(CircleShape).background(c.tertiaryLabel.copy(alpha = 0.5f)),
-                )
-            }
-        }
+      val form = cancel != null || done != null
+      Column(
+          Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth()
+              .clip(RoundedCornerShape(28.dp)).background(c.groupedBackground),
+      ) {
+        Spacer(Modifier.height(8.dp))
         // The bar: Batal on the left, the title, the action (bold) or the close button on the right.
         Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp)) {
             cancel?.let {
@@ -621,12 +620,14 @@ fun IosSheet(
             }
             Text(
                 title,
-                Modifier.align(Alignment.Center).padding(horizontal = 88.dp),
+                // Clear of Batal | Simpan in a form sheet, of the 30 dp close button otherwise.
+                Modifier.align(Alignment.Center).padding(horizontal = if (form) 80.dp else 46.dp),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = c.label,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
             done?.let {
                 Text(
@@ -650,6 +651,7 @@ fun IosSheet(
             content()
             item { Spacer(Modifier.height(20.dp)) }
         }
+      }
     }
 }
 
