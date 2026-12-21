@@ -96,7 +96,7 @@ internal fun PriorityCard(link: LinkState, policy: PolicyState, lifted: Pair<Str
     // to each level is on Prioritas aplikasi.
     val up = lifted?.takeIf { it.second == Tier.UTAMA }?.first
     val top = remember(policy, up, rates) {
-        val moving = policy.utama.filterTo(HashSet()) { it != up && (rates[Icons.uid(ctx, it)] ?: 0L) > 0 }
+        val moving = policy.utama.filterTo(HashSet()) { it != up && (Icons.uid(ctx, it)?.let { u -> rates[u] } ?: 0L) > 0 }
         listOfNotNull(up) + byTraffic(ctx, moving, rates)
     }
     val bottom = remember(traffic, rates) {
@@ -324,7 +324,7 @@ private fun InfoSheet(link: LinkState, top: Int, bottom: Int, onApps: () -> Unit
 
 /** Packages by what they move now, the busiest first, then by name. */
 private fun byTraffic(ctx: Context, pkgs: Set<String>, rates: Map<Int, Long>): List<String> =
-    pkgs.sortedWith(compareByDescending<String> { rates[Icons.uid(ctx, it)] ?: 0L }.thenBy { appLabel(ctx, it).lowercase() })
+    pkgs.sortedWith(compareByDescending<String> { Icons.uid(ctx, it)?.let { u -> rates[u] } ?: 0L }.thenBy { appLabel(ctx, it).lowercase() })
 
 /** App icons and uids by package, loaded once per process. */
 private object Icons {
@@ -345,7 +345,11 @@ private object Icons {
         b.asImageBitmap()
     }.getOrNull()?.also { icons[pkg] = it }
 
-    fun uid(ctx: Context, pkg: String): Int = uids.getOrPut(pkg) {
-        runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).uid }.getOrDefault(-1)
-    }
+    /**
+     * Null for a package that is not installed, and not kept: -1 would be the unknown-uid traffic
+     * in [NpTunnel.rates] (an uninstalled Utama app showed as moving), and the app may be
+     * installed later.
+     */
+    fun uid(ctx: Context, pkg: String): Int? = uids[pkg]
+        ?: runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()?.also { uids[pkg] = it }
 }

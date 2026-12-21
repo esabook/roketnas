@@ -57,7 +57,9 @@ class PolicyReceiver : BroadcastReceiver() {
                 VpnService.prepare(ctx) != null -> "izin VPN belum diberikan"
                 else -> runCatching { PriorityVpnService.start(ctx) }.exceptionOrNull()?.let { "gagal mulai: ${it.message}" }
             }
-            "dev.roketnas.STOP" -> if (PriorityVpnService.running.value) {
+            // active, not running: paused (from the notification or for a call) the tunnel is down
+            // but the service is on and must stop too.
+            "dev.roketnas.STOP" -> if (PriorityVpnService.active.value) {
                 error = runCatching { PriorityVpnService.stop(ctx) }.exceptionOrNull()?.let { "gagal berhenti: ${it.message}" }
             }
             "dev.roketnas.PAUSE", "dev.roketnas.RESUME" -> if (PriorityVpnService.active.value) {

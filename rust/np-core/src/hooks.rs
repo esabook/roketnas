@@ -238,6 +238,9 @@ pub struct CountingHooks {
     up_ramp: u64,
     /// The link held the upload ramp once on this network: it grows in small steps since.
     up_ramp_held: bool,
+    /// What the far ends acknowledged of Latar uploads in the second before (bytes), see
+    /// sweep_acked: the upload ramp paces those alone, so only they tell whether it held them.
+    latar_acked: u64,
     /// The highest queue a moving Biasa or Latar upload saw in the second before (ms), see
     /// sweep_acked.
     up_queue_ms: u32,
@@ -293,6 +296,7 @@ impl CountingHooks {
             bulk_up: 1,
             up_ramp: 0,
             up_ramp_held: false,
+            latar_acked: 0,
             base_rtt_ms: 0,
             cap_down: 0,
             rate_up: 0,
@@ -324,6 +328,9 @@ impl CountingHooks {
             self.rec.acked(acked);
             if e.tier != Tier::Utama {
                 self.sched.up.carried(acked);
+            }
+            if e.tier == Tier::Latar {
+                self.latar_acked += acked;
             }
             if acked > 0 && e.tier != Tier::Utama && t.min_rtt_us > 0 {
                 // An upload that moved: its own smoothed RTT over its handshake's is the uplink's
@@ -369,21 +376,24 @@ impl CountingHooks {
             (self.bulk_down, self.bulk_up) = (down.max(1), up.max(1));
             // The upload ramp grows while uploads leave the queue low and the pace is what held
             // them (see RAMP_PACE).
+            // Measured on the Latar uploads it paces: Utama (and Biasa) uploads are not paced,
+            // so counted in they grew the ramp past a slow link.
+            let latar = std::mem::take(&mut self.latar_acked);
             let ramping = self.up_ramp != 0 && self.up_ramp != RAMP_DONE;
             if ramping && self.sched.up.target().is_none() {
                 // Far under it is an upload starting or pausing, not a link.
-                let share = e.rate_up as f64 / self.up_ramp as f64;
+                let share = latar as f64 / self.up_ramp as f64;
                 let held = (0.5..RAMP_FOLLOWED).contains(&share) && up_queue >= RAMP_QUEUE_MS;
                 if calm_up && share >= RAMP_FOLLOWED {
                     let grown = if self.up_ramp_held { self.up_ramp * 6 / 5 } else { self.up_ramp * 3 / 2 };
                     self.up_ramp = if self.up_ramp >= MAX_PACE { RAMP_DONE } else { grown.min(MAX_PACE) };
-                } else if e.rate_up > 0 && (held || !calm_up) {
+                } else if latar > 0 && (held || !calm_up) {
                     self.up_ramp_held = true;
                     // The link, not the pace, held the uploads (or a queue grew): back to what
                     // got through, under it while a queue drains, so the next step starts from
                     // the link and not over it (EDGE: 8, 12, 18 KB/s on a 12.5 KB/s link).
                     let under = if calm_up { RAMP_UNDER } else { PACE_DRAIN };
-                    self.up_ramp = ((e.rate_up as f64 * under) as u64).clamp(MIN_PACE, self.up_ramp);
+                    self.up_ramp = ((latar as f64 * under) as u64).clamp(MIN_PACE, self.up_ramp);
                 }
             }
             if let Some((&ip, _)) = self.bulk_by_server.iter().max_by_key(|x| x.1) {
@@ -627,11 +637,23 @@ const FIRST_BURST: u64 = 2 * 1460;
 /// only keeps the send buffer from going out faster than the link), a Latar one before any
 /// target to its share of the ramp, any other is not paced. Set again when it moved by a tenth.
 fn pace_upload(e: &mut Entry, fd: RawFd, target: Option<f64>, ramp: u64, bulk: usize, rate: u64, calm: bool) {
-    let want = match (e.tier, target) {
+    let want = upload_pace(e.tier, target, ramp, bulk, rate, calm);
+    if want == e.pace || (want != 0 && e.pace != 0 && want * 10 < e.pace * 11 && want * 11 > e.pace * 10) {
+        return;
+    }
+    e.pace = want;
+    set_pace(fd, want);
+}
+
+/// The pace [`pace_upload`] wants (bytes/s, 0: none).
+fn upload_pace(tier: Tier, target: Option<f64>, ramp: u64, bulk: usize, rate: u64, calm: bool) -> u64 {
+    match (tier, target) {
         (Tier::Utama, _) => 0,
         // A queue on the uplink: under what got through, so it drains now rather than after
         // the scheduler's next cut (which waits for the last one to show, seconds on EDGE).
-        (_, Some(t)) if !calm && rate > 0 => (t.min(rate as f64 * PACE_DRAIN)) as u64,
+        // Not under MIN_PACE: with little through last second (a queue from downloads, an
+        // upload just starting) a segment every few seconds starved the uploads and their RTT.
+        (_, Some(t)) if !calm && rate > 0 => ((t.min(rate as f64 * PACE_DRAIN)) as u64).max(MIN_PACE),
         // Not far over what the link carried either: a target above the link's rate (the
         // scheduler probing up) let a quarter more than the link into its queue (EDGE: 136 kbit
         // paced on 100). Never under most of the target: an upload that sent little last
@@ -642,12 +664,16 @@ fn pace_upload(e: &mut Entry, fd: RawFd, target: Option<f64>, ramp: u64, bulk: u
         }
         (Tier::Latar, None) if ramp != 0 && ramp != RAMP_DONE => (ramp / bulk as u64).max(MIN_PACE),
         _ => 0,
-    };
-    if want == e.pace || (want != 0 && e.pace != 0 && want * 10 < e.pace * 11 && want * 11 > e.pace * 10) {
-        return;
     }
-    e.pace = want;
-    set_pace(fd, want);
+}
+
+/// When to wake for a first window held back: the earlier of the two, unless the one set
+/// already passed (kept, it hid every later flow's wake: `wake_in_ms` drops a past one).
+fn next_wake(set: Option<u64>, next: u64, now: u64) -> u64 {
+    match set {
+        Some(w) if w > now => w.min(next),
+        _ => next,
+    }
 }
 
 /// `SO_MAX_PACING_RATE` (asm-generic, as on arm, arm64 and x86; the libc crate lacks it for
@@ -794,6 +820,7 @@ impl FlowHooks for CountingHooks {
             self.prober.reset();
             self.up_ramp = 0;
             self.up_ramp_held = false;
+            self.latar_acked = 0;
             self.rate_up = 0;
             self.up_calm = true;
             self.bulk_server = None;
@@ -983,7 +1010,7 @@ impl FlowHooks for CountingHooks {
             if room < budget {
                 budget = room;
                 let next = now + (FIRST_BURST * 1000 / e.pace).max(10);
-                self.first_window_wake = Some(self.first_window_wake.map_or(next, |w| w.min(next)));
+                self.first_window_wake = Some(next_wake(self.first_window_wake, next, now));
             }
         }
         budget
@@ -1045,6 +1072,22 @@ mod tests {
             }
         });
         (CountingHooks::new(c.clone(), Some(resolve)), go)
+    }
+
+    #[test]
+    fn a_first_window_wake_that_passed_gives_way_to_the_next() {
+        assert_eq!(next_wake(None, 1040, 1000), 1040);
+        assert_eq!(next_wake(Some(1020), 1040, 1000), 1020, "the earlier one still to come");
+        assert_eq!(next_wake(Some(1060), 1040, 1000), 1040);
+        assert_eq!(next_wake(Some(1010), 50_040, 50_000), 50_040, "a past one is replaced");
+    }
+
+    #[test]
+    fn a_draining_uplink_paces_no_upload_under_min_pace() {
+        let t = Some(16_000.0);
+        assert_eq!(upload_pace(Tier::Biasa, t, 0, 1, 200, false), MIN_PACE, "little got through");
+        assert_eq!(upload_pace(Tier::Latar, t, 0, 1, 10_000, false), 8500, "under what got through");
+        assert_eq!(upload_pace(Tier::Utama, t, 0, 1, 200, false), 0, "Utama is never paced");
     }
 
     #[test]
