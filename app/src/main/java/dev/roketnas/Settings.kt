@@ -127,6 +127,8 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
     val policy by Policy.state.collectAsStateWithLifecycle()
     val keep by KeepAlive.state.collectAsStateWithLifecycle()
     val access = remember(turn) { OnScreen.allowed(ctx) }
+    var usageSheet by remember { mutableStateOf(false) }
+    if (usageSheet) UsageAccessSheet { usageSheet = false }
     val exempt = remember(turn) { Watchdog.batteryExempt(ctx) }
     val guide = remember { BatteryGuide.forThisPhone() }
     val stepsDone = remember(turn, keep.ticked) { guide.steps.indices.count { KeepAlive.done(ctx, guide, it) == true } }
@@ -148,9 +150,10 @@ internal fun SettingsPage(onBack: () -> Unit, open: (Page) -> Unit) {
             ToggleRow(
                 stringResource(R.string.s_lift), lift, { AppSettings.setLiftOnScreen(ctx, it) },
                 Glyphs.arrowUp, c.blue,
-                subtitle = if (lift && !access) stringResource(R.string.s_needs_usage) else null, subtitleColor = c.red,
+                subtitle = stringResource(if (lift && !access) R.string.s_needs_usage else R.string.s_lift_sub),
+                subtitleColor = if (lift && !access) c.red else null,
             )
-            if (lift && !access) ActionRow(stringResource(R.string.s_grant_usage), { openUsageAccess(ctx) })
+            if (lift && !access) ActionRow(stringResource(R.string.s_grant_usage), { usageSheet = true })
             ToggleRow(stringResource(R.string.s_ask_boost), askBoost, { AppSettings.setAskBoost(ctx, it) }, Glyphs.bell, c.orange)
             if (askBoost && never.isNotEmpty()) {
                 // Counted by app name: the Download Manager is several packages sharing one uid.
@@ -301,6 +304,8 @@ internal fun LogsPage(onBack: () -> Unit) {
         scope.launch { withContext(Dispatchers.IO) { FieldLog.shareIntent(ctx, only) }?.let(ctx::startActivity) }
     }
     val access = remember(turn) { OnScreen.allowed(ctx) }
+    var usageSheet by remember { mutableStateOf(false) }
+    if (usageSheet) UsageAccessSheet { usageSheet = false }
     IosPage(
         stringResource(R.string.s_logs),
         back = stringResource(R.string.c_settings),
@@ -327,7 +332,7 @@ internal fun LogsPage(onBack: () -> Unit) {
         }
         if (!access) {
             group(info = null) {
-                ActionRow(stringResource(R.string.s_grant_usage), { openUsageAccess(ctx) })
+                ActionRow(stringResource(R.string.s_grant_usage), { usageSheet = true })
             }
         }
         if (files.isNotEmpty()) {

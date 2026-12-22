@@ -36,7 +36,7 @@
     <string name="alert_notif_title">Notifications are off</string>
     <string name="alert_notif_body">The Roketnas notification has an emergency Turn off button for when the internet has problems.</string>
     <string name="alert_usage_title">Usage access</string>
-    <string name="alert_usage_body">Boost the open app needs this to know which app is open.</string>
+    <string name="alert_usage_body">Prioritize the app you\'re using needs this to know which app is on screen.</string>
     <string name="alert_phone_title">Phone state access</string>
     <string name="alert_phone_body">Pause during calls needs this to know when you are on a call.</string>
     <string name="alert_got_it">Got it</string>

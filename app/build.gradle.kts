@@ -22,7 +22,7 @@ android {
         // 29: ConnectivityManager.getConnectionOwnerUid, which M2 needs to tell apps apart.
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         versionName = "0.2.0"
         // UI tests (app/src/androidTest): pages, sheets, leaks, StrictMode. Run by tools/uitest.py.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

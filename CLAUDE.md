@@ -171,6 +171,12 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   Discord Utama; sisanya yang berat Latar, chat Biasa), Telepon dan rapat (chat Utama; game dan yang berat Latar), Unduhan dulu
   (toko/unduhan + chat Utama; video, sosial, cadangan Latar). Semua bawaan tidak bisa diubah (`Profiles.builtIn`); profil
   pengguna maks 6 (`Profiles.MAX`), tidak termasuk bawaan. Diuji di HP.
+- Panduan Akses Penggunaan (2026-12-22): "Prioritaskan aplikasi terbuka" → "Prioritaskan aplikasi yang sedang dipakai" (EN
+  "Prioritize the app you're using"). Tombol izinnya (Pengaturan, Catatan lapangan, lonceng) membuka lembar `UsageAccessSheet.kt`:
+  langkah bernomor, lalu (Android 13+) langkah "Izinkan setelan terbatas" karena aplikasi dipasang dari APK, dan tautan panduan
+  Google (`Links.restrictedSettings`); tertutup sendiri begitu izin diberikan. Diuji di HP. Status blokirnya terbaca lewat adb
+  (`appops get dev.roketnas`: `ACCESS_RESTRICTED_SETTINGS`); di HyperOS menu ⋮ tidak lagi menampilkannya setelah diizinkan.
+  Rilis v0.2.0 di-amend dengan `versionCode` 3 (nama versi tetap, jadi pemeriksa pembaruan tidak memberi tahu pemakai 0.2.0).
 - **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.

@@ -8,7 +8,8 @@
     <!-- Settings -->
     <string name="s_comm_header">Communication priority</string>
     <string name="s_comm_info">The app you have open moves up one level, from Yield to Normal or from Normal to First, so the video you watch doesn\'t stall. Pause during calls helps Wi-Fi calls (VoWiFi) that fail while Roketnas is on.\n\nAsk when an app waits long shows a notification when an app has yielded for 10 seconds with data still to move, such as a system update. Go first lets it through until it goes quiet or Roketnas restarts. Your profile stays the same.</string>
-    <string name="s_lift">Boost the open app</string>
+    <string name="s_lift">Prioritize the app you\'re using</string>
+    <string name="s_lift_sub">Moves up 1 level while it\'s on screen</string>
     <string name="s_ask_boost">Ask when an app waits long</string>
     <string name="s_ask_again">Ask again for skipped apps (%1$d)</string>
     <string name="s_needs_usage">Needs usage access</string>
@@ -127,4 +128,19 @@
     <string name="s_identify_value">%1$s µs, max %2$s</string>
     <string name="s_conn_blocked">Connections blocked</string>
     <string name="s_tun_errors">TUN write errors</string>
+
+    <!-- Usage access guide (UsageAccessSheet.kt) -->
+    <string name="usage_title">Allow usage access</string>
+    <string name="usage_why">Roketnas needs this to know which app you are using, so it can move that app up. It can\'t see what you do inside apps.</string>
+    <string name="usage_step_open">Tap Open usage access below. If a list appears, choose Roketnas.</string>
+    <string name="usage_step_allow">Turn on Permit usage access.</string>
+    <string name="usage_open">Open usage access</string>
+    <string name="usage_restricted_header">If the switch is gray or says Restricted setting</string>
+    <string name="usage_restricted_note">Android can block this access for apps installed from an APK file, as Roketnas is. Allow restricted settings only for apps you trust. Menu names and places can differ by phone. If the menu item is missing, do step 1 again first.</string>
+    <string name="usage_restricted_try">In usage access, tap the Roketnas switch once, then close the Restricted setting message.</string>
+    <string name="usage_restricted_info">Open App info for Roketnas.</string>
+    <string name="usage_restricted_menu">Tap ⋮ (More) at the top right, then Allow restricted settings. Follow the on-screen instructions.</string>
+    <string name="usage_restricted_back">Open usage access again and turn on Roketnas.</string>
+    <string name="usage_open_info">Open App info</string>
+    <string name="usage_google_guide">Read Google\'s official guide</string>
 </resources>

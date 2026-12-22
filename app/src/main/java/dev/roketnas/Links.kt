@@ -17,6 +17,10 @@ internal object Links {
         if (Lang.current(ctx) == "id") "$SOURCE/blob/main/README.id.md#hasil-uji-dengan-dan-tanpa-roketnas"
         else "$SOURCE/blob/main/README.md#results-with-and-without-roketnas"
 
+    /** Google's own guide to "Allow restricted settings", in the screen's language. */
+    fun restrictedSettings(ctx: Context) =
+        "https://support.google.com/android/answer/12623953?hl=" + if (Lang.current(ctx) == "id") "id" else "en"
+
     /** A Telegram chat with a greeting already typed. */
     fun telegram(ctx: Context): String =
         "$TELEGRAM?text=" + URLEncoder.encode(ctx.getString(R.string.l_telegram_hello), "UTF-8").replace("+", "%20")

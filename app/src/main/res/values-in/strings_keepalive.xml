@@ -36,7 +36,7 @@
     <string name="alert_notif_title">Notifikasi dimatikan</string>
     <string name="alert_notif_body">Notifikasi Roketnas berisi tombol Matikan darurat bila internet bermasalah.</string>
     <string name="alert_usage_title">Izin Akses Penggunaan</string>
-    <string name="alert_usage_body">Fitur Prioritaskan aplikasi terbuka memerlukan izin ini untuk mengetahui aplikasi yang sedang dibuka.</string>
+    <string name="alert_usage_body">Fitur Prioritaskan aplikasi yang sedang dipakai memerlukan izin ini untuk mengetahui aplikasi yang tampil di layar.</string>
     <string name="alert_phone_title">Izin status telepon</string>
     <string name="alert_phone_body">Fitur Jeda saat telepon memerlukan izin ini untuk mengetahui saat ada panggilan.</string>
     <string name="alert_got_it">Mengerti</string>

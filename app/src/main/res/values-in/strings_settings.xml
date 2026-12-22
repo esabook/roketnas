@@ -6,7 +6,8 @@
     <string name="s_comm_info">Aplikasi yang sedang Anda buka naik satu tingkat, dari Mengalah ke Biasa atau dari Biasa ke Utama, sehingga video yang Anda tonton tidak tersendat. Jeda saat telepon membantu panggilan Wi-Fi (VoWiFi) yang gagal saat Roketnas aktif.\n\nTanya bila aplikasi lama menunggu memunculkan notifikasi saat sebuah aplikasi sudah 10 detik mengalah dan datanya masih berjalan, misalnya pembaruan sistem. Dahulukan membiarkannya lewat sampai sepi atau Roketnas dinyalakan ulang. Profil Anda tidak berubah.</string>
     <string name="s_ask_boost">Tanya bila aplikasi lama menunggu</string>
     <string name="s_ask_again">Tanya lagi aplikasi yang dilewati (%1$d)</string>
-    <string name="s_lift">Prioritaskan aplikasi terbuka</string>
+    <string name="s_lift">Prioritaskan aplikasi yang sedang dipakai</string>
+    <string name="s_lift_sub">Naik 1 tingkat selama tampil di layar</string>
     <string name="s_needs_usage">Butuh Akses Penggunaan</string>
     <string name="s_grant_usage">Beri Akses Penggunaan</string>
     <string name="s_pause_on_call">Jeda saat telepon</string>
@@ -122,4 +123,19 @@
     <string name="s_identify_value">%1$s µs, maks %2$s</string>
     <string name="s_conn_blocked">Koneksi diblokir</string>
     <string name="s_tun_errors">Gagal tulis TUN</string>
+
+    <!-- Panduan Akses Penggunaan (UsageAccessSheet.kt) -->
+    <string name="usage_title">Beri Akses Penggunaan</string>
+    <string name="usage_why">Roketnas memerlukan izin ini untuk mengetahui aplikasi yang sedang Anda pakai, lalu menaikkan prioritasnya. Roketnas tidak bisa melihat apa yang Anda lakukan di dalam aplikasi.</string>
+    <string name="usage_step_open">Ketuk Buka Akses Penggunaan di bawah. Bila muncul daftar aplikasi, pilih Roketnas.</string>
+    <string name="usage_step_allow">Nyalakan Izinkan akses penggunaan.</string>
+    <string name="usage_open">Buka Akses Penggunaan</string>
+    <string name="usage_restricted_header">Bila muncul Setelan terbatas</string>
+    <string name="usage_restricted_note">Android bisa memblokir izin ini untuk aplikasi yang dipasang dari file APK, termasuk Roketnas. Izinkan setelan terbatas hanya untuk aplikasi yang Anda percaya. Nama dan letak menu bisa berbeda di tiap HP. Bila menunya tidak ada, ulangi langkah 1 dulu.</string>
+    <string name="usage_restricted_try">Di Akses Penggunaan, ketuk tombol Roketnas sekali, lalu tutup pesan Setelan terbatas (Restricted setting).</string>
+    <string name="usage_restricted_info">Buka Info aplikasi Roketnas.</string>
+    <string name="usage_restricted_menu">Ketuk ⋮ (Lainnya) di kanan atas, lalu Izinkan setelan terbatas (Allow restricted settings). Ikuti petunjuk di layar.</string>
+    <string name="usage_restricted_back">Buka lagi Akses Penggunaan, lalu nyalakan Roketnas.</string>
+    <string name="usage_open_info">Buka Info aplikasi</string>
+    <string name="usage_google_guide">Baca panduan resmi Google</string>
 </resources>

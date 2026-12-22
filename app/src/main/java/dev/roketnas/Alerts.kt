@@ -22,7 +22,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -138,6 +140,7 @@ internal fun AlertSheet(alerts: List<Alert>, onDismiss: () -> Unit) {
     val c = LocalIos.current
     val guide = remember { BatteryGuide.forThisPhone() }
     LaunchedEffect(alerts.isEmpty()) { if (alerts.isEmpty()) onDismiss() }
+    var usageSheet by remember { mutableStateOf(false) }
     IosSheet(stringResource(R.string.alert_needs_action), onDismiss) {
         run {
             for (a in alerts) {
@@ -150,7 +153,7 @@ internal fun AlertSheet(alerts: List<Alert>, onDismiss: () -> Unit) {
                         }
                         AlertKind.NOTIFICATIONS -> ActionRow(stringResource(R.string.alert_open_notif), { openNotificationSettings(ctx) })
                         AlertKind.USAGE_ACCESS -> {
-                            ActionRow(stringResource(R.string.alert_allow), { openUsageAccess(ctx) })
+                            ActionRow(stringResource(R.string.alert_allow), { usageSheet = true })
                             ActionRow(stringResource(R.string.alert_turn_off_feature), { AppSettings.setLiftOnScreen(ctx, false) }, color = c.red)
                         }
                         AlertKind.PHONE_STATE -> {
@@ -162,4 +165,6 @@ internal fun AlertSheet(alerts: List<Alert>, onDismiss: () -> Unit) {
             }
         }
     }
+    // After the alert sheet, so it opens over it.
+    if (usageSheet) UsageAccessSheet { usageSheet = false }
 }
