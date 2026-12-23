@@ -126,15 +126,18 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
      * Called by the engine thread for every new flow. Only an active VpnService may ask, and an
      * exception here would abort the engine: anything that goes wrong is "unknown" (-1).
      */
-    private val resolver = object : UidResolver {
+    private val resolver = object : UidResolver, UidBridge.Target {
         private val cm = vpn.getSystemService(ConnectivityManager::class.java)
 
         override fun ownerUid(proto: UByte, localIp: ByteArray, localPort: UShort, remoteIp: ByteArray, remotePort: UShort): Int =
+            ownerUid(proto.toInt(), localIp, localPort.toInt(), remoteIp, remotePort.toInt())
+
+        override fun ownerUid(proto: Int, localIp: ByteArray, localPort: Int, remoteIp: ByteArray, remotePort: Int): Int =
             try {
                 cm.getConnectionOwnerUid(
-                    proto.toInt(),
-                    InetSocketAddress(InetAddress.getByAddress(localIp), localPort.toInt()),
-                    InetSocketAddress(InetAddress.getByAddress(remoteIp), remotePort.toInt()),
+                    proto,
+                    InetSocketAddress(InetAddress.getByAddress(localIp), localPort),
+                    InetSocketAddress(InetAddress.getByAddress(remoteIp), remotePort),
                 )
             } catch (_: Throwable) {
                 -1
@@ -192,6 +195,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         shown = onScreen.poll(now = true)
         shownUntil = System.currentTimeMillis() + KEEP_LIFT_MS
         applyPolicy()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) UidBridge.install(resolver)
         try {
             engine.start(tun.detachFd(), protector, resolver)
         } catch (e: Throwable) {

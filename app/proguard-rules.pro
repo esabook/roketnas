@@ -14,3 +14,7 @@
     public static int v(...);
     public static int d(...);
 }
+
+# Called by name from Rust (np-core uid_jni.rs).
+-keep class dev.roketnas.vpn.UidBridge { native <methods>; }
+-keepclassmembers class * implements dev.roketnas.vpn.UidBridge$Target { int ownerUid(int, byte[], int, byte[], int); }

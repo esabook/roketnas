@@ -181,6 +181,14 @@ impl Prober {
         }
     }
 
+    /// Takes the probe an answer is for (sent at, by both clocks). Older ones still out are lost,
+    /// not queued: the queue is first in, first out, so they would have been answered before.
+    /// Counted as [`LOST_MS`] of queue, one lost ping on idle Wi-Fi looked like a full link.
+    fn answer(&mut self, seq: u16) -> Option<(u64, u64)> {
+        let i = self.sent.iter().position(|s| s.0 == seq)?;
+        self.sent.drain(..=i).next_back().map(|(_, at, us)| (at, us))
+    }
+
     fn read(&mut self, now: u64) {
         for v6 in [false, true] {
             let Some(fd) = (if v6 { &self.v6 } else { &self.v4 }).as_ref().map(|f| f.as_raw_fd()) else { continue };
@@ -200,8 +208,7 @@ impl Prober {
                     continue;
                 }
                 let seq = u16::from_be_bytes([b[6], b[7]]);
-                let Some(i) = self.sent.iter().position(|s| s.0 == seq) else { continue };
-                let (_, at, sent_us) = self.sent.remove(i).unwrap();
+                let Some((at, sent_us)) = self.answer(seq) else { continue };
                 let Some(t) = self.target else { continue };
                 // When the kernel got the answer, not when the loop came round to read it (a
                 // held-back loop may sleep 200 ms).
@@ -293,6 +300,21 @@ fn sockaddr(to: SocketAddr) -> (libc::sockaddr_storage, libc::socklen_t) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_probe_overtaken_by_a_later_answer_is_no_queue() {
+        let mut p = super::Prober::new(None);
+        let server = "192.0.2.1".parse().unwrap();
+        p.target = Some(server);
+        p.answered.insert(server);
+        p.sent.extend([(1, 0, 0), (2, 500, 500_000), (3, 1000, 1_000_000)]);
+        assert_eq!(p.answer(2), Some((500, 500_000)));
+        assert_eq!(p.answer(1), None);
+        p.expire(super::LOST_MS + 100);
+        assert_eq!(p.queue_ms(super::LOST_MS + 100), None, "probe 1 was lost");
+        p.expire(1000 + super::LOST_MS);
+        assert_eq!(p.queue_ms(1000 + super::LOST_MS), Some(super::LOST_MS as u32), "nothing came after probe 3");
+    }
+
     use super::*;
     use std::time::{Duration, Instant};
 

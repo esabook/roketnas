@@ -18,7 +18,7 @@
 //! Kotlin's reads).
 
 use crate::policy::{Policy, Rules, exempt, is_quic};
-use crate::probe::{Protect, Prober};
+use crate::probe::{LOST_MS, Protect, Prober};
 use crate::scheduler::{Lane, Scheduler, Tier};
 use std::net::IpAddr;
 use crate::estimator::Estimate;
@@ -418,7 +418,9 @@ impl CountingHooks {
             // RTTs are about the link; the pings' lowest RTT may have a queue in it). After
             // it, the pings' (the queue drained, so their lowest RTT is the link's).
             let queue = |lane: &Lane| match lane.target() {
-                None => Some(e.queue_ms.min(most).max(probed.unwrap_or(0))),
+                // Pings only lost (none answered) may be a server that stopped answering: then
+                // the flows must see the queue.
+                None => Some(e.queue_ms.min(most).max(probed.filter(|&q| u64::from(q) < LOST_MS).unwrap_or(0))),
                 Some(_) => probed,
             };
             // The upload's own queue counts even when the pings have none to tell (a probe lost
@@ -430,8 +432,21 @@ impl CountingHooks {
             };
             let down = queue(&self.sched.down);
             self.up_calm = up.is_none_or(|q| self.sched.up.calm(q, e.rate_up));
+            let had = [self.sched.down.target(), self.sched.up.target()];
             self.sched.down.second(e.rate_down, down, now);
             self.sched.up.second(e.rate_up, up, now);
+            // Rare (a first cut, a release): why an app was slow can be read afterwards.
+            for (name, was, lane, rate, q) in [("down", had[0], &self.sched.down, e.rate_down, down), ("up", had[1], &self.sched.up, e.rate_up, up)] {
+                let kbit = |b: f64| (b * 8.0 / 1000.0) as u64;
+                match (was, lane.target()) {
+                    (None, Some(t)) => crate::logcat::info(&format!(
+                        "{name}: limit set at {} kbit, {} kbit got through, queue {} ms (flows {} ms, ping {probed:?}, ping RTT at most {most} ms)",
+                        kbit(t), kbit(rate as f64), q.unwrap_or(0), e.queue_ms,
+                    )),
+                    (Some(t), None) => crate::logcat::info(&format!("{name}: limit released from {} kbit", kbit(t))),
+                    _ => {}
+                }
+            }
             let rate = |t: Option<f64>| t.map_or(0, |t| t as u64);
             self.counters.target_down.store(rate(self.sched.down.target()), Ordering::Relaxed);
             self.counters.target_up.store(rate(self.sched.up.target()), Ordering::Relaxed);

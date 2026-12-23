@@ -13,9 +13,12 @@ pub mod estimator;
 pub mod scheduler;
 pub mod field;
 pub mod hooks;
+pub mod logcat;
 pub mod policy;
 pub mod probe;
 pub mod procnet;
 pub mod stage;
+#[cfg(target_os = "android")]
+pub mod uid_jni;
 
 uniffi::setup_scaffolding!();

@@ -212,7 +212,13 @@ impl NpEngine {
                 crate::procnet::owner_uid(f.proto, f.app, f.remote)
             })
         } else {
+            #[cfg(target_os = "android")]
+            let jni = crate::uid_jni::take();
             Box::new(move |f: &Flow| {
+                #[cfg(target_os = "android")]
+                if let Some(j) = &jni {
+                    return j.owner_uid(f);
+                }
                 resolver.owner_uid(f.proto, ip_bytes(f.app.ip()), f.app.port(), ip_bytes(f.remote.ip()), f.remote.port())
             })
         };

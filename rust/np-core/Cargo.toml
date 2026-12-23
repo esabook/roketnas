@@ -24,3 +24,7 @@ bindgen = ["uniffi/cli"]
 uniffi = "=0.33.0"
 libc.workspace = true
 tunnel-core.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+# One callback only (uid_jni.rs): the uid of every new flow.
+jni = { version = "0.21.1", default-features = false }
