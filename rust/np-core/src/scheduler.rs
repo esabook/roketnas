@@ -10,8 +10,9 @@
 //! pacing, not the link: a queue above [`QUEUE_HIGH_MS`] while bulk traffic (Biasa and
 //! Latar) went that way cuts the target below what got through (to half for a deep queue, so
 //! it drains quickly); once the queue is down again the target goes back to 90% of that and
-//! then probes upward 5% a second while flows are held back. Until a first queue is seen
-//! nothing is limited.
+//! then probes upward 5% a second while flows are held back. A target that outgrew the cut
+//! by far with no queue was wrong: it doubles, then goes ([`RELEASE`]). Until a first queue is
+//! seen nothing is limited.
 //!
 //! The target is spent through token buckets: one for all traffic of the lane, one more for
 //! Latar, which gets what Biasa leaves (with room for Biasa to grow; a tenth of the target
@@ -33,6 +34,21 @@ const CUT_HOLD_MS: u64 = 2500;
 /// Probing a link with no queue: 5% more a second, 5 points more for every further second the
 /// queue stays empty, up to this.
 const PROBE_MAX_STEP: u32 = 5;
+/// A target this many times what got through at the last cut, still without a queue: that cut
+/// was too low (a queue that was not the link's, or a link that got faster; rightly cut, a
+/// target swings up to 1.5). It doubles from here ([`PROBE_MAX_STEP`] alone takes half a minute
+/// from 100 kbit to 20 Mbit)...
+const OUTGROWN: f64 = 2.0;
+/// ...and from here the lane stops limiting, until the next queue.
+const RELEASE: f64 = 4.0;
+/// A target that held nothing back for this many seconds says nothing about the link now.
+const STALE_SECS: u32 = 300;
+/// Before a first cut: a second that carried less than a quarter of the recent peak (which
+/// fades by [`PEAK_FADE`] a second) is not a full link, so its queue is likely the other
+/// direction's or a server's; it must last [`SUSPECT_SECS`] (the link may have got slower).
+const PEAK_SHARE: f64 = 0.25;
+const PEAK_FADE: f64 = 0.93;
+const SUSPECT_SECS: u32 = 3;
 /// The lowest target, bytes/s (16 kbit/s): enough to keep connections from timing out.
 pub const MIN_RATE: f64 = 2000.0;
 /// Bulk traffic below this in a second is not a reason to cut.
@@ -126,6 +142,13 @@ pub struct Lane {
     hold_until: u64,
     /// Seconds in a row held back with an empty queue.
     empty_secs: u32,
+    /// What got through at the last cut (bytes/s), see [`OUTGROWN`].
+    cut_at: f64,
+    /// Seconds in a row in which nothing was held back, see [`STALE_SECS`].
+    unheld_secs: u32,
+    /// The recent highest rate (bytes/s), and seconds in a row with a queue far under it.
+    peak: f64,
+    suspect_secs: u32,
 }
 
 impl Lane {
@@ -235,6 +258,11 @@ impl Lane {
         let biasa = std::mem::take(&mut self.biasa_sec) as f64;
         self.biasa_rate = biasa.max(self.biasa_rate * 0.5);
         self.biasa_was_held = std::mem::take(&mut self.biasa_held);
+        self.peak = (self.peak * PEAK_FADE).max(rate as f64);
+        self.unheld_secs = if held { 0 } else { self.unheld_secs.saturating_add(1) };
+        if self.target.is_some() && self.unheld_secs >= STALE_SECS {
+            self.release();
+        }
         let Some(queue_ms) = queue_ms else { return };
         let rate_now = self.target.unwrap_or(rate as f64).max(MIN_RATE);
         let high = QUEUE_HIGH_MS.max((QUEUE_PACKETS * 1500.0 / rate_now * 1000.0) as u32);
@@ -245,11 +273,15 @@ impl Lane {
         let draining = self.target.is_some() && queue_ms + 20 < self.prev_queue;
         self.prev_queue = queue_ms;
         let cut_ok = now >= self.hold_until && !draining;
-        if queue_ms > high && bulk >= BULK_BYTES && cut_ok {
+        let full = self.target.is_some() || rate as f64 >= self.peak * PEAK_SHARE;
+        self.suspect_secs = if queue_ms > high && !full { self.suspect_secs + 1 } else { 0 };
+        let blamed = full || self.suspect_secs >= SUSPECT_SECS;
+        if queue_ms > high && bulk >= BULK_BYTES && cut_ok && blamed {
             let through = (rate as f64).max(MIN_RATE);
             // What got through is about the link's rate: a little less keeps the queue short.
             let base = self.target.map_or(through, |t| t.min(through.max(t * 0.5)));
             self.good = base * 0.9;
+            self.cut_at = base;
             self.set_target(base * if queue_ms > deep { 0.5 } else { 0.85 }, now);
             self.hold_until = now + CUT_HOLD_MS.max(queue_ms as u64 + 1000);
             self.empty_secs = 0;
@@ -262,11 +294,24 @@ impl Lane {
                 // Held back without a queue: maybe the link got faster; the longer the queue
                 // stays empty, the bolder.
                 self.empty_secs = (self.empty_secs + 1).min(PROBE_MAX_STEP);
-                self.set_target(t * (1.0 + 0.05 * self.empty_secs as f64), now);
+                let step = if t >= self.cut_at * OUTGROWN { 2.0 } else { 1.0 + 0.05 * self.empty_secs as f64 };
+                if t * step >= self.cut_at * RELEASE {
+                    self.release();
+                } else {
+                    self.set_target(t * step, now);
+                }
             }
         } else {
             self.empty_secs = 0;
         }
+    }
+
+    /// Stops limiting; the next queue sets a target again.
+    fn release(&mut self) {
+        self.target = None;
+        self.good = 0.0;
+        self.empty_secs = 0;
+        self.held_at = None;
     }
 
     /// The network changed: nothing known.
@@ -325,6 +370,65 @@ mod tests {
             out.push((through, queue_ms));
         }
         out
+    }
+
+    /// Like a flow that always wants more, on a link of `cap` with no queue of its own; the
+    /// second it first got `goal` bytes/s through, if within `secs`.
+    fn seconds_to(lane: &mut Lane, cap: u64, goal: u64, secs: u64) -> Option<u64> {
+        (1..=secs).find(|s| {
+            let mut through = 0;
+            for tick in 0..100 {
+                let now = s * 1000 + tick * 10;
+                let mut room = cap / 100;
+                while room > 0 {
+                    let n = (lane.budget(Tier::Biasa, now) as u64).min(room);
+                    if n == 0 {
+                        break;
+                    }
+                    lane.spend(Tier::Biasa, n, now);
+                    through += n;
+                    room -= n;
+                }
+            }
+            lane.second(through, Some(1), (s + 1) * 1000);
+            through >= goal
+        })
+    }
+
+    #[test]
+    fn a_wrong_cut_is_outgrown_and_released() {
+        // One false queue while hardly anything moved (112 kbit) on a 40 Mbit link.
+        let mut lane = Lane::default();
+        lane.spend(Tier::Biasa, 14_000, 500);
+        lane.second(14_000, Some(400), 1000);
+        assert!(lane.target().unwrap() < 14_000.0);
+        let s = seconds_to(&mut lane, 5_000_000, 2_500_000, 60).expect("back to 20 Mbit");
+        assert!(s <= 10, "{s} s");
+        assert_eq!(lane.target(), None);
+    }
+
+    #[test]
+    fn a_target_that_holds_nothing_goes_stale() {
+        let mut lane = Lane::default();
+        lane.limit(20_000.0, 0);
+        for s in 1..STALE_SECS as u64 {
+            lane.second(0, None, s * 1000);
+        }
+        assert!(lane.target().is_some());
+        lane.second(0, None, STALE_SECS as u64 * 1000);
+        assert_eq!(lane.target(), None);
+    }
+
+    #[test]
+    fn a_queue_far_under_the_recent_peak_must_last() {
+        let mut lane = Lane::default();
+        lane.second(3_000_000, Some(0), 1000);
+        for s in 2..=4u64 {
+            assert_eq!(lane.target(), None, "second {s}");
+            lane.spend(Tier::Biasa, 100_000, s * 1000 - 500);
+            lane.second(100_000, Some(200), s * 1000);
+        }
+        assert!(lane.target().is_some(), "it lasted: the link got slower");
     }
 
     #[test]

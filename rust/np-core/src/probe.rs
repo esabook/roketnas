@@ -122,6 +122,14 @@ impl Prober {
         self.last.filter(|(at, _)| now < at + FRESH_MS).map(|x| x.1)
     }
 
+    /// The most any queue on the way can be now (ms): a ping waits in it whole, so the longest
+    /// RTT of the last second's answers, or the age of a probe still out. None without an
+    /// answer in that second. Call before [`Prober::ping_ms`], which takes the answers.
+    pub fn queue_at_most_ms(&self, now: u64) -> Option<u32> {
+        let out = self.sent.front().map_or(0, |s| now.saturating_sub(s.1) as u32);
+        self.pings.iter().max().map(|&p| p.max(out))
+    }
+
     /// The median RTT of the last second's probes (ms), if any went out: "ping while busy".
     pub fn ping_ms(&mut self) -> Option<u32> {
         let mut p = std::mem::take(&mut self.pings);

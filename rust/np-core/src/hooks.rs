@@ -353,6 +353,11 @@ impl CountingHooks {
     fn publish(&mut self, now: u64) {
         if self.rec.take_rolled() {
             let e = self.rec.estimate();
+            // Flows' RTTs also grow for reasons that are not the link's queue (a server that
+            // sends in bits, a phone radio asleep), and one such second had fast Wi-Fi limited.
+            // No queue is longer than a ping that went through it: without that, no first cut.
+            // Only there: the pace and the buffers do better on the higher of the two.
+            let most = self.prober.queue_at_most_ms(now).unwrap_or(u32::MAX);
             *crate::engine::lock(&self.counters.estimate) = e;
             self.ewma_up = e.ewma_up;
             self.base_rtt_ms = e.base_rtt_ms;
@@ -413,7 +418,7 @@ impl CountingHooks {
             // RTTs are about the link; the pings' lowest RTT may have a queue in it). After
             // it, the pings' (the queue drained, so their lowest RTT is the link's).
             let queue = |lane: &Lane| match lane.target() {
-                None => Some(e.queue_ms.max(probed.unwrap_or(0))),
+                None => Some(e.queue_ms.min(most).max(probed.unwrap_or(0))),
                 Some(_) => probed,
             };
             // The upload's own queue counts even when the pings have none to tell (a probe lost

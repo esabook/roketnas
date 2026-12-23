@@ -177,7 +177,11 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   Google (`Links.restrictedSettings`); tertutup sendiri begitu izin diberikan. Diuji di HP. Status blokirnya terbaca lewat adb
   (`appops get dev.roketnas`: `ACCESS_RESTRICTED_SETTINGS`); di HyperOS menu ⋮ tidak lagi menampilkannya setelah diizinkan.
   Rilis v0.2.0 di-amend dengan `versionCode` 3 (nama versi tetap, jadi pemeriksa pembaruan tidak memberi tahu pemakai 0.2.0).
-- **Berikutnya:** (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
+- Batas palsu (2026-12-23): aplikasi di layar lelet acak karena satu lonjakan antrean yang bukan antrean link memasang batas
+  yang tidak pernah dilepas. Kini batas pertama harus lolos ping (`Prober::queue_at_most_ms`) dan puncak laju; batas yang terlampaui
+  2× tanpa antrean naik 2×/dtk lalu dilepas di 4× (`scheduler.rs` `OUTGROWN`, `RELEASE`, `STALE_SECS`). `OnScreen`: event dibaca saat ada
+  flow baru atau tiap 3 dtk (dulu 500 ms), tumpang tindih 5 dtk untuk event yang terlambat dicatat. Emulator setara; HP belum.
+- **Berikutnya:** (0) uji batas palsu di HP, (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.
 
