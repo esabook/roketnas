@@ -98,6 +98,9 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     private var shown = ""
     private var shownUntil = 0L
 
+    /** Flows opened as of the last [followScreen]: more since then = look at the screen now. */
+    private var flowsSeen = 0uL
+
     /** The policy the engine has now, lift included; under [lock]. */
     private var sent: PolicyState? = null
     private var sentTcp: Boolean? = null
@@ -168,7 +171,9 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
     /** Follows the app on screen; the engine's tiers change when the lifted app does. Bridge thread. */
     private fun followScreen() {
         val now = System.currentTimeMillis()
-        val pkg = onScreen.poll()
+        val flows = _stats.value.flowsTotal
+        val pkg = onScreen.poll(now = flows != flowsSeen)
+        flowsSeen = flows
         when {
             pkg.isNotEmpty() -> { shown = pkg; shownUntil = now + KEEP_LIFT_MS }
             now >= shownUntil -> shown = ""
@@ -184,7 +189,7 @@ class NpTunnel(private val vpn: VpnService, private val onDied: () -> Unit) {
         // Before Android 10 there is no getConnectionOwnerUid: the engine reads /proc/net.
         engine.setProcNet(Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
         AppSettings.load(vpn)
-        shown = onScreen.poll()
+        shown = onScreen.poll(now = true)
         shownUntil = System.currentTimeMillis() + KEEP_LIFT_MS
         applyPolicy()
         try {
