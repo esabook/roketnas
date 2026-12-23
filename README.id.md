@@ -4,6 +4,15 @@
 
 Roketnas menjaga chat, telepon, dan game tetap lancar di jaringan pedalaman yang lambat. Aplikasi Android ini menjalankan VPN lokal di HP dan menentukan aplikasi yang didahulukan untuk setiap paket. Unduhan, pembaruan, dan cadangan menunggu giliran selama jaringan sibuk, sehingga pesan atau paket game tidak lagi tertahan di belakang antrean data berdetik-detik. Aplikasi ini tidak membutuhkan root maupun server, dan lalu lintasnya tidak pernah keluar dari HP melalui pihak lain.
 
+## Tangkapan layar
+
+<p align="center">
+  <img src="docs/assets/screen-id-home.webp" width="49%" alt="Layar utama: tombol START/STOP di dalam meteran yang menunjukkan ping 58 ms saat sibuk, satu aplikasi didahulukan dan tiga mengalah">
+  <img src="docs/assets/screen-id-apps.webp" width="49%" alt="Prioritas aplikasi: setiap aplikasi dengan prioritas dan pemakaian datanya, salah satunya sedang mengalah">
+  <img src="docs/assets/screen-id-profile.webp" width="49%" alt="Profil: Default, Main game, Telepon dan rapat, Unduhan dulu">
+  <img src="docs/assets/screen-id-settings.webp" width="49%" alt="Pengaturan: prioritaskan aplikasi yang sedang dipakai, tanya bila aplikasi lama menunggu, jeda saat telepon">
+</p>
+
 ## Unduh
 
 APK terbaru dilampirkan pada setiap [rilis](https://github.com/esabook/roketnas/releases). Ketuk Periksa pembaruan di halaman Tentang untuk mencari rilis yang lebih baru. Aplikasi menghubungi GitHub hanya saat itu, lalu membuka APK-nya di browser, sehingga Android memasangnya dari unduhan.

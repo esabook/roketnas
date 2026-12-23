@@ -4,6 +4,15 @@
 
 Roketnas keeps chat, calls and games responsive on slow rural networks. The Android app runs a local VPN on the phone and decides, packet by packet, which app goes first. Downloads, updates and backups wait their turn while the link is busy, so a message or a game packet no longer sits behind seconds of queued data. The app needs no root and no server, and the traffic never leaves the phone through anyone else.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/assets/screen-en-home.webp" width="49%" alt="Home screen: a START/STOP button inside a gauge that reads a 72 ms ping while busy, one app going first and three yielding">
+  <img src="docs/assets/screen-en-apps.webp" width="49%" alt="App priority: every app with its priority and data use, one of them yielding">
+  <img src="docs/assets/screen-en-profile.webp" width="49%" alt="Profiles: Default, Gaming, Calls and meetings, Downloads first">
+  <img src="docs/assets/screen-en-settings.webp" width="49%" alt="Settings: prioritize the app you're using, ask when an app waits long, pause during calls">
+</p>
+
 ## Download
 
 The latest APK is attached to each [release](https://github.com/esabook/roketnas/releases). Tap Check for updates on the About page to look for a newer release. The app contacts GitHub only then, and opens the APK in the browser, so Android installs it from the download.
