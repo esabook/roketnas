@@ -491,8 +491,9 @@ internal fun AboutPage(onBack: () -> Unit, open: (Page) -> Unit) {
 }
 
 /**
- * The update row: checked against GitHub's latest release when the page opens; a newer one is
- * downloaded by the browser (the .apk), and Android installs it from there.
+ * The update row: checked against GitHub's latest release only when tapped (F-Droid counts a
+ * check nobody asked for as tracking). A newer one is downloaded by the browser (the .apk), and
+ * Android installs it from there.
  */
 @Composable
 private fun GroupScope.UpdateRow() {
@@ -500,17 +501,17 @@ private fun GroupScope.UpdateRow() {
     val c = LocalIos.current
     val scope = rememberCoroutineScope()
     val state by Update.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { Update.check(ctx) }
-    val again = { scope.launch { Update.check(ctx, force = true) }; Unit }
+    val ask = { scope.launch { Update.check(ctx) }; Unit }
     val check = stringResource(R.string.ab_update_check)
     when (val s = state) {
         is Update.State.Available -> Row(
             stringResource(R.string.ab_update_get, s.version), Glyphs.download, c.green, titleColor = c.blue,
             subtitle = stringResource(R.string.ab_update_get_sub), chevron = true, onClick = { Links.open(ctx, s.url) },
         )
-        Update.State.Current -> Row(check, Glyphs.download, c.green, subtitle = stringResource(R.string.ab_update_current), onClick = again)
-        is Update.State.Failed -> Row(check, Glyphs.download, c.green, subtitle = stringResource(R.string.ab_update_failed), onClick = again)
-        Update.State.Idle, Update.State.Checking -> Row(check, Glyphs.download, c.green, value = stringResource(R.string.ab_update_checking))
+        Update.State.Current -> Row(check, Glyphs.download, c.green, subtitle = stringResource(R.string.ab_update_current), onClick = ask)
+        is Update.State.Failed -> Row(check, Glyphs.download, c.green, subtitle = stringResource(R.string.ab_update_failed), onClick = ask)
+        Update.State.Idle -> Row(check, Glyphs.download, c.green, subtitle = stringResource(R.string.ab_update_idle), onClick = ask)
+        Update.State.Checking -> Row(check, Glyphs.download, c.green, value = stringResource(R.string.ab_update_checking))
     }
 }
 

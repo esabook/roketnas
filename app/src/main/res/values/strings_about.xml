@@ -4,6 +4,7 @@
     <string name="ab_tagline">Chat, calls, and games go first on slow networks. No root, no server.</string>
     <string name="ab_updates">Updates</string>
     <string name="ab_update_check">Check for updates</string>
+    <string name="ab_update_idle">Contacts GitHub only when you tap</string>
     <string name="ab_update_checking">Checking</string>
     <string name="ab_update_current">You have the latest version</string>
     <string name="ab_update_failed">Can\'t reach GitHub. Tap to try again.</string>

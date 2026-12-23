@@ -30,10 +30,9 @@ object Update {
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
 
-    /** Asks GitHub once per process unless [force]: the About page opens often, releases are rare. */
-    suspend fun check(ctx: Context, force: Boolean = false) {
-        val now = _state.value
-        if (!force && (now is State.Checking || now is State.Current || now is State.Available)) return
+    /** Asks GitHub. Only ever called from the user's tap: Roketnas contacts no server by itself. */
+    suspend fun check(ctx: Context) {
+        if (_state.value is State.Checking) return
         _state.value = State.Checking
         _state.value = withContext(Dispatchers.IO) { runCatching { latest(ctx) }.getOrElse { State.Failed("no connection") } }
     }

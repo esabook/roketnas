@@ -4,6 +4,7 @@
     <string name="ab_tagline">Chat, telepon, dan game didahulukan di jaringan lambat. Tanpa root, tanpa server.</string>
     <string name="ab_updates">Pembaruan</string>
     <string name="ab_update_check">Periksa pembaruan</string>
+    <string name="ab_update_idle">Menghubungi GitHub hanya saat Anda mengetuk</string>
     <string name="ab_update_checking">Memeriksa</string>
     <string name="ab_update_current">Anda memakai versi terbaru</string>
     <string name="ab_update_failed">GitHub tidak dapat dihubungi. Ketuk untuk mencoba lagi.</string>
