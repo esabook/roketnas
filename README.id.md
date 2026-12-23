@@ -6,7 +6,7 @@ Roketnas menjaga chat, telepon, dan game tetap lancar di jaringan pedalaman yang
 
 ## Unduh
 
-APK terbaru dilampirkan pada setiap [rilis](https://github.com/esabook/roketnas/releases). Aplikasi memeriksa rilis yang lebih baru di halaman Tentang dan membuka APK-nya di browser, sehingga Android memasangnya dari unduhan.
+APK terbaru dilampirkan pada setiap [rilis](https://github.com/esabook/roketnas/releases). Ketuk Periksa pembaruan di halaman Tentang untuk mencari rilis yang lebih baru. Aplikasi menghubungi GitHub hanya saat itu, lalu membuka APK-nya di browser, sehingga Android memasangnya dari unduhan.
 
 ## Hasil uji dengan dan tanpa Roketnas
 

@@ -6,7 +6,7 @@ Roketnas keeps chat, calls and games responsive on slow rural networks. The Andr
 
 ## Download
 
-The latest APK is attached to each [release](https://github.com/esabook/roketnas/releases). The app checks for a newer release on its About page and opens the APK in the browser, so Android installs it from the download.
+The latest APK is attached to each [release](https://github.com/esabook/roketnas/releases). Tap Check for updates on the About page to look for a newer release. The app contacts GitHub only then, and opens the APK in the browser, so Android installs it from the download.
 
 ## Results with and without Roketnas
 
