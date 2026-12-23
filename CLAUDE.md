@@ -186,6 +186,7 @@ Pemilik repo menulis dalam bahasa Indonesia: jawab dalam bahasa Indonesia. Teks 
   beserta alasannya. HP: YouTube ±1 menit tanpa batas; pemakaian lama belum.
 - Uid lewat JNI (2026-12-23): `uid_jni.rs` + `vpn/UidBridge.kt` (crate `jni`, hanya Android), cadangan UniFFI/JNA. HP, 60 flow per jalur
   bergantian: median 1,11 → 0,55 ms. HP pemilik memakai build **rilis**: `benchmark` (kunci debug) tidak bisa dipasang di atasnya.
+- Rilis v0.2.1 (2026-12-23, `versionCode` 4): batas palsu, uid lewat JNI, event layar tiap 3 dtk.
 - **Berikutnya:** (0) batas palsu: pemakaian lama di HP (`adb logcat -d -s NpEngine`), (1) laju unggah 256 kembali ke ±125 kbit tanpa menaikkan p90, (2) uji pembunuhan sungguhan di HP
   (dilewati), (3) uji pacing dan `TCP_WINDOW_CLAMP` di HP (kernel HyperOS).
 - Remote `origin` = https://github.com/esabook/roketnas (publik, sejak 2026-12-21). Push hanya kalau pemilik meminta.

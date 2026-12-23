@@ -22,8 +22,8 @@ android {
         // 29: ConnectivityManager.getConnectionOwnerUid, which M2 needs to tell apps apart.
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.2.1"
         // UI tests (app/src/androidTest): pages, sheets, leaks, StrictMode. Run by tools/uitest.py.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The ABIs the Rust engine is built for; JNA's own library comes for these only.
